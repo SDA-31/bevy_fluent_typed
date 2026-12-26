@@ -75,14 +75,14 @@ pub(crate) fn check(fixture: &Fixture<'_>, scenes: bool) -> Result<()> {
 fn probe(fixture: &Fixture<'_>, source: &str, expected: Option<(&str, usize)>) -> Result<()> {
 	let path = fixture
 		.path
-		.join("examples/minimal/src/bin/consumer_contract.rs");
+		.join("tests/consumer/src/bin/consumer_contract.rs");
 	fs::write(&path, format!("{PRELUDE}{source}\n"))?;
 	let result = fixture.cargo(
 		&[
 			"check",
 			"--locked",
 			"-p",
-			"localization-example",
+			"localization-consumer-tests",
 			"--bin",
 			"consumer_contract",
 			"--message-format=json",

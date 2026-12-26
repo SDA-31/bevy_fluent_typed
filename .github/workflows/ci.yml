@@ -123,13 +123,13 @@ jobs:
             bevy-sources-v3-${{ runner.os }}-${{ runner.arch }}-
       - name: Check formatting in every package
         run: |
-          for manifest in Cargo.toml examples/minimal/Cargo.toml examples/codegen/Cargo.toml examples/no_codegen/Cargo.toml examples/icu/Cargo.toml examples/asset_source/Cargo.toml examples/bsn/Cargo.toml examples/bindings/Cargo.toml tools/compatibility/Cargo.toml; do
+          for manifest in Cargo.toml examples/*/Cargo.toml tests/consumer/Cargo.toml tools/compatibility/Cargo.toml; do
             cargo fmt --manifest-path "$manifest" --all -- --check
           done
       - name: Verify the same generator revision in all generated examples
         run: |
           source=$(grep -F 'source = "git+https://github.com/SDA-31/fluent_typed_codegen.git?' Cargo.lock)
-          for lock in examples/{asset_source,bindings,bsn,codegen,icu,minimal}/Cargo.lock; do
+          for lock in examples/{asset_source,bindings,bsn,codegen,icu,live_reload,minimal}/Cargo.lock tests/consumer/Cargo.lock; do
             grep -Fx "$source" "$lock" || { echo "Generator revision differs in $lock" >&2; exit 1; }
           done
       - name: Restore compiled dependencies
@@ -147,10 +147,7 @@ jobs:
           cargo clippy --locked --all-targets --no-default-features --features bevy-0-19,codegen,watch -- -D warnings
           cargo clippy --locked --all-targets --no-default-features --features bevy-0-19,codegen,watch,diagnostics -- -D warnings
           cargo clippy --locked --all-targets --no-default-features --features build -- -D warnings
-          cargo clippy --locked --manifest-path examples/minimal/Cargo.toml --all-targets -- -D warnings
-          cargo clippy --locked --manifest-path examples/no_codegen/Cargo.toml --all-targets -- -D warnings
-          cargo clippy --locked --manifest-path tools/compatibility/Cargo.toml --all-targets -- -D warnings
-          for manifest in examples/codegen/Cargo.toml examples/icu/Cargo.toml examples/asset_source/Cargo.toml examples/bsn/Cargo.toml examples/bindings/Cargo.toml; do
+          for manifest in examples/*/Cargo.toml tests/consumer/Cargo.toml tools/compatibility/Cargo.toml; do
             cargo clippy --locked --manifest-path "$manifest" --all-targets -- -D warnings
           done
       - name: Test build facade and maintainer tool
@@ -203,7 +200,7 @@ jobs:
           grep -Fx docs/migrations/migration-0.3.1.md "$CARGO_TARGET_DIR/runtime-package.txt"
           grep -Fx docs/migrations/migration-0.4.0.md "$CARGO_TARGET_DIR/runtime-package.txt"
           grep -Fx docs/migrations/migration-0.5.0.md "$CARGO_TARGET_DIR/runtime-package.txt"
-          if grep -E '^(examples|tools/compatibility)/' "$CARGO_TARGET_DIR/runtime-package.txt"; then
+          if grep -E '^(examples|tests/consumer|tools/compatibility)/' "$CARGO_TARGET_DIR/runtime-package.txt"; then
             echo 'A nested package leaked into the runtime archive.' >&2
             exit 1
           fi
@@ -212,7 +209,7 @@ jobs:
       - name: Remove project artifacts before caching dependencies
         if: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/bevy-0.20-stable' || github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/release/')) && steps.dependencies.outputs.cache-hit != 'true' }}
         run: |
-          for manifest in Cargo.toml examples/*/Cargo.toml tools/compatibility/Cargo.toml; do
+          for manifest in Cargo.toml examples/*/Cargo.toml tests/consumer/Cargo.toml tools/compatibility/Cargo.toml; do
             cargo clean --locked --offline --workspace --manifest-path "$manifest" --target-dir "$CARGO_TARGET_DIR"
           done
           cargo clean --locked --offline --doc --target-dir "$CARGO_TARGET_DIR"

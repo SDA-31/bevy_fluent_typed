@@ -35,7 +35,7 @@ pub(crate) fn check(source: &Path, options: &Options, version: &str, host: &str)
 		&features,
 	];
 	let graph = metadata(&fixture, &args)?;
-	let mut active = dependency_tree(&fixture, "localization-example", "")?;
+	let mut active = dependency_tree(&fixture, "localization-live-reload-example", "")?;
 
 	if matches!(backend.as_str(), "bevy-0-19" | "bevy-0-20") {
 		active.extend(dependency_tree(&fixture, "localization-bsn-example", "")?);
@@ -52,7 +52,7 @@ pub(crate) fn check(source: &Path, options: &Options, version: &str, host: &str)
 		.collect::<BTreeSet<_>>();
 	fixture.pin(&family.into_iter().collect::<Vec<_>>(), version)?;
 	let graph = metadata(&fixture, &args)?;
-	let mut active = dependency_tree(&fixture, "localization-example", "")?;
+	let mut active = dependency_tree(&fixture, "localization-live-reload-example", "")?;
 
 	if matches!(backend.as_str(), "bevy-0-19" | "bevy-0-20") {
 		active.extend(dependency_tree(&fixture, "localization-bsn-example", "")?);
@@ -192,13 +192,11 @@ pub(crate) fn check(source: &Path, options: &Options, version: &str, host: &str)
 		])?;
 	}
 
-	let example = ["--locked", "-p", "localization-example"];
-	fixture.success(&[&["test"][..], &example].concat())?;
+	let consumer = ["--locked", "-p", "localization-consumer-tests"];
+	fixture.success(&[&["test"][..], &consumer].concat())?;
 
-	for binary in ["localization-example", "typed_resources"] {
-		fixture.success(&[&["run"][..], &example, &["--bin", binary]].concat())?;
-	}
-
+	fixture.success(&["test", "--locked", "-p", "localization-example"])?;
+	fixture.success(&["test", "--locked", "-p", "localization-live-reload-example"])?;
 	fixture.success(&["test", "--locked", "-p", "localization-codegen-example"])?;
 	for binary in ["progress", "transition"] {
 		fixture.success(&[
@@ -256,7 +254,7 @@ pub(crate) fn check(source: &Path, options: &Options, version: &str, host: &str)
 		fs::write(
 			fixture
 				.path
-				.join("examples/minimal/src/bin/immutable_types_probe.rs"),
+				.join("tests/consumer/src/bin/immutable_types_probe.rs"),
 			r#"use localization_runtime::bevy::{ecs::component::Immutable, prelude::*};
 localization_runtime::translations!(mod texts);
 
@@ -272,7 +270,7 @@ fn main() {
 		fixture.success(
 			&[
 				&["check"][..],
-				&example,
+				&consumer,
 				&["--bin", "immutable_types_probe"],
 			]
 			.concat(),
@@ -282,11 +280,11 @@ fn main() {
 	fs::write(
 		fixture
 			.path
-			.join("examples/minimal/src/bin/immutable_probe.rs"),
+			.join("tests/consumer/src/bin/immutable_probe.rs"),
 		"localization_runtime::translations!(mod texts);\nfn mutable(_: localization_runtime::bevy::prelude::ResMut<texts::Translations>) {}\nfn main() {}\n",
 	)?;
 	let probe = fixture.cargo(
-		&[&["check"][..], &example, &["--bin", "immutable_probe"]].concat(),
+		&[&["check"][..], &consumer, &["--bin", "immutable_probe"]].concat(),
 		true,
 	)?;
 	fs::write(fixture.path.join("immutability-probe.log"), &probe.stderr)?;

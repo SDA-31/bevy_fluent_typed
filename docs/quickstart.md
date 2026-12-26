@@ -111,7 +111,8 @@ fn show_title(hud: Res<texts::presentation::Hud>) {
 Run `cargo run`. A Bevy window opens and the terminal prints `Ready` once the
 translations are loaded. Close the window to exit. This uses Bevy's normal
 window setup and [platform prerequisites](https://bevy.org/learn/quick-start/getting-started/setup/).
-For a console-only program, see the [headless recipe](https://github.com/SDA-31/bevy_fluent_typed/blob/main/GUIDE.md#headless-application).
+Run the [minimal example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/minimal/README.md) to print the same
+title without a window. For custom runners, see the [headless recipe](https://github.com/SDA-31/bevy_fluent_typed/blob/main/GUIDE.md#headless-application).
 
 `texts::manifest()` supplies the manifest contract from your build configuration.
 It loads no translations and embeds no FTL. This application sets Bevy's source
@@ -227,8 +228,9 @@ for a minimal runtime and a handwritten provider.
 
 ## Where to go next
 
-- [Typed accessors](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/codegen/README.md) let you call `greeting.msg_hello()`
-  from a Bevy system or a text binding.
+- [Read one message at startup](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/minimal/README.md) with `Res<Hud>`.
+- [Switch languages](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/codegen/README.md) on an existing text entity
+  or [edit translations while the app runs](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/live_reload/README.md).
 - [Loading guide](https://github.com/SDA-31/bevy_fluent_typed/blob/main/GUIDE.md): automatic module lifetime, manual modes and headless applications.
 - [Number formatting](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/formatting.md) shows how to pass localized numbers to Fluent.
   Run the [ICU4X example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/icu/README.md) to see decimals and percentages

@@ -36,7 +36,7 @@ cargo test --manifest-path examples/icu/Cargo.toml
    language switch and verifies that the entity IDs stay the same.
 
 [build.rs](build.rs) generates the typed `texts::presentation::Hud` catalog
-through `bevy_fluent_typed::build()`. See the [first example](../codegen/README.md)
+through `bevy_fluent_typed::build()`. See the [minimal example](../minimal/README.md)
 for the steps from a message key to a Rust method. [Cargo.toml](Cargo.toml)
 lists the ICU4X dependencies the application uses. For your own project,
 follow the [registry setup](../../README.md#setup). When working on both
@@ -86,7 +86,7 @@ from startup. Demonstration values are bounded; validate arbitrary input and
 scaling/rounding limits according to your application's numeric domain.
 
 The app explicitly embeds source bytes and parses them during updates. It does
-not perform asynchronous file loading. The separate [integration suite](../minimal) tests real filesystem
+not perform asynchronous file loading. The separate [integration suite](../../tests/consumer/README.md) tests real filesystem
 hot reload. String assertions preserve Fluent isolation but do not prove visual
 RTL layout, glyph shaping, fonts or UI mirroring.
 

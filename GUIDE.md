@@ -913,7 +913,9 @@ the plugin configuration and restart.
 To watch files automatically, enable the runtime's `watch` feature on the normal
 dependency and set `AssetPlugin::watch_for_changes_override` to `Some(true)`.
 The selected asset source must support watching. Compatible prose edits can load
-without recompiling; changing the schema requires rebuilding the application.
+without recompiling. Changing the schema requires rebuilding the application.
+Try the [live reload example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/live_reload/README.md)
+to see a changed label and recover from an invalid edit.
 
 ### Log individual attempts
 
@@ -1082,9 +1084,10 @@ hierarchy. The one-file handwritten example needs no parent boilerplate.
 
 ## Headless application
 
-For a console-only example, use `MinimalPlugins`, `AssetPlugin` and a repeating
-runner. Build `src/main.rs` from these three blocks; the application prints
-`Ready` and exits, or returns an error if the HUD cannot load.
+The [minimal example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/minimal/README.md)
+prints `Ready` once the HUD loads and exits without a window.
+The following recipe adds a repeating runner and exits with an error
+if loading fails. Build `src/main.rs` from these three blocks.
 
 The imports and generated module:
 

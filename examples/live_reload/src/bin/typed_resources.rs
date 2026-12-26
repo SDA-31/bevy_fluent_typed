@@ -1,11 +1,10 @@
 //! Typed catalog resources, chained borrows and language-switchable Bevy text.
-extern crate localization_runtime as bevy_fluent_typed;
 
 use bevy_fluent_typed::bevy::{asset::AssetPlugin, prelude::*};
 use bevy_fluent_typed::{Localization, LocalizationPlugin, Localized};
 use std::time::{Duration, Instant};
 
-bevy_fluent_typed::translations!(pub mod texts);
+bevy_fluent_typed::translations!(mod texts);
 
 texts::embed_manifest! {
 	const EMBEDDED = Translations;
@@ -39,7 +38,6 @@ fn show_hud(mut commands: Commands, translations: Res<texts::Translations>) {
 	let presentation: &texts::Presentation = translations.presentation();
 	let hud: &texts::presentation::Hud = presentation.hud();
 	println!("{}: {}", hud.msg_title(), hud.msg_detail("Ada"));
-	println!("{}", hud.msg_title());
 
 	commands.spawn((
 		Text::default(),

@@ -1,15 +1,16 @@
-# Minimal example: codegen
+# Switch languages on a text entity
 
-Follow one message from `hello = Hello!` to `greeting.msg_hello()`.
-The example binds it to a Bevy `Text` entity, switches languages and prints
-the greeting from the same catalog resource. It runs without a window or GPU.
+Start with the [minimal example](../minimal) to read a message once at startup.
+This example binds a greeting to a Bevy `Text` entity, switches languages and
+prints the greeting from the same catalog resource. It runs without a window
+or GPU.
 
 ## Run
 
 Run these commands from the repository root.
 
 ```sh
-cargo run --manifest-path examples/codegen/Cargo.toml --bin localization-codegen-example
+cargo run --locked --manifest-path examples/codegen/Cargo.toml
 cargo test --manifest-path examples/codegen/Cargo.toml
 ```
 
@@ -37,7 +38,7 @@ The program prints the English, Spanish and Russian greetings, then exits.
 For naming rules, see the generator's
 [Generated catalog API](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/catalogs.md#naming-and-references).
 For a message that takes an argument, follow the [ICU4X example](../icu/README.md).
-You can also [write your own catalog](../no_codegen) or try [live edits](../minimal).
+You can also [write your own catalog](../no_codegen) or try [live edits](../live_reload).
 
 ## Use this setup in your project
 

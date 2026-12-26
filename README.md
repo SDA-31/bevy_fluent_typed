@@ -132,7 +132,8 @@ fn show_title(hud: Res<texts::presentation::Hud>) {
 Run `cargo run`. A Bevy window opens and the terminal prints `Ready` once the
 translations are loaded. Close the window to exit. This uses Bevy's normal
 window setup and [platform prerequisites](https://bevy.org/learn/quick-start/getting-started/setup/).
-For a console-only program, see the [headless recipe](GUIDE.md#headless-application).
+Run the [minimal example](examples/minimal/README.md) to print the same
+title without a window. For custom runners, see the [headless recipe](GUIDE.md#headless-application).
 
 `texts::manifest()` supplies the manifest contract from your build configuration.
 It loads no translations and embeds no FTL. This application sets Bevy's source
@@ -304,8 +305,9 @@ transports, fonts and shaping remain application responsibilities.
 
 ## Where to go next
 
-- [Typed accessors](examples/codegen/README.md) let you call `greeting.msg_hello()`
-  from a Bevy system or a text binding.
+- [Read one message at startup](examples/minimal/README.md) with `Res<Hud>`.
+- [Switch languages](examples/codegen/README.md) on an existing text entity
+  or [edit translations while the app runs](examples/live_reload/README.md).
 - [Loading guide](GUIDE.md): automatic lifetime, manual modes, typed resources, deferred text,
   language switching, hot reload and migration.
 - [Change language](GUIDE.md#change-language-and-reload-files) automatically or
@@ -329,7 +331,7 @@ transports, fonts and shaping remain application responsibilities.
 - [Changelog](CHANGELOG.md): notable changes grouped by release.
 
 Other runnable examples cover [handwritten catalogs](examples/no_codegen),
-[live edits](examples/minimal), [custom asset sources](examples/asset_source),
+[custom asset sources](examples/asset_source),
 [BSN scenes](examples/bsn) and [component bindings](examples/bindings).
 Run each example's README commands from a checkout of this repository.
 Use the [registry setup](#setup) for your own application.

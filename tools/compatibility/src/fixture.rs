@@ -30,6 +30,7 @@ impl<'a> Fixture<'a> {
 			"tests",
 			"docs",
 			"examples/minimal",
+			"examples/live_reload",
 			"examples/codegen",
 			"examples/no_codegen",
 			"examples/icu",
@@ -40,7 +41,18 @@ impl<'a> Fixture<'a> {
 
 		let backend = crate::matrix::backend(version)?;
 		let bsn = matches!(backend.as_str(), "bevy-0-19" | "bevy-0-20");
-		let mut generated_examples = vec!["codegen", "minimal", "icu", "asset_source"];
+
+		// Probe binaries exist only in the disposable consumer.
+		fs::create_dir_all(path.join("tests/consumer/src/bin"))?;
+
+		let mut generated = vec![
+			"examples/codegen",
+			"examples/minimal",
+			"examples/live_reload",
+			"examples/icu",
+			"examples/asset_source",
+			"tests/consumer",
+		];
 
 		if bsn {
 			copy(&source.join("examples/bsn"), &path.join("examples/bsn"))?;
@@ -48,15 +60,15 @@ impl<'a> Fixture<'a> {
 				&source.join("examples/bindings"),
 				&path.join("examples/bindings"),
 			)?;
-			generated_examples.extend(["bsn", "bindings"]);
+			generated.extend(["examples/bsn", "examples/bindings"]);
 		}
 
 		// Keep the smallest example free of backend-forwarding features: forwarding
 		// a feature to the same dependency name would also enable it on the host.
-		for example in generated_examples {
-			let example_manifest = path.join(format!("examples/{example}/Cargo.toml"));
+		for consumer in generated {
+			let example_manifest = path.join(consumer).join("Cargo.toml");
 			let original = fs::read_to_string(&example_manifest)?;
-			let features = if example == "minimal" {
+			let features = if matches!(consumer, "examples/live_reload" | "tests/consumer") {
 				"\"watch\", \"codegen\""
 			} else {
 				"\"codegen\""
@@ -64,7 +76,7 @@ impl<'a> Fixture<'a> {
 			let dependency = format!("features = [{features}]");
 
 			if !original.contains(&dependency) {
-				return Err(format!("{example} example's runtime dependency changed").into());
+				return Err(format!("{consumer} runtime dependency changed").into());
 			}
 
 			fs::write(
@@ -82,9 +94,14 @@ impl<'a> Fixture<'a> {
 			// Native registration starts at 0.18, independently of scene support.
 			for (file, native, legacy) in [
 				(
-					"examples/minimal/src/bin/typed_resources.rs",
+					"examples/live_reload/src/bin/typed_resources.rs",
 					".add_systems(Startup, show_hud)",
 					".add_localized_startup_systems(show_hud)",
+				),
+				(
+					"examples/minimal/src/main.rs",
+					".add_systems(Startup, show_title)",
+					".add_localized_startup_systems(show_title)",
 				),
 				(
 					"examples/asset_source/src/main.rs",
@@ -97,7 +114,7 @@ impl<'a> Fixture<'a> {
 					".add_localized_systems(Update, move |",
 				),
 				(
-					"examples/minimal/tests/catalog/macros.rs",
+					"tests/consumer/catalog/macros.rs",
 					".add_systems(Update, move |",
 					".add_localized_systems(Update, move |",
 				),
@@ -107,12 +124,17 @@ impl<'a> Fixture<'a> {
 		}
 
 		if backend == "bevy-0-16" {
-			let transition = path.join("examples/codegen/src/bin/transition.rs");
-			let source = fs::read_to_string(&transition)?;
-			fs::write(
-				transition,
-				source.replace("MessageWriter<AppExit>", "EventWriter<AppExit>"),
-			)?;
+			for file in [
+				"examples/minimal/src/main.rs",
+				"examples/codegen/src/bin/transition.rs",
+			] {
+				let file = path.join(file);
+				let source = fs::read_to_string(&file)?;
+				fs::write(
+					file,
+					source.replace("MessageWriter<AppExit>", "EventWriter<AppExit>"),
+				)?;
+			}
 		}
 
 		if bsn {
@@ -167,7 +189,7 @@ impl<'a> Fixture<'a> {
 		fs::write(
 			&manifest,
 			format!(
-				"{contents}\n[workspace]\nmembers = [\"examples/minimal\", \"examples/codegen\", \"examples/no_codegen\", \"examples/icu\", \"examples/asset_source\", \"version-pins\"{bsn_member}]\nresolver = \"3\"\n[patch.\"https://github.com/SDA-31/fluent_typed_codegen.git\"]\nfluent_typed_codegen = {{ path = {generator} }}\n[profile.dev]\ndebug = 0\n"
+				"{contents}\n[workspace]\nmembers = [\"tests/consumer\", \"examples/live_reload\", \"examples/minimal\", \"examples/codegen\", \"examples/no_codegen\", \"examples/icu\", \"examples/asset_source\", \"version-pins\"{bsn_member}]\nresolver = \"3\"\n[patch.\"https://github.com/SDA-31/fluent_typed_codegen.git\"]\nfluent_typed_codegen = {{ path = {generator} }}\n[profile.dev]\ndebug = 0\n"
 			),
 		)?;
 		fs::create_dir(path.join("version-pins"))?;
@@ -262,9 +284,7 @@ fn adapt_legacy_registration(path: &Path, native: &str, legacy: &str) -> Result<
 		return Err(format!("native registration changed in {}", path.display()).into());
 	}
 
-	let runtime = if source.contains("extern crate localization_runtime as bevy_fluent_typed") {
-		"bevy_fluent_typed"
-	} else if source.contains("localization_runtime::") {
+	let runtime = if source.contains("localization_runtime::") {
 		"localization_runtime"
 	} else {
 		"bevy_fluent_typed"
@@ -342,10 +362,27 @@ mod tests {
 					.join("examples/asset_source/tests/support/regional.rs")
 					.is_file()
 			);
+			assert!(fixture.path.join("tests/consumer/src/bin").is_dir());
+			assert!(
+				fixture
+					.path
+					.join("tests/consumer/catalog/macros.rs")
+					.is_file()
+			);
+			let minimal =
+				fs::read_to_string(fixture.path.join("examples/minimal/src/main.rs")).unwrap();
+			assert_eq!(
+				minimal.contains(".add_systems(Startup, show_title)"),
+				native
+			);
+			assert_eq!(
+				minimal.contains("EventWriter<AppExit>"),
+				version == "0.16.1"
+			);
 			let registration = fs::read_to_string(
 				fixture
 					.path
-					.join("examples/minimal/src/bin/typed_resources.rs"),
+					.join("examples/live_reload/src/bin/typed_resources.rs"),
 			)
 			.unwrap();
 			assert_eq!(

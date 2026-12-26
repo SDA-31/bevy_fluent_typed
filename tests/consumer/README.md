@@ -1,16 +1,17 @@
-# Verification
+# Generated catalog integration tests
 
 Run from the Bevy localization repository root. For local generator changes,
-configure the [override](../../../docs/build.md#work-on-local-checkouts).
+configure the [override](../../docs/build.md#work-on-local-checkouts).
 For application setup, follow the
-[quickstart](../../../README.md#setup).
+[quickstart](../../README.md#setup).
 
 ```sh
-cargo test --locked --manifest-path examples/minimal/Cargo.toml
+cargo test --locked --manifest-path tests/consumer/Cargo.toml
 ```
 
-Application usage is documented in the [example README](../README.md). The tests
-are separate Cargo integration targets; no test assertions run in the examples.
+This package tests a renamed dependency, `localization_runtime`, in both
+Cargo dependency sections. For application code, start with the
+[minimal example](../../examples/minimal).
 
 - [catalog.rs](catalog.rs): discovered languages, source metadata, embedded and
   external parsing, deferred messages and include-scope isolation.
@@ -31,12 +32,10 @@ are separate Cargo integration targets; no test assertions run in the examples.
   deferred decimal/plural arguments, visible precision and native Fluent selectors.
 - [raw_catalog.rs](raw_catalog.rs): engine-free generated output included at the
   crate root; that scope is intentionally distinct from the other targets.
-- [typed_resources.rs](typed_resources.rs): executable output from the
-  [typed-resource walkthrough](../src/bin/typed_resources.rs).
 
-The separate [binding example](../../bindings) covers custom component bindings,
+The separate [binding example](../../examples/bindings) covers custom component bindings,
 native targets, Msg replacement, query-filter reentry and binding-owned scope
-release. The [ownership reference](../../../docs/bindings.md#cases-that-do-not-establish-automatic-ownership)
+release. The [ownership reference](../../docs/bindings.md#cases-that-do-not-establish-automatic-ownership)
 explains how to keep application-owned strings outside automatic updates.
 
 Watcher tests modify disposable copied assets, never the example sources.
@@ -51,9 +50,9 @@ or simplifying the application.
 
 ICU is only a dev-dependency here. Tests preserve Fluent isolation but do not
 render pixels or verify fonts, shaping or visual RTL layout. The
-[ICU resource example](../../icu) adds Arabic digits and percentage formatting.
+[ICU resource example](../../examples/icu) adds Arabic digits and percentage formatting.
 
-Required-resource regressions use ordinary native `add_systems` on Bevy 0.19/0.20.
-For Bevy 0.16–0.18, the maintainer compatibility runner adapts those registrations
+Required-resource regressions use ordinary native `add_systems` on Bevy 0.18–0.20.
+For Bevy 0.16.1 and 0.17, the maintainer compatibility runner adapts those registrations
 in copied fixtures to the helpers compiled only for those older backends; it does
 not forward backend features to the build-only dependency.

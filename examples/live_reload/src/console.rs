@@ -1,7 +1,7 @@
 //! Terminal-only runner for the external-load and live-edit demonstration.
 use crate::texts::{Locale, Translations};
-use localization_runtime::bevy::{ecs as bevy_ecs, prelude::*};
-use localization_runtime::{CatalogUpdate, CatalogUpdateReader, Localization};
+use bevy_fluent_typed::bevy::{ecs as bevy_ecs, prelude::*};
+use bevy_fluent_typed::{CatalogUpdate, CatalogUpdateReader, Localization};
 use std::time::{Duration, Instant};
 
 // Bound failed external loads in one-shot mode; watch mode runs until interrupted.
@@ -10,7 +10,6 @@ const POLL_INTERVAL: Duration = Duration::from_millis(16);
 
 #[derive(Resource, Default)]
 pub(super) struct LoadStatus {
-	loaded: Vec<Locale>,
 	failed: bool,
 }
 
@@ -30,7 +29,7 @@ pub(super) fn run_until_loaded(
 		app.update();
 		let text = &app.world().get::<Text>(label).unwrap().0;
 
-		if *text != previous {
+		if watch && *text != previous {
 			println!("{text}");
 			previous.clone_from(text);
 		}
@@ -47,8 +46,11 @@ pub(super) fn run_until_loaded(
 				.resource::<Localization<Translations>>()
 				.locale()
 				== locale
-				&& app.world().contains_resource::<crate::texts::Ui>()
+				&& app
+					.world()
+					.contains_resource::<crate::texts::presentation::Hud>()
 			{
+				println!("{locale}: {text}");
 				break;
 			}
 
@@ -68,17 +70,9 @@ pub(super) fn observe(
 	mut status: ResMut<LoadStatus>,
 ) {
 	for update in updates.read() {
-		match update {
-			CatalogUpdate::Loaded { locale, .. } => {
-				if !status.loaded.contains(locale) {
-					status.loaded.push(*locale);
-				}
-			}
-			CatalogUpdate::Rejected { path, error, .. } => {
-				eprintln!("{path}: {error}");
-				status.failed = true;
-			}
-			_ => {}
+		if let CatalogUpdate::Rejected { path, error, .. } = update {
+			eprintln!("{path}: {error}");
+			status.failed = true;
 		}
 	}
 }

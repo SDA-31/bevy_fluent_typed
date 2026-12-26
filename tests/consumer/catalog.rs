@@ -161,15 +161,15 @@ fn generated_modules_preserve_paths_and_text_for_each_language() {
 	for (locale, expected) in [
 		(
 			Locale::En,
-			include_str!("../assets/localizations/translations/en/ui.ftl"),
+			include_str!("assets/localizations/translations/en/ui.ftl"),
 		),
 		(
 			Locale::Es,
-			include_str!("../assets/localizations/translations/es/ui.ftl"),
+			include_str!("assets/localizations/translations/es/ui.ftl"),
 		),
 		(
 			Locale::Ru,
-			include_str!("../assets/localizations/translations/ru/ui.ftl"),
+			include_str!("assets/localizations/translations/ru/ui.ftl"),
 		),
 	] {
 		let modules = modules(locale);

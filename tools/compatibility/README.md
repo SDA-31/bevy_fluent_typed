@@ -5,9 +5,9 @@ pins the consumer's selected official Bevy packages to the requested release, th
 
 - Runtime tests, including named filesystem/in-memory asset sources, explicit
   reload and missing-module recovery, and actual text-detector ordering.
-- Generated consumer tests, including multi-file filesystem watcher reloads.
-- Both headless example binaries.
-- Separate minimal codegen/no-codegen examples, including generator-free byte input and actual resource/Text
+- [Generated consumer tests](../../tests/consumer), including multi-file filesystem watcher reloads.
+- The [minimal application](../../examples/minimal) and both [live reload binaries](../../examples/live_reload).
+- Generated and handwritten catalogs, including generator-free byte input and actual resource/Text
   values after switching through all three languages.
 - The standalone ICU resource example: Decimal and percentage formatters,
   EN/ES/RU/AR UI/world strings, exact ratio scaling and explicit rebinding after
@@ -77,7 +77,7 @@ constant manifests; the package version alone does not identify development
 revisions. See the [local checkout setup](../../docs/build.md#work-on-local-checkouts).
 The matrix verifies ordinary native-resource discovery and Deferred startup on
 0.18–0.20. Public resource examples use native `add_systems`. Copied 0.16/0.17
-fixtures adapt four resource registrations to `LocalizationAppExt`, which is
+fixtures adapt required-resource registrations to `LocalizationAppExt`, which is
 compiled only on those older backends. One-time readers run once in Update;
 they do not defer startup phases. The adapter validates each expected
 registration before writing the copy. Original examples
@@ -101,7 +101,7 @@ released dependency as part of the selected engine release.
 
 The tool prints each temporary fixture path and retains it, even on failure, for
 inspection. `verified-metadata.json` records workspace-resolved packages,
-`localization-example-dependencies.txt` and `bevy_fluent_typed-dependencies.txt`
+`localization-live-reload-example-dependencies.txt` and `bevy_fluent_typed-dependencies.txt`
 record the selected normal/build dependency trees, and
 `immutability-probe.log` records the expected compiler outcome.
 `legacy-api-probe.log` records the generated consumer result;

@@ -1,3 +1,3 @@
 fn main() -> std::process::ExitCode {
-	localization_runtime::build()
+	bevy_fluent_typed::build()
 }
