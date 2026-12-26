@@ -500,3 +500,68 @@ fn moving_an_initialized_schedule_to_another_world_is_rejected() {
 	let mut other_world = World::new();
 	schedule.run(&mut other_world);
 }
+
+#[test]
+fn optional_reader_and_passive_borrow_of_the_same_nested_scope_keep_demand() {
+	#[derive(SystemParam)]
+	struct Observers<'w> {
+		passive: Option<PassiveCatalog<'w, TestCatalog>>,
+		active: Option<Res<'w, TestCatalog>>,
+	}
+
+	let (mut app, reads) = app();
+	app.init_resource::<Observed>().add_systems(
+		Update,
+		|catalogs: Observers, mut observed: ResMut<Observed>| {
+			let active = catalogs.active.unwrap().into_inner();
+			assert!(std::ptr::eq(active, catalogs.passive.unwrap().into_inner()));
+			observed.0.push(active.0.clone());
+		},
+	);
+	pump(&mut app, |world| !world.resource::<Observed>().0.is_empty());
+	assert_eq!(reads.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn parameter_set_and_resource_condition_each_create_demand() {
+	for condition_only in [false, true] {
+		let (mut app, reads) = app();
+		app.init_resource::<Observed>();
+
+		if condition_only {
+			app.add_systems(
+				Update,
+				(|mut seen: ResMut<Observed>| {
+					seen.0.push("ready".to_owned());
+				})
+				.run_if(resource_exists::<TestCatalog>),
+			);
+		} else {
+			app.add_systems(
+				Update,
+				|mut set: ParamSet<(Res<TestCatalog>, Res<Time>)>, mut seen: ResMut<Observed>| {
+					seen.0.push(set.p0().0.clone());
+				},
+			);
+		}
+
+		pump(&mut app, |world| !world.resource::<Observed>().0.is_empty());
+		assert_eq!(reads.load(Ordering::Relaxed), 1);
+	}
+}
+
+#[test]
+fn a_passive_startup_observer_does_not_wait_for_the_catalog() {
+	let (mut app, reads) = app();
+	app.init_resource::<Observed>().add_systems(
+		Startup,
+		|catalog: Option<PassiveCatalog<TestCatalog>>, mut seen: ResMut<Observed>| {
+			assert!(catalog.is_none());
+			seen.0.push("none".to_owned());
+		},
+	);
+	app.update();
+	app.update();
+	assert_eq!(reads.load(Ordering::Relaxed), 0);
+	assert_eq!(app.world().resource::<Observed>().0, ["none"]);
+}

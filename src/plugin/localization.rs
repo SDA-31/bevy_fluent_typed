@@ -262,7 +262,7 @@ impl<C: FluentCatalog, M: LoadingMode> Plugin for LocalizationPlugin<C, M> {
 
 		app.init_resource::<Localization<C, M>>();
 		app.insert_resource(ProviderCachePolicy::<C>::new(self.cache_policy));
-		#[cfg(any(feature = "bevy-0-19", feature = "bevy-0-20"))]
+		#[cfg(any(feature = "bevy-0-18", feature = "bevy-0-19", feature = "bevy-0-20"))]
 		{
 			if !app.is_plugin_added::<crate::LocalizationStartupPlugin>() {
 				app.add_plugins(crate::LocalizationStartupPlugin::fallback());
@@ -272,9 +272,9 @@ impl<C: FluentCatalog, M: LoadingMode> Plugin for LocalizationPlugin<C, M> {
 		crate::progress::register::<C, M>(app, self.registration_site());
 
 		for scope in C::scopes() {
-			#[cfg(any(feature = "bevy-0-16", feature = "bevy-0-17", feature = "bevy-0-18"))]
+			#[cfg(any(feature = "bevy-0-16", feature = "bevy-0-17"))]
 			crate::legacy_systems::CatalogReadiness::register::<C, M>(app.world_mut(), &scope);
-			#[cfg(any(feature = "bevy-0-19", feature = "bevy-0-20"))]
+			#[cfg(any(feature = "bevy-0-18", feature = "bevy-0-19", feature = "bevy-0-20"))]
 			crate::scheduling::CatalogReadiness::register::<C, M>(app.world_mut(), &scope);
 			(scope.bindings)(app, M::AUTOMATIC);
 		}

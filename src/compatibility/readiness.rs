@@ -1,4 +1,5 @@
-//! Dynamically selected catalog reads for the Bevy 0.16–0.18 helper adapter.
+//! Dynamically selected catalog reads for the Bevy 0.16/0.17 helper adapter.
+use super::Tick;
 use crate::bevy::{
 	ecs::{
 		system::{
@@ -12,11 +13,6 @@ use crate::bevy::{
 use crate::demand::Consumer;
 use crate::legacy_systems::{CatalogReadiness, ParameterTypes};
 use std::{marker::PhantomData, sync::Arc};
-
-#[cfg(feature = "bevy-0-18")]
-use crate::bevy::ecs::change_detection::Tick;
-#[cfg(not(feature = "bevy-0-18"))]
-use crate::bevy::ecs::component::Tick;
 
 #[cfg(not(feature = "bevy-0-16"))]
 use crate::bevy::ecs::query::FilteredAccessSet as SystemAccess;

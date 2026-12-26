@@ -3,7 +3,7 @@ use crate::bevy::prelude::{App, Plugin, SystemSet};
 
 /// Configure startup coordination independently of localization source plugins.
 ///
-/// Available on Bevy 0.19/0.20. Register this plugin before the first App update,
+/// Available on Bevy 0.18–0.20. Register this plugin before the first App update,
 /// either before or after `LocalizationPlugin`. Unconfigured localization roots
 /// add an implicit Deferred fallback when this plugin is absent. An explicit
 /// plugin added later replaces that fallback's policy, without adding another

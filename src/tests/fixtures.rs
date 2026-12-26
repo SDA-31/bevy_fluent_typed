@@ -7,11 +7,7 @@ use std::time::{Duration, Instant};
 #[derive(Resource, Clone)]
 pub(crate) struct TestCatalog(pub(crate) String);
 
-#[cfg(any(feature = "bevy-0-19", feature = "bevy-0-20"))]
 pub(crate) type OptionalCatalog<'w> = Option<crate::PassiveCatalog<'w, TestCatalog>>;
-
-#[cfg(not(any(feature = "bevy-0-19", feature = "bevy-0-20")))]
-pub(crate) type OptionalCatalog<'w> = Option<Res<'w, TestCatalog>>;
 
 impl FluentScope for TestCatalog {
 	type Catalog = Self;

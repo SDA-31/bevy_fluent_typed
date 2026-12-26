@@ -68,7 +68,7 @@ mod demand;
 mod generation;
 #[cfg(feature = "runtime")]
 mod leases;
-#[cfg(any(feature = "bevy-0-16", feature = "bevy-0-17", feature = "bevy-0-18"))]
+#[cfg(any(feature = "bevy-0-16", feature = "bevy-0-17"))]
 mod legacy_systems;
 #[cfg(feature = "runtime")]
 mod loading;
@@ -76,7 +76,7 @@ mod loading;
 mod message;
 #[cfg(feature = "runtime")]
 mod mode;
-#[cfg(any(feature = "bevy-0-19", feature = "bevy-0-20"))]
+#[cfg(feature = "runtime")]
 mod passive;
 #[cfg(feature = "runtime")]
 mod plugin;
@@ -88,7 +88,7 @@ mod progress;
 mod registration;
 #[cfg(feature = "runtime")]
 mod resources;
-#[cfg(any(feature = "bevy-0-19", feature = "bevy-0-20"))]
+#[cfg(any(feature = "bevy-0-18", feature = "bevy-0-19", feature = "bevy-0-20"))]
 mod scheduling;
 #[cfg(feature = "runtime")]
 mod scope;
@@ -133,7 +133,7 @@ pub use fluent_typed_codegen::{LocalizationManifest, ManifestError};
 pub use fluent_typed_codegen::{CatalogConfig, ConfigError, ConfigField, FieldError, PathError};
 #[cfg(feature = "runtime")]
 pub use leases::ModuleLease;
-#[cfg(any(feature = "bevy-0-16", feature = "bevy-0-17", feature = "bevy-0-18"))]
+#[cfg(any(feature = "bevy-0-16", feature = "bevy-0-17"))]
 pub use legacy_systems::{IntoLocalizedSystems, LocalizationAppExt, localized};
 #[cfg(feature = "runtime")]
 #[allow(
@@ -145,7 +145,7 @@ pub use message::Message;
 pub use message::{CatalogUpdate, CatalogUpdateReader, Msg, ReloadCatalogs};
 #[cfg(feature = "runtime")]
 pub use mode::{Full, Lazy, LoadingMode, Manual};
-#[cfg(any(feature = "bevy-0-19", feature = "bevy-0-20"))]
+#[cfg(feature = "runtime")]
 pub use passive::PassiveCatalog;
 #[cfg(feature = "runtime")]
 pub use plugin::{LocalizationAccessibilitySet, LocalizationPlugin, LocalizationSystems};
@@ -157,7 +157,7 @@ pub use progress::ModuleDiagnostic;
 pub use progress::{LoadingProgress, LocalizationProgress, LocalizationProgressPlugin};
 #[cfg(feature = "runtime")]
 pub use registration::LocalizationRegistrationError;
-#[cfg(any(feature = "bevy-0-19", feature = "bevy-0-20"))]
+#[cfg(any(feature = "bevy-0-18", feature = "bevy-0-19", feature = "bevy-0-20"))]
 pub use scheduling::{LocalizationStartupPlugin, StartupStrategy};
 #[cfg(feature = "runtime")]
 pub use scope::{ModuleStore, ScopeRegistration};

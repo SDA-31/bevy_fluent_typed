@@ -11,7 +11,7 @@ pub use configuration::StartupStrategy;
 pub use plugin::LocalizationStartupPlugin;
 pub(crate) use readiness::CatalogReadiness;
 
-#[cfg(all(test, any(feature = "bevy-0-19", feature = "bevy-0-20")))]
+#[cfg(test)]
 #[path = "tests/resources.rs"]
 mod resources_tests;
 
@@ -19,14 +19,10 @@ mod resources_tests;
 #[path = "tests/scheduling.rs"]
 mod scheduling_tests;
 
-#[cfg(all(test, any(feature = "bevy-0-19", feature = "bevy-0-20")))]
+#[cfg(test)]
 #[path = "tests/startup.rs"]
 mod startup_tests;
 
-#[cfg(all(
-	test,
-	feature = "manifest",
-	any(feature = "bevy-0-19", feature = "bevy-0-20")
-))]
+#[cfg(all(test, feature = "manifest"))]
 #[path = "tests/waiting.rs"]
 mod waiting_tests;

@@ -1,7 +1,4 @@
-use crate::bevy::{
-	ecs::{self as bevy_ecs, schedule::SingleThreadedExecutor},
-	prelude::*,
-};
+use crate::bevy::{ecs as bevy_ecs, prelude::*};
 use crate::tests::{TestCatalog, pump};
 use crate::{LocalizationPlugin, LocalizationStartupPlugin, Localized, StartupStrategy};
 use std::sync::{Arc, Mutex};
@@ -119,9 +116,12 @@ fn explicit_apply_deferred_applies_commands_after_catalog_and_native_condition()
 	)
 	.add_systems(PostStartup, post)
 	.edit_schedule(Startup, |schedule| {
-		schedule
-			.set_executor(SingleThreadedExecutor::new())
-			.set_apply_final_deferred(false);
+		#[cfg(feature = "bevy-0-18")]
+		schedule.set_executor_kind(bevy_ecs::schedule::ExecutorKind::SingleThreaded);
+		#[cfg(not(feature = "bevy-0-18"))]
+		schedule.set_executor(bevy_ecs::schedule::SingleThreadedExecutor::new());
+
+		schedule.set_apply_final_deferred(false);
 	});
 	app.update();
 	assert!(app.world().resource::<Steps>().0.is_empty());
@@ -1047,4 +1047,74 @@ fn a_new_barrier_member_updates_the_wait_of_existing_unfinished_members() {
 			.count(),
 		1
 	);
+}
+
+#[test]
+fn native_startup_leaves_optional_reads_passive_but_frame_demand_survives_every_policy() {
+	for strategy in [
+		StartupStrategy::Native,
+		StartupStrategy::Deferred,
+		StartupStrategy::Barrier,
+	] {
+		let allow = Arc::new(Gate::default());
+		let mut app = app(delayed_plugin(allow.clone()));
+
+		if strategy == StartupStrategy::Native {
+			app.add_systems(Startup, |catalog: Option<Res<TestCatalog>>| {
+				assert!(catalog.is_none());
+			});
+		}
+
+		let plugin = match strategy {
+			StartupStrategy::Barrier => LocalizationStartupPlugin::barrier(AppStartup),
+			_ => LocalizationStartupPlugin::new(strategy),
+		};
+		app.add_plugins(plugin).add_systems(PostStartup, post);
+		app.update();
+
+		assert_eq!(app.world().resource::<Steps>().0, ["post"]);
+		assert!(
+			app.world()
+				.resource::<crate::Localization<TestCatalog>>()
+				.desired()
+				.is_empty()
+		);
+
+		app.add_systems(Update, hud);
+		app.update();
+		assert_eq!(app.world().resource::<Steps>().0, ["post"]);
+
+		allow.open();
+		pump(&mut app, |world| world.contains_resource::<Initialized>());
+		assert_eq!(app.world().resource::<Steps>().0, ["post", "hud"]);
+	}
+}
+
+#[cfg(feature = "bevy-0-18")]
+#[test]
+fn non_catalog_validation_failures_settle_once_after_predicate_readiness() {
+	use crate::bevy::ecs::error::{DefaultErrorHandler, ignore};
+
+	let allow = Arc::new(Gate::default());
+	let mut app = app(delayed_plugin(allow.clone()));
+	app.insert_resource(DefaultErrorHandler(ignore))
+		.add_systems(
+			Startup,
+			(
+				finish,
+				services.run_if(|_: Res<TestCatalog>, _: Res<Initialized>| true),
+			),
+		)
+		.add_systems(PostStartup, post);
+
+	app.update();
+	assert!(app.world().resource::<Steps>().0.is_empty());
+
+	allow.open();
+	pump(&mut app, |world| {
+		world.resource::<Steps>().0.contains(&"post")
+	});
+	app.update();
+	assert_eq!(app.world().resource::<Steps>().0, ["post"]);
+	assert!(!app.world().contains_resource::<TestCatalog>());
 }
