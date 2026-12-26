@@ -9,6 +9,43 @@ or component registration.
 `Msg<Scope>` is the deferred formatter type. `Message<Scope>` remains a deprecated
 alias with the same constructors and binding conversions; use `Msg` in new code.
 
+## Share an item name between the world and inventory
+
+The [bindings example](https://github.com/SDA-31/bevy_fluent_typed/tree/main/examples/bindings)
+defines `health-potion` in `items.ftl` for English, Russian and Spanish. Keep one
+`Msg<Items>` for the item type. Give the world label and the inventory row their
+own bindings so each entity can have its own lifetime and styling.
+
+```rust,ignore
+let name = Msg::<Items>::new(|items| items.msg_health_potion());
+let label = commands.spawn((
+    Text2d::default(),
+    Transform::from_xyz(3.0, 5.0, 7.0),
+    Localized::<Text2d, _>::from(name.clone()),
+)).id();
+let row = commands.spawn((
+    Text::default(),
+    TextColor(Color::srgb(0.8, 0.3, 0.2)),
+    Localized::<Text, _>::from(name.clone()),
+)).id();
+```
+
+With the inventory open, one `localization.set_locale(Locale::Ru)` changes both
+labels from “Health potion” to “Зелье лечения” once the catalog is ready.
+Both entity IDs, the world position and the row color stay the same.
+
+To close the inventory, call `commands.entity(row).despawn()`. The world label
+keeps `Items` active in `Lazy` mode. If you switch to Spanish while the inventory
+is closed, the label changes to “Poción de salud”. When the inventory opens
+again, spawn a new row from the saved `name` as above. Its new binding uses the
+current Spanish translation.
+
+If you hide a row with `Visibility::Hidden`, its binding stays installed. It
+keeps `Items` loaded and continues updating even after the world label is gone.
+Removing the last binding releases its demand. Keeping the `Msg` alone creates
+no demand. The [headless scenario](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/bindings/src/scenario.rs)
+checks both ways of closing the inventory under both cache policies.
+
 ## Bind a custom component
 
 Implement `LocalizationTarget` on your component. Add the normal source plugin

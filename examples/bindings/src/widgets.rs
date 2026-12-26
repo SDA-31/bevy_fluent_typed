@@ -1,10 +1,10 @@
 pub(crate) mod targets;
 
-use crate::texts::ui::Greeting;
+use crate::texts::{Items, Locale, ui::Greeting};
 use bevy_fluent_typed::bevy::{
 	prelude::{
-		AccessibleLabel, ChildOf, Color, Commands, Entity, Node, Resource, Text, Text2d, TextColor,
-		TextSpan,
+		AccessibleLabel, Bundle, ChildOf, Color, Commands, Entity, Node, Resource, Text, Text2d,
+		TextColor, TextSpan, Transform, World,
 	},
 	ui_widgets::Button,
 };
@@ -108,4 +108,33 @@ pub(crate) fn spawn_widgets(mut commands: Commands) {
 pub(crate) fn pilot(name: &str) -> Msg<Greeting> {
 	let name = name.to_owned();
 	Msg::new(move |greeting: &Greeting| greeting.msg_detail(&name))
+}
+
+pub(crate) fn item_label(name: Msg<Items>, position: Transform) -> impl Bundle {
+	(
+		Text2d::default(),
+		position,
+		Localized::<Text2d, _>::from(name),
+	)
+}
+
+pub(crate) fn inventory_row(name: Msg<Items>, color: Color) -> impl Bundle {
+	(
+		Text::default(),
+		TextColor(color),
+		Localized::<Text, _>::from(name),
+	)
+}
+
+pub(crate) fn language_menu(world: &mut World) -> [Entity; 3] {
+	let name = Msg::<Greeting>::new(|greeting| greeting.msg_language_name());
+
+	[Locale::En, Locale::Es, Locale::Ru].map(|locale| {
+		world
+			.spawn((
+				Text::default(),
+				Localized::<Text, _>::from(name.clone()).with_locale(locale),
+			))
+			.id()
+	})
 }

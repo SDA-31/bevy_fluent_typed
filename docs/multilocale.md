@@ -5,6 +5,30 @@ subtitle beside one following the game's language. Each root provider continues
 owning one source and one cache policy. Additional languages do not require
 additional localization plugins.
 
+## Keep each language name in its own language
+
+The [bindings example](../examples/bindings/src/widgets.rs) defines
+`language-name` in each language's `ui/greeting.ftl`. The menu uses a single
+message and selects the language separately on each row.
+
+```rust,ignore
+let name = Msg::<Greeting>::new(|greeting| greeting.msg_language_name());
+
+for locale in [Locale::En, Locale::Es, Locale::Ru] {
+    commands.spawn((
+        Text::default(),
+        Localized::<Text, _>::from(name.clone()).with_locale(locale),
+    ));
+}
+```
+
+The rows always read “English”, “Español” and “Русский”. Calling
+`localization.set_locale(Locale::Es)` switches the rest of the interface to
+Spanish. The [process test](../examples/bindings/tests/bindings.rs) checks the
+three names alongside a title that follows the active language.
+
+## Show an original subtitle beside a translation
+
 A binding follows the active language by default. Fix its language explicitly:
 
 ```rust,ignore

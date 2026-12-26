@@ -1,0 +1,1 @@
+health-potion = Health potion

@@ -7,6 +7,8 @@ texts::embed_manifest! {
 	const EMBEDDED = Translations;
 }
 
+#[path = "catalog/bindings.rs"]
+mod bindings;
 #[path = "catalog/contracts.rs"]
 mod contracts;
 #[path = "catalog/lazy.rs"]

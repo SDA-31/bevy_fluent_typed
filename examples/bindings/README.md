@@ -25,6 +25,19 @@ For external applications use the
 [quickstart](../../README.md#setup); local paths here exercise this checkout.
 For simultaneous generator development, use the [override](../../docs/build.md#work-on-local-checkouts).
 
+## One item in the world and inventory
+
+The [headless scenario](src/scenario.rs) uses one `Msg<Items>` for a health
+potion. Its `Text2d` label and `Text` inventory row change from English to
+Russian together. The driver removes the row, switches to Spanish and opens
+the inventory again from the saved message. Both entities now show
+“Poción de salud”. The [binding guide](../../docs/bindings.md#share-an-item-name-between-the-world-and-inventory)
+explains why hiding the row keeps its catalog loaded.
+
+The [language menu](../../docs/multilocale.md#keep-each-language-name-in-its-own-language)
+uses `with_locale` for a different purpose. Its rows stay in English, Spanish
+and Russian while the flight HUD follows the selected language.
+
 ## Automatic bindings
 
 [main.rs](src/main.rs) adds the source plugin and an ordinary Startup system.
