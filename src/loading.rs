@@ -17,7 +17,7 @@ use crate::{
 	CatalogUpdate, FluentCatalog, LoadingMode, Localization, ModuleStatus, ReloadCatalogs,
 };
 #[cfg(feature = "manifest")]
-use crate::{LocalizationManifest, Module, addresses};
+use crate::{LocalizationManifest, Module, ModuleFailure, ModuleFailureStage, addresses};
 #[cfg(feature = "manifest")]
 use std::{collections::HashMap, marker::PhantomData, path::Path};
 
@@ -29,7 +29,7 @@ pub(crate) struct CatalogSource<C: FluentCatalog> {
 	pub(crate) manifest: LocalizationManifest,
 	pub(crate) attempts: crate::assets::PreparationAttempts<C>,
 	pub(crate) modules: HashMap<&'static str, Module<C>>,
-	pub(crate) error: Option<String>,
+	pub(crate) error: Option<&'static str>,
 	pub(crate) marker: PhantomData<fn() -> C>,
 }
 
@@ -171,11 +171,12 @@ fn begin_request<C: FluentCatalog>(
 	let locale = localization.locale();
 	localization.store.set_status(path, ModuleStatus::Loading);
 
-	if let Some(error) = &source.error {
+	if let Some(error) = source.error {
 		localization
 			.entries
 			.insert(path, localization.new_request());
-		publish(localization, path, Err(error.clone()), updates);
+		let failure = ModuleFailure::new(ModuleFailureStage::Source, error);
+		publish(localization, path, Err(failure), updates);
 		return RequestStep::NextModule;
 	}
 
@@ -186,7 +187,7 @@ fn begin_request<C: FluentCatalog>(
 		let candidate = source
 			.manifest
 			.read(locale.as_ref(), path)
-			.map_err(|error| error.to_string())
+			.map_err(|error| ModuleFailure::new(ModuleFailureStage::Load, error))
 			.and_then(|bytes| (module.parse)(locale, bytes.into_owned()));
 		publish(localization, path, candidate, updates);
 		return RequestStep::NextModule;
@@ -371,7 +372,7 @@ pub(crate) fn release_state<C: FluentCatalog>(localization: &mut Acquisition<'_,
 pub(crate) fn publish<C: FluentCatalog>(
 	localization: &mut Acquisition<'_, C>,
 	path: &'static str,
-	candidate: Result<crate::catalog::SharedScope, String>,
+	candidate: crate::catalog::Candidate,
 	updates: &mut MessageWriter<CatalogUpdate<C>>,
 ) {
 	let locale = localization.locale();
@@ -444,7 +445,8 @@ pub(crate) fn report_failures<C: FluentCatalog, M: LoadingMode>(
 				return;
 			};
 			state.finish_request(path);
-			publish(state, path, Err(event.error.to_string()), &mut updates);
+			let failure = ModuleFailure::new(ModuleFailureStage::Load, event.error.clone());
+			publish(state, path, Err(failure), &mut updates);
 		});
 	}
 
@@ -472,7 +474,8 @@ pub(crate) fn report_failures<C: FluentCatalog, M: LoadingMode>(
 			state.finish_request(path);
 			let message = "locale preparation completed without the expected catalog loader; \
 				check source acquisition and asset metadata";
-			publish(state, path, Err(message.into()), &mut updates);
+			let failure = ModuleFailure::new(ModuleFailureStage::Load, message);
+			publish(state, path, Err(failure), &mut updates);
 		}
 	});
 }
@@ -494,7 +497,8 @@ fn report_failure<C: FluentCatalog>(
 
 	if let Some(path) = path {
 		localization.finish_request(path);
-		publish(localization, path, Err(event.error.to_string()), updates);
+		let failure = ModuleFailure::new(ModuleFailureStage::Load, event.error.clone());
+		publish(localization, path, Err(failure), updates);
 	}
 }
 
@@ -503,19 +507,22 @@ pub(crate) fn asset_address(
 	manifest: &LocalizationManifest,
 	locale: &str,
 	module: &str,
-) -> Result<AssetPath<'static>, String> {
-	addresses::validate_locale(locale).map_err(|error| error.to_string())?;
-	addresses::validate_module(module).map_err(|error| error.to_string())?;
-	addresses::validate_directory(&manifest.config().languages_directory)
-		.map_err(|error| error.to_string())?;
+) -> Result<AssetPath<'static>, ModuleFailure> {
+	fn invalid(error: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> ModuleFailure {
+		ModuleFailure::new(ModuleFailureStage::Address, error)
+	}
+
+	addresses::validate_locale(locale).map_err(invalid)?;
+	addresses::validate_module(module).map_err(invalid)?;
+	addresses::validate_directory(&manifest.config().languages_directory).map_err(invalid)?;
 	let origin = manifest
 		.file_path()
 		.and_then(Path::to_str)
-		.ok_or("file source requires a UTF-8 manifest origin")?;
-	let origin = AssetPath::try_parse(origin).map_err(|error| error.to_string())?;
+		.ok_or_else(|| invalid("file source requires a UTF-8 manifest origin"))?;
+	let origin = AssetPath::try_parse(origin).map_err(invalid)?;
 
 	if origin.label().is_some() {
-		return Err("manifest origin cannot contain an asset label".into());
+		return Err(invalid("manifest origin cannot contain an asset label"));
 	}
 
 	let path = origin

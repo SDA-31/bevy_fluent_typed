@@ -2,6 +2,7 @@
 use super::{LoadingProgress, version::Stamp};
 use crate::bevy::{ecs as bevy_ecs, prelude::Resource};
 use crate::{FluentCatalog, FluentScope, PreparationStatus};
+use std::fmt;
 
 /// Native latest progress for one explicitly observed root, group or leaf.
 ///
@@ -26,6 +27,29 @@ pub struct LocalizationProgress<S: FluentScope> {
 	pub(super) preparation: Option<LoadingProgress<<S::Catalog as FluentCatalog>::Locale>>,
 	pub(super) status: PreparationStatus,
 	pub(super) stamp: Stamp<<S::Catalog as FluentCatalog>::Locale>,
+}
+
+impl<S: FluentScope> fmt::Debug for LocalizationProgress<S> {
+	fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+		fn counts<L: AsRef<str>>(progress: &LoadingProgress<L>) -> LoadingProgress<&str> {
+			LoadingProgress {
+				locale: progress.locale.as_ref(),
+				total: progress.total,
+				ready: progress.ready,
+				loading: progress.loading,
+				failed: progress.failed,
+				unloaded: progress.unloaded,
+				available: progress.available,
+			}
+		}
+
+		formatter
+			.debug_struct("LocalizationProgress")
+			.field("active", &counts(&self.active))
+			.field("preparation", &self.preparation.as_ref().map(counts))
+			.field("status", &self.status)
+			.finish()
+	}
 }
 
 impl<S: FluentScope> LocalizationProgress<S> {

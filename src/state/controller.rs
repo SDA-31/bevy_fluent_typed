@@ -25,7 +25,7 @@ pub(crate) struct RequestedModule<C: FluentCatalog> {
 	/// A sibling's failure or a later mode change cannot revoke this attempt's notice.
 	pub(crate) notify_rejection: bool,
 	/// Owned byte-source task; dropping the entry makes its result unreachable.
-	pub(crate) task: Option<Task<Result<crate::catalog::SharedScope, String>>>,
+	pub(crate) task: Option<Task<crate::catalog::Candidate>>,
 	#[cfg(feature = "manifest")]
 	pub(crate) handle: Option<Handle<ModuleAsset<C>>>,
 	#[cfg(feature = "manifest")]

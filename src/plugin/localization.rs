@@ -10,7 +10,7 @@ use crate::bevy::{
 	prelude::{App, IntoScheduleConfigs, Plugin, PostUpdate, PreUpdate, SystemSet},
 };
 use crate::{
-	FluentCatalog, Lazy, LoadingMode, Localization,
+	ByteSourceError, FluentCatalog, Lazy, LoadingMode, Localization,
 	bytes::{self, ByteLoader, ByteSource},
 	cache_policy::{CachePolicy, ProviderCachePolicy},
 	compatibility, demand,
@@ -29,7 +29,7 @@ use crate::{
 use std::{
 	any::type_name,
 	collections::{HashMap, HashSet},
-	fmt::Display,
+	fmt,
 	future::Future,
 	marker::PhantomData,
 	panic::Location,
@@ -38,6 +38,7 @@ use std::{
 
 /// Ordering boundaries for localization consumers.
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum LocalizationSystems {
 	/// PreUpdate: handle requests/completions and publish ready resources.
 	Publish,
@@ -99,6 +100,24 @@ pub struct LocalizationPlugin<C: FluentCatalog, M: LoadingMode = Lazy> {
 	marker: PhantomData<fn() -> (C, M)>,
 }
 
+impl<C: FluentCatalog, M: LoadingMode> fmt::Debug for LocalizationPlugin<C, M> {
+	fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+		let source = match &self.source {
+			#[cfg(feature = "manifest")]
+			Source::Manifest(_) => "manifest",
+			Source::Bytes(_) => "bytes",
+		};
+
+		formatter
+			.debug_struct("LocalizationPlugin")
+			.field("catalog", &type_name::<C>())
+			.field("mode", &type_name::<M>())
+			.field("source", &source)
+			.field("cache_policy", &self.cache_policy)
+			.finish_non_exhaustive()
+	}
+}
+
 impl<C: FluentCatalog, M: LoadingMode> LocalizationPlugin<C, M> {
 	/// Check whether another plugin already owns this root catalog type.
 	///
@@ -136,6 +155,7 @@ impl<C: FluentCatalog, M: LoadingMode> LocalizationPlugin<C, M> {
 	/// request text lazily; under None, apply-only adapters format each refresh
 	/// when they read text.
 	/// Loading mode and other providers are unaffected. Select before adding the plugin.
+	#[must_use = "add the returned plugin to the app to apply this cache policy"]
 	pub fn with_cache_policy(mut self, policy: CachePolicy) -> Self {
 		self.cache_policy = policy;
 		self
@@ -171,7 +191,7 @@ impl<C: FluentCatalog, M: LoadingMode> LocalizationPlugin<C, M> {
 	#[track_caller]
 	pub fn from_bytes<B>(
 		modules: impl IntoIterator<Item = (C::Locale, &'static str, B)>,
-	) -> Result<Self, String>
+	) -> Result<Self, ByteSourceError>
 	where
 		B: Into<Arc<[u8]>>,
 	{
@@ -179,15 +199,30 @@ impl<C: FluentCatalog, M: LoadingMode> LocalizationPlugin<C, M> {
 		let mut sources = HashMap::new();
 
 		for (locale, path, bytes) in modules {
-			if !C::locales().contains(&locale) || !known.contains(path) {
-				return Err(format!("unknown module {}/{path}", locale.as_ref()));
+			let code = locale.as_ref();
+
+			if !C::locales().contains(&locale) {
+				return Err(ByteSourceError::UnknownLocale {
+					locale: code.to_owned(),
+					path,
+				});
+			}
+
+			if !known.contains(path) {
+				return Err(ByteSourceError::UnknownPath {
+					locale: code.to_owned(),
+					path,
+				});
 			}
 
 			if sources
-				.insert((locale.as_ref().to_owned(), path), bytes.into())
+				.insert((code.to_owned(), path), bytes.into())
 				.is_some()
 			{
-				return Err(format!("duplicate module {}/{path}", locale.as_ref()));
+				return Err(ByteSourceError::DuplicateModule {
+					locale: code.to_owned(),
+					path,
+				});
 			}
 		}
 
@@ -212,6 +247,9 @@ impl<C: FluentCatalog, M: LoadingMode> LocalizationPlugin<C, M> {
 	/// them on the main thread. An async function does not make blocking I/O safe.
 	/// Futures requiring a specific executor must be integrated by the application.
 	///
+	/// Errors are retained for [`crate::ModuleFailure::as_error`]. Strings keep
+	/// their text. Convert display-only diagnostics to strings in the callback.
+	///
 	/// Unload and locale changes discard obsolete results. External I/O may continue;
 	/// older Bevy wasm task pools do not cancel the underlying future on task drop.
 	/// Requests are serialized per active leaf, retries coalesce, and a failed
@@ -223,7 +261,7 @@ impl<C: FluentCatalog, M: LoadingMode> LocalizationPlugin<C, M> {
 		L: Fn(C::Locale, &'static str) -> F + Send + Sync + 'static,
 		F: Future<Output = Result<B, E>> + Send + 'static,
 		B: Into<Vec<u8>> + Send + 'static,
-		E: Display,
+		E: Into<Box<dyn std::error::Error + Send + Sync>>,
 	{
 		Self {
 			source: Source::Bytes(ByteLoader::new(load)),
@@ -335,9 +373,9 @@ fn configure_manifest<C: FluentCatalog, M: LoadingMode>(
 	startup: Option<C::Locale>,
 ) {
 	let error = if manifest.config().source_language != C::source_locale().as_ref() {
-		Some("manifest source-language differs from the compiled schema".into())
+		Some("manifest source-language differs from the compiled schema")
 	} else if startup.is_none() {
-		Some("manifest default-language is not a compiled locale".into())
+		Some("manifest default-language is not a compiled locale")
 	} else {
 		None
 	};

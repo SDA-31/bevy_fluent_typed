@@ -1,6 +1,6 @@
 //! Provider contracts for independently parsed leaves and complete typed scopes.
 use crate::bevy::prelude::Resource;
-use crate::{ModuleStore, ScopeRegistration};
+use crate::{ModuleFailure, ModuleFailureStage, ModuleStore, ScopeRegistration};
 use std::{
 	any::{Any, TypeId},
 	sync::Arc,
@@ -9,9 +9,12 @@ use std::{
 /// Type-erased immutable scope snapshot; typed descriptors restore its concrete resource type.
 pub(crate) type SharedScope = Arc<dyn Any + Send + Sync>;
 
+/// Result carried from parsing or acquisition to publication.
+pub(crate) type Candidate = Result<SharedScope, ModuleFailure>;
+
 /// Checked parser for one compiled leaf, retaining validation errors as ordinary failures.
 pub(crate) type Parser<C> =
-	dyn Fn(<C as FluentCatalog>::Locale, Vec<u8>) -> Result<SharedScope, String> + Send + Sync;
+	dyn Fn(<C as FluentCatalog>::Locale, Vec<u8>) -> Candidate + Send + Sync;
 
 /// A checked leaf parser associated with a logical FTL path.
 pub struct Module<C: FluentCatalog> {
@@ -30,11 +33,25 @@ impl<C: FluentCatalog> Module<C> {
 		path: &'static str,
 		parse: impl Fn(C::Locale, Vec<u8>) -> Result<S, String> + Send + Sync + 'static,
 	) -> Self {
+		Self::new_with_error::<S, String>(path, parse)
+	}
+
+	/// Describe a checked parser that retains its error for [`ModuleFailure::as_error`].
+	/// Use [`Self::new`] for parsers returning strings or closures that always succeed.
+	pub fn new_with_error<S: FluentScope<Catalog = C>, E>(
+		path: &'static str,
+		parse: impl Fn(C::Locale, Vec<u8>) -> Result<S, E> + Send + Sync + 'static,
+	) -> Self
+	where
+		E: Into<Box<dyn std::error::Error + Send + Sync>>,
+	{
 		Self {
 			path,
 			scope: TypeId::of::<S>(),
 			parse: Arc::new(move |locale, bytes| {
-				parse(locale, bytes).map(|value| Arc::new(value) as SharedScope)
+				parse(locale, bytes)
+					.map(|value| Arc::new(value) as SharedScope)
+					.map_err(|error| ModuleFailure::new(ModuleFailureStage::Parse, error))
 			}),
 		}
 	}

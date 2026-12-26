@@ -264,6 +264,7 @@ impl<C: FluentCatalog> ScopeRegistration<C> {
 	///
 	/// Generated providers emit this automatically. Handwritten descriptors without
 	/// a parent are treated as direct children of the catalog root.
+	#[must_use = "use the returned scope registration to retain this parent"]
 	pub fn with_parent<P: FluentScope<Catalog = C>>(mut self) -> Self {
 		self.parent = Some(TypeId::of::<P>());
 		self

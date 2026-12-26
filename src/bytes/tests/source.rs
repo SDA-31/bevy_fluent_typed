@@ -1,6 +1,9 @@
 use crate::bevy::prelude::*;
 use crate::tests::{TestCatalog, pump};
-use crate::{Localization, LocalizationPlugin, Localized, Manual, ModuleStatus};
+use crate::{
+	ByteSourceError, Localization, LocalizationPlugin, Localized, Manual, ModuleFailureStage,
+	ModuleStatus,
+};
 use std::{
 	any::TypeId,
 	sync::{
@@ -93,16 +96,39 @@ fn bytes_publish_checked_resources_and_bindings_without_asset_plugin() {
 
 #[test]
 fn byte_source_rejects_unknown_and_duplicate_keys() {
-	for modules in [
-		vec![("xx", "ui.ftl", b"data".as_slice())],
-		vec![("ja", "typo.ftl", b"data".as_slice())],
-		vec![
-			("ja", "ui.ftl", b"one".as_slice()),
-			("ja", "ui.ftl", b"two".as_slice()),
-		],
+	let valid = ("ja", "ui.ftl", b"data".as_slice());
+
+	for (modules, expected) in [
+		(
+			vec![("xx", valid.1, valid.2)],
+			ByteSourceError::UnknownLocale {
+				locale: "xx".into(),
+				path: valid.1,
+			},
+		),
+		(
+			vec![(valid.0, "typo.ftl", valid.2)],
+			ByteSourceError::UnknownPath {
+				locale: valid.0.into(),
+				path: "typo.ftl",
+			},
+		),
+		(
+			vec![valid, valid],
+			ByteSourceError::DuplicateModule {
+				locale: valid.0.into(),
+				path: valid.1,
+			},
+		),
 	] {
-		assert!(LocalizationPlugin::<TestCatalog>::from_bytes(modules).is_err());
+		let error = LocalizationPlugin::<TestCatalog>::from_bytes(modules).unwrap_err();
+		assert_eq!(error, expected);
+		assert!(error.to_string().contains(".ftl"));
+		assert!(std::error::Error::source(&error).is_none());
 	}
+
+	let plugin = LocalizationPlugin::<TestCatalog>::from_bytes([valid]).unwrap();
+	assert!(!format!("{plugin:?}").contains("data"));
 }
 
 #[derive(Default)]
@@ -190,7 +216,8 @@ fn manual_loader_waits_for_demand_and_discards_old_locale_completion() {
 	pump(&mut app, |world| {
 		world
 			.resource::<Localization<TestCatalog, Manual>>()
-			.locale() == "es"
+			.locale()
+			== "es"
 	});
 	assert_eq!(app.world().resource::<TestCatalog>().0, "es");
 
@@ -269,15 +296,15 @@ fn load_and_parse_failures_keep_last_good_data_and_can_retry() {
 	pump(&mut app, |world| world.contains_resource::<TestCatalog>());
 
 	for (candidate, expected) in [
-		(Err("offline".to_owned()), "load ja/ui.ftl: offline"),
-		(Ok(vec![0xff]), "parse ja/ui.ftl:"),
+		(Err("offline".to_owned()), ModuleFailureStage::Load),
+		(Ok(vec![0xff]), ModuleFailureStage::Parse),
 	] {
 		*data.lock().unwrap() = candidate;
 		reload(&mut app);
-		pump(
-			&mut app,
-			|world| matches!(world.resource::<Localization<TestCatalog, Manual>>().status::<TestCatalog>(), ModuleStatus::Failed(ref error) if error.starts_with(expected)),
-		);
+		pump(&mut app, |world| {
+			let state = world.resource::<Localization<TestCatalog, Manual>>();
+			matches!(state.status::<TestCatalog>(), ModuleStatus::Failed(error) if error.stage() == expected)
+		});
 		assert_eq!(app.world().resource::<TestCatalog>().0, "first");
 	}
 

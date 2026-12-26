@@ -164,7 +164,7 @@ pub use scope::{ModuleStore, ScopeRegistration};
 #[cfg(feature = "runtime")]
 pub use state::{LocaleAccess, LocaleAccessMut, Localization};
 #[cfg(feature = "runtime")]
-pub use status::{ModuleError, ModuleStatus};
+pub use status::{ByteSourceError, ModuleError, ModuleFailure, ModuleFailureStage, ModuleStatus};
 #[cfg(feature = "runtime")]
 pub use target_bindings::{
 	LocalizationTarget, LocalizationUpdate, Localized, TargetItem, TargetReadItem,
