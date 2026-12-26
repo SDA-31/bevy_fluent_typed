@@ -1,7 +1,10 @@
 //! Fixed and following bindings share the public adapter and source ownership contracts.
 use crate::bevy::{
 	ecs as bevy_ecs,
-	prelude::{App, Component, EntityWorldMut, MinimalPlugins, Text},
+	prelude::{
+		App, Color, Component, EntityWorldMut, MinimalPlugins, Text, Text2d, TextColor, Transform,
+		Visibility,
+	},
 };
 use crate::tests::{TestCatalog, pump};
 use crate::{
@@ -25,6 +28,75 @@ impl LocalizationTarget for Caption {
 			return;
 		};
 		update.set_text(target.map_unchanged(|target| &mut target.0));
+	}
+}
+
+#[test]
+fn one_message_updates_ui_and_world_text_without_replacing_their_style_or_position() {
+	for policy in [CachePolicy::Rendered, CachePolicy::None] {
+		let mut app = App::new();
+		let plugin = LocalizationPlugin::<TestCatalog>::from_bytes([
+			("ja", "ui.ftl", b"Japanese".as_slice()),
+			("es", "ui.ftl", b"Spanish".as_slice()),
+			("de", "ui.ftl", b"German".as_slice()),
+		])
+		.unwrap()
+		.with_cache_policy(policy);
+		app.add_plugins((MinimalPlugins, plugin));
+
+		let message = Msg::<TestCatalog>::new(|scope| scope.0.clone());
+		let color = Color::srgb(0.2, 0.4, 0.6);
+		let position = Transform::from_xyz(3.0, 5.0, 7.0);
+		let label = app
+			.world_mut()
+			.spawn((
+				Text::default(),
+				TextColor(color),
+				Localized::<Text, _>::from(message.clone()),
+			))
+			.id();
+		let caption = app
+			.world_mut()
+			.spawn((
+				Text2d::default(),
+				TextColor(color),
+				position,
+				Localized::<Text2d, _>::from(message.clone()),
+			))
+			.id();
+
+		pump(&mut app, |world| {
+			world.get::<Text>(label).unwrap().0 == "Japanese"
+				&& world.get::<Text2d>(caption).unwrap().0 == "Japanese"
+		});
+		app.world_mut()
+			.resource_mut::<Localization<TestCatalog>>()
+			.set_locale("es");
+		pump(&mut app, |world| {
+			world.get::<Text>(label).unwrap().0 == "Spanish"
+				&& world.get::<Text2d>(caption).unwrap().0 == "Spanish"
+		});
+
+		for entity in [label, caption] {
+			assert_eq!(app.world().get::<TextColor>(entity).unwrap().0, color);
+		}
+
+		assert_eq!(app.world().get::<Transform>(caption), Some(&position));
+		app.world_mut().entity_mut(label).insert(Visibility::Hidden);
+		app.world_mut()
+			.resource_mut::<Localization<TestCatalog>>()
+			.set_locale("de");
+		pump(&mut app, |world| {
+			world.get::<Text>(label).unwrap().0 == "German"
+				&& world.get::<Text2d>(caption).unwrap().0 == "German"
+		});
+		app.world_mut().despawn(label);
+		let reopened = app
+			.world_mut()
+			.spawn((Text::default(), Localized::<Text, _>::from(message)))
+			.id();
+		app.update();
+		assert_eq!(app.world().get::<Text>(reopened).unwrap().0, "German");
 	}
 }
 
