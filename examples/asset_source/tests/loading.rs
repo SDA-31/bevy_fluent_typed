@@ -237,3 +237,110 @@ fn source_contract_is_not_reread_and_module_io_failures_preserve_last_good_value
 		"Recovered panel"
 	);
 }
+
+#[path = "support/requests.rs"]
+mod requests;
+
+fn load_one<S: FluentScope<Catalog = texts::Translations>>(
+	files: Dir,
+	locale: texts::Locale,
+	expected: &Path,
+) -> (App, bevy_fluent_typed::ModuleStatus) {
+	use bevy_fluent_typed::bevy::asset::io::{AssetSourceBuilder, memory::MemoryAssetReader};
+	use bevy_fluent_typed::{LocalizationManifest, LocalizationPlugin, Manual, ModuleStatus};
+	use std::time::{Duration, Instant};
+
+	const LOAD_TIMEOUT: Duration = Duration::from_secs(10);
+	const POLL_INTERVAL: Duration = Duration::from_millis(5);
+
+	let reads = requests::Reads::default();
+	let tracking = reads.clone();
+	let source = AssetSourceBuilder::new(move || {
+		Box::new(requests::Reader {
+			inner: MemoryAssetReader {
+				root: files.clone(),
+			},
+			reads: tracking.clone(),
+		})
+	});
+	let manifest = LocalizationManifest::parse(
+		texts::CATALOG_CONFIG,
+		"translations://localizations/localization.toml",
+	)
+	.unwrap();
+	let mut app = App::new();
+	app.register_asset_source("translations", source)
+		.insert_resource(Localization::<texts::Translations, Manual>::new(locale))
+		.add_plugins((
+			MinimalPlugins,
+			AssetPlugin {
+				watch_for_changes_override: Some(false),
+				..default()
+			},
+			LocalizationPlugin::<texts::Translations, Manual>::new(manifest),
+		));
+	app.finish();
+	app.cleanup();
+	app.world_mut()
+		.resource_mut::<Localization<texts::Translations, Manual>>()
+		.load::<S>();
+	let deadline = Instant::now() + LOAD_TIMEOUT;
+
+	loop {
+		app.update();
+		let status = app
+			.world()
+			.resource::<Localization<texts::Translations, Manual>>()
+			.status::<S>();
+
+		if matches!(status, ModuleStatus::Ready | ModuleStatus::Failed(_)) {
+			assert_eq!(reads.lock().unwrap().as_slice(), [expected]);
+			return (app, status);
+		}
+
+		assert!(
+			Instant::now() < deadline,
+			"catalog load timed out: {status:?}"
+		);
+		std::thread::sleep(POLL_INTERVAL);
+	}
+}
+
+#[test]
+fn asset_server_requests_only_the_selected_language_and_leaf_even_on_failure() {
+	use bevy_fluent_typed::{ModuleFailureStage, ModuleStatus};
+	use texts::{Locale, ui::Hud};
+
+	let embedded = texts::embed_manifest!();
+	let files = Dir::default();
+	let path = Path::new("localizations/translations/es/ui/hud.ftl");
+	let bytes = embedded.read("es", Hud::PATH).unwrap();
+	files.insert_asset(path, bytes.to_vec());
+	let (loaded, status) = load_one::<Hud>(files.clone(), Locale::Es, path);
+	assert_eq!(status, ModuleStatus::Ready);
+	let expected = Hud::from_manifest(Locale::Es, &embedded).unwrap();
+	assert_eq!(
+		loaded.world().resource::<Hud>().msg_title(),
+		expected.msg_title()
+	);
+
+	files.insert_asset(
+		Path::new(HUD),
+		embedded.read("en", Hud::PATH).unwrap().to_vec(),
+	);
+	files.remove_asset(path);
+
+	for stage in [ModuleFailureStage::Load, ModuleFailureStage::Parse] {
+		if stage == ModuleFailureStage::Parse {
+			files.insert_asset_text(path, "title = { $unexpected }\n");
+		}
+
+		let (rejected, status) = load_one::<Hud>(files.clone(), Locale::Es, path);
+		let ModuleStatus::Failed(error) = status else {
+			panic!("expected {stage:?} failure, got {status:?}");
+		};
+
+		assert_eq!(error.stage(), stage, "{error}");
+		assert!(!rejected.world().contains_resource::<Hud>());
+	}
+}
