@@ -72,8 +72,9 @@ fn record(mut events: CatalogUpdateReader<texts::Translations>, mut outcomes: Re
 			CatalogUpdate::Loaded { locale, .. } => outcomes.loaded.push(*locale),
 			CatalogUpdate::Rejected { locale, error, .. } => {
 				outcomes.rejected.push(*locale);
-				outcomes.errors.push(error.clone());
+				outcomes.errors.push(error.to_string());
 			}
+			_ => {}
 		}
 	}
 }

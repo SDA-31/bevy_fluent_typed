@@ -209,7 +209,8 @@ fn exported_constant_and_catalog_alias_support_manual_required_resources() {
 		if app
 			.world()
 			.resource::<Localization<Translations, Manual>>()
-			.locale() == Locale::Es
+			.locale()
+			== Locale::Es
 			&& app
 				.world()
 				.get_resource::<Interface>()

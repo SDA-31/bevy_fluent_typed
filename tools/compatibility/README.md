@@ -25,14 +25,16 @@ pins the consumer's selected official Bevy packages to the requested release, th
 - A compile probe: generated `ResMut` is rejected on 0.19/0.20 and accepted by older ECS
   versions. The generated catalog API remains read-only on every backend.
 - Runtime-only dependency isolation; on 0.19/0.20, rejected missing/conflicting backend selections.
-- Legacy helper availability: generated consumers compile on 0.16–0.18 and
-  imports fail on 0.19/0.20. Rustc dependency files verify the helper and its
+- Legacy helper availability: generated consumers compile with helpers on 0.16/0.17 and
+  imports fail on 0.18–0.20. Rustc dependency files verify the helper and its
   readiness adapter are compiled only for older backends, never newer or build-only.
 
 No Python, shell-script runtime, game source or game assets are required. This
 package is not a dependency of the library or example and is not published.
-The `examples/asset_source` generated-resource example is additionally tested on
-0.19 and stable 0.20, including its loading/recovery tests and executable.
+The `examples/asset_source` generated-resource example runs on all five versions,
+including its loading/recovery tests and executable. Bevy 0.18 also runs the
+multithreaded ECS tests. External consumers check passive catalog bounds,
+future-proof enum matches and unused configuration results.
 The runtime's virtual-source regression runs on every backend in this matrix.
 The `examples/bsn` example is tested on 0.19/0.20 with native scene syntax for
 each backend: inline typed constructors, late loading, locale changes, UI/world

@@ -45,7 +45,8 @@ pub(super) fn run_until_loaded(
 			if app
 				.world()
 				.resource::<Localization<Translations>>()
-				.locale() == locale
+				.locale()
+				== locale
 				&& app.world().contains_resource::<crate::texts::Ui>()
 			{
 				break;
@@ -77,6 +78,7 @@ pub(super) fn observe(
 				eprintln!("{path}: {error}");
 				status.failed = true;
 			}
+			_ => {}
 		}
 	}
 }

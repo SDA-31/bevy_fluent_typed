@@ -36,7 +36,8 @@ fn custom_loader_uses_generated_schema_checks_before_publishing_resources() {
 			.resource::<Localization<texts::Translations>>()
 			.status::<texts::ui::Greeting>()
 		{
-			assert!(error.contains("hello"), "{error}");
+			assert!(error.as_error().is::<texts::LoadError>());
+			assert!(error.to_string().contains("hello"), "{error}");
 			break;
 		}
 

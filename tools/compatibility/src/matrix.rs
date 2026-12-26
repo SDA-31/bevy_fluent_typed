@@ -61,6 +61,10 @@ pub(crate) fn check(source: &Path, options: &Options, version: &str, host: &str)
 	validate_engine_versions(&graph, &active, version)?;
 
 	crate::legacy::check(&fixture, &backend)?;
+	crate::consumer::check(
+		&fixture,
+		matches!(backend.as_str(), "bevy-0-19" | "bevy-0-20"),
+	)?;
 
 	fs::write(
 		fixture.path.join("verified-metadata.json"),
@@ -171,6 +175,22 @@ pub(crate) fn check(source: &Path, options: &Options, version: &str, host: &str)
 			&features,
 		])?;
 	}
+	if backend == "bevy-0-18" {
+		fixture.success(&[
+			"test",
+			"--locked",
+			"-p",
+			"bevy_fluent_typed",
+			"--lib",
+			"--no-default-features",
+			"--features",
+			"bevy-0-18,manifest,watch,bevy_0_18/multi_threaded",
+			"--",
+			"--include-ignored",
+			"--test-threads=1",
+		])?;
+	}
+
 	let example = ["--locked", "-p", "localization-example"];
 	fixture.success(&[&["test"][..], &example].concat())?;
 
@@ -179,25 +199,29 @@ pub(crate) fn check(source: &Path, options: &Options, version: &str, host: &str)
 	}
 
 	fixture.success(&["test", "--locked", "-p", "localization-codegen-example"])?;
-	fixture.success(&[
-		"run",
-		"--locked",
-		"-p",
-		"localization-codegen-example",
-		"--bin",
-		"progress",
-	])?;
+	for binary in ["progress", "transition"] {
+		fixture.success(&[
+			"run",
+			"--locked",
+			"-p",
+			"localization-codegen-example",
+			"--bin",
+			binary,
+		])?;
+	}
+
 	fixture.success(&["test", "--locked", "-p", "localization-icu-example"])?;
 	fixture.success(&["run", "--locked", "-p", "localization-icu-example"])?;
 
+	fixture.success(&[
+		"test",
+		"--locked",
+		"-p",
+		"localization-asset-source-example",
+	])?;
+	fixture.success(&["run", "--locked", "-p", "localization-asset-source-example"])?;
+
 	if matches!(backend.as_str(), "bevy-0-19" | "bevy-0-20") {
-		fixture.success(&[
-			"test",
-			"--locked",
-			"-p",
-			"localization-asset-source-example",
-		])?;
-		fixture.success(&["run", "--locked", "-p", "localization-asset-source-example"])?;
 		fixture.success(&["test", "--locked", "-p", "localization-bindings-example"])?;
 		fixture.success(&["test", "--locked", "-p", "localization-bsn-example"])?;
 		fixture.success(&["run", "--locked", "-p", "localization-bsn-example"])?;

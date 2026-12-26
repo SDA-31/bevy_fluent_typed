@@ -76,9 +76,10 @@ impl<'a> Fixture<'a> {
 			)?;
 		}
 
-		if !bsn {
-			// Adapt copies to the helpers compiled only for Bevy 0.16–0.18.
-			// Public examples keep ordinary native registration on 0.19/0.20.
+		if matches!(backend.as_str(), "bevy-0-16" | "bevy-0-17") {
+			adapt_asset_source(&path, &backend)?;
+
+			// Native registration starts at 0.18, independently of scene support.
 			for (file, native, legacy) in [
 				(
 					"examples/minimal/src/bin/typed_resources.rs",
@@ -103,6 +104,15 @@ impl<'a> Fixture<'a> {
 			] {
 				adapt_legacy_registration(&path.join(file), native, legacy)?;
 			}
+		}
+
+		if backend == "bevy-0-16" {
+			let transition = path.join("examples/codegen/src/bin/transition.rs");
+			let source = fs::read_to_string(&transition)?;
+			fs::write(
+				transition,
+				source.replace("MessageWriter<AppExit>", "EventWriter<AppExit>"),
+			)?;
 		}
 
 		if bsn {
@@ -214,6 +224,32 @@ impl<'a> Fixture<'a> {
 	}
 }
 
+fn adapt_asset_source(root: &Path, backend: &str) -> Result<()> {
+	let example = root.join("examples/asset_source");
+
+	for name in [
+		"src/main.rs",
+		"tests/support/application.rs",
+		"tests/loading.rs",
+	] {
+		let path = example.join(name);
+		let mut source = fs::read_to_string(&path)?.replace(
+			"AssetSourceBuilder::new(",
+			"AssetSourceBuilder::default().with_reader(",
+		);
+
+		if backend == "bevy-0-16" {
+			source = source
+				.replace("MessageWriter<", "EventWriter<")
+				.replace(".write_message(", ".send_event(");
+		}
+
+		fs::write(path, source)?;
+	}
+
+	Ok(())
+}
+
 fn adapt_legacy_registration(path: &Path, native: &str, legacy: &str) -> Result<()> {
 	let source = fs::read_to_string(path)?;
 
@@ -291,6 +327,26 @@ mod tests {
 		for version in ["0.16.1", "0.17.0", "0.18.0", "0.19.0", "0.20.0"] {
 			let fixture = Fixture::new(&source, &options, version)
 				.unwrap_or_else(|error| panic!("cannot prepare Bevy {version}: {error}"));
+			let native = !matches!(version, "0.16.1" | "0.17.0");
+			let registration = fs::read_to_string(
+				fixture
+					.path
+					.join("examples/minimal/src/bin/typed_resources.rs"),
+			)
+			.unwrap();
+			assert_eq!(
+				registration.contains(".add_systems(Startup, show_hud)"),
+				native
+			);
+			assert_eq!(
+				fixture.path.join("examples/bsn").is_dir(),
+				matches!(version, "0.19.0" | "0.20.0")
+			);
+
+			let assets =
+				fs::read_to_string(fixture.path.join("examples/asset_source/src/main.rs")).unwrap();
+			assert_eq!(assets.contains("AssetSourceBuilder::new("), native);
+			assert_eq!(assets.contains("EventWriter<AppExit>"), version == "0.16.1");
 			fs::remove_dir_all(&fixture.path).unwrap();
 		}
 	}

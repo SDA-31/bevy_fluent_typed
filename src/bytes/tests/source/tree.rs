@@ -417,7 +417,8 @@ fn locale_change_during_partial_loading_never_assembles_a_mixed_language_tree() 
 			.preparation
 			.as_ref()
 			.unwrap()
-			.pending == 1
+			.pending
+			== 1
 	});
 	assert_eq!(
 		app.world()

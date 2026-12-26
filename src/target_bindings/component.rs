@@ -15,8 +15,8 @@ use std::{fmt, marker::PhantomData};
 pub enum TargetUpdatePhase {
 	/// Before UI/text layout.
 	BeforeLayout,
-	/// After UI accessibility producers and before export on Bevy 0.19/0.20.
-	/// Older engines order this only after the localization text refresh.
+	/// After the text refresh and UI post-layout on every backend.
+	/// On Bevy 0.19/0.20 this also precedes accessibility export.
 	AfterLayout,
 }
 

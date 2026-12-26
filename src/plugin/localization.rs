@@ -49,8 +49,8 @@ pub enum LocalizationSystems {
 }
 
 /// PostUpdate boundary for semantic targets, separate from the native text refresh.
-/// On Bevy 0.19/0.20 it follows UI accessibility producers and precedes export.
-/// Older backends order it after `LocalizationSystems::Refresh` only.
+/// Runs after `LocalizationSystems::Refresh` and UI post-layout on every backend.
+/// On Bevy 0.19/0.20 it also precedes accessibility export.
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LocalizationAccessibilitySet;
 
@@ -64,19 +64,19 @@ enum Source<C: FluentCatalog> {
 /// Register loading and typed resources from a manifest or application-owned byte source.
 ///
 /// Manifest sources require AssetPlugin; byte sources need only MinimalPlugins.
-/// Default Lazy loads scopes used by inserted text bindings. On Bevy 0.19/0.20,
+/// Default Lazy loads scopes used by inserted text bindings. On Bevy 0.18–0.20,
 /// ordinary native `Res<Scope>` consumers are discovered before their schedule's
 /// first execution and wait for readiness. `Option<PassiveCatalog<Scope>>` observes
 /// without demand; plain `Option<Res<Scope>>` is conservatively a consumer because
-/// Bevy exposes the same access metadata for both native forms. On Bevy 0.16–0.18,
+/// Bevy exposes the same access metadata for both native forms. On Bevy 0.16/0.17,
 /// direct resource systems use `LocalizationAppExt` or `localized` for readiness
 /// and automatic Lazy demand. Native registrations need application-owned loading
 /// and native readiness conditions on those older backends.
 /// World inspection is passive.
 /// Optional Lazy manual pins retain additional scopes independently. Explicit Full requests
 /// every module; explicit Manual waits for `load` calls. Creating this value
-/// performs no I/O. On Bevy 0.19/0.20, unconfigured startup uses `Deferred`:
-/// independent steps execute once; catalog consumers and their declared
+/// performs no I/O. On Bevy 0.18–0.20, unconfigured startup uses `Deferred`.
+/// Independent steps execute once. Catalog consumers and their declared
 /// dependents wait, and later startup phases follow only after completion.
 /// Normal frame schedules continue during this wait. Non-catalog resources keep
 /// Bevy's ordinary validation, so applications must guard update systems that

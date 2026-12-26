@@ -1,4 +1,5 @@
 //! Maintainer command: isolated exact-version tests, not a library dependency.
+mod consumer;
 mod fixture;
 mod incremental;
 mod legacy;

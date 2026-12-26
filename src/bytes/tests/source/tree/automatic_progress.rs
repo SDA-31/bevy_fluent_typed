@@ -43,7 +43,8 @@ fn spans_leases_and_pins_share_recursive_progress_through_automatic_switching() 
 		world
 			.resource::<LocalizationProgress<Root>>()
 			.active()
-			.ready == 3
+			.ready
+			== 3
 	});
 	let old = Arc::downgrade(&app.world().resource::<Hud>().0);
 
