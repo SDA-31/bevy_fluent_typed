@@ -2,7 +2,7 @@
 
 Choose your current version to upgrade directly to the
 **bevy_fluent_typed 0.6.0** checkout. The Bevy facade uses
-**fluent_typed_codegen 0.3.0**. Standard applications need no direct
+**fluent_typed_codegen 0.4.0**. Standard applications need no direct
 generator dependency or intermediate runtime installation.
 
 | Your current version | Start here |

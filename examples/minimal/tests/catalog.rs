@@ -89,6 +89,31 @@ fn example_starts_in_english_and_discovers_all_three_languages() {
 }
 
 #[test]
+fn runtime_manifest_can_select_a_different_compiled_startup_language() {
+	use localization_runtime::LocalizationPlugin;
+	use localization_runtime::bevy::{asset::AssetPlugin, prelude::*};
+
+	let mut config = crate::texts::manifest().config().clone();
+	config.default_language = "es".into();
+	let manifest = LocalizationManifest::from_config(config, crate::texts::CATALOG_PATH);
+	let mut app = App::new();
+	app.add_plugins((
+		MinimalPlugins,
+		AssetPlugin::default(),
+		LocalizationPlugin::<Translations>::new(manifest),
+	));
+
+	assert_eq!(Translations::source_locale(), Locale::En);
+	assert_eq!(Translations::default_locale(), Locale::En);
+	assert_eq!(
+		app.world()
+			.resource::<Localization<Translations>>()
+			.locale(),
+		Locale::Es
+	);
+}
+
+#[test]
 fn example_paths_come_from_its_generated_configuration() {
 	assert_eq!(
 		crate::texts::CATALOG_PATH,
@@ -116,10 +141,16 @@ fn manifest_accepts_directory_alias_and_runtime_relocation() {
 			std::path::Path::new("translations")
 		);
 
-		// Remove the field, not its platform-dependent line terminator.
-		let omitted = source.replace("translations-directory = \"translations\"", "");
-		assert_ne!(omitted, source, "fixture must remove the directory field");
-		assert!(LocalizationManifest::parse(&omitted, "catalog.toml").is_ok());
+		let adjacent = source.replace("\"translations\"", "\".\"");
+		let relocated = LocalizationManifest::parse(&adjacent, "packs/catalog.toml").unwrap();
+		assert_eq!(
+			relocated.config().languages_directory,
+			std::path::Path::new(".")
+		);
+
+		let invalid = source.replace("\"translations\"", "\"\"");
+		assert!(LocalizationManifest::parse(&invalid, "catalog.toml").is_err());
+
 		let conflicting = format!("{source}\nlanguages-directory = 'translations'\n");
 		assert!(LocalizationManifest::parse(&conflicting, "catalog.toml").is_err());
 	}

@@ -7,7 +7,7 @@ alongside the steps below.
 
 This migration replaces implicit text targets with explicit bindings.
 Rust 1.97.1 remains the minimum. Select one supported Bevy backend
-(0.16.1–0.20). The generator is now 0.3.0.
+(0.16.1–0.20). The generator is now 0.4.0.
 The [changelog](../../CHANGELOG.md) records the changes in each release.
 
 ## Update both dependency entries

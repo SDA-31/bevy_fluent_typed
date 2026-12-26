@@ -1,18 +1,10 @@
-//! Exercise 0.4 generation in the disposable workspace without changing the released dependency.
+//! Exercise regional catalog assembly and delivery in the disposable workspace.
 use crate::Result;
 use serde_json::Value;
 use std::{fs, path::Path};
 
 /// Add a regional menu to the real asset source consumer in this fixture only.
-pub(crate) fn prepare(root: &Path, manifest: &mut String) -> Result<()> {
-	let before = "fluent_typed_codegen = { version = \"0.3.0\"";
-	let after = "fluent_typed_codegen = { version = \"0.4.0\"";
-
-	if manifest.matches(before).count() != 1 {
-		return Err("review the regional fixture against the new generator requirement".into());
-	}
-
-	*manifest = manifest.replace(before, after);
+pub(crate) fn prepare(root: &Path) -> Result<()> {
 	let example = root.join("examples/asset_source");
 	let catalog = example.join("assets/localizations");
 	let config = catalog.join("localization.toml");
@@ -65,7 +57,7 @@ pub(crate) fn verify_generator(graph: &Value, directory: &Path) -> Result<()> {
 		|| package["version"] != "0.4.0"
 		|| fs::canonicalize(manifest)? != fs::canonicalize(directory.join("Cargo.toml"))?
 	{
-		return Err("expected only the pinned regional generator checkout".into());
+		return Err("expected only the selected fluent_typed_codegen 0.4.0 checkout".into());
 	}
 
 	Ok(())

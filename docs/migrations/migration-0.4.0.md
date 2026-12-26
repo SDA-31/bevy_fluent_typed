@@ -1,6 +1,6 @@
 # Migrate from bevy_fluent_typed 0.4.0 to 0.6.0
 
-The 0.6.0 checkout uses fluent-typed 0.10.1 and fluent_typed_codegen 0.3.0. The Rust
+The 0.6.0 checkout uses fluent-typed 0.10.1 and fluent_typed_codegen 0.4.0. The Rust
 minimum remains 1.97.1; the same Bevy 0.16.1–0.20 backends remain supported.
 
 [Migration Guide](README.md) · [Review the 0.6.0 behavior and API changes](migration-0.5.0.md)
@@ -15,13 +15,14 @@ bevy_fluent_typed = { version = "0.6.0", features = ["codegen"] }
 bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["build"] }
 ```
 
-Keep build.rs, translations! and the existing manifest setup. Select a different
+Keep `build.rs` and `translations!`. Review the
+[manifest settings](migration-0.5.0.md#check-regional-catalogs). Select a different
 backend only on the normal dependency, with default features disabled. No engine
 feature is needed on the build dependency. Handwritten providers retain their
 backend-only graph without the generator.
 
 If custom build extensions also depend directly on `fluent_typed_codegen`, update
-that dependency and any matching workspace patch to 0.3.0. Ordinary Bevy consumers
+that dependency and any matching workspace patch to 0.4.0. Ordinary Bevy consumers
 need only the facade dependencies above.
 
 ## Update structured accessors

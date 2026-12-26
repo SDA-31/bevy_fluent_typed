@@ -58,7 +58,8 @@ title = Ready
 ```
 
 This generates `texts::presentation::Hud` with a typed `msg_title()` accessor.
-Add matching files under another language directory when you need another locale.
+Set `default-language` to choose the startup language. For regional overrides,
+see [manifest configuration](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/build.md#manifest-configuration).
 
 ## Run a complete application
 
@@ -152,7 +153,7 @@ LocalizationPlugin::<texts::Translations>::new(texts::embed_manifest!())
 
 Keep `AssetPlugin` installed. The generated macro includes FTL bytes only where
 it is invoked; generation alone does not embed them. This form includes every
-known language's raw FTL. Needed scopes of the selected language are parsed
+known language's prepared FTL. Needed scopes of the selected language are parsed
 during plugin updates, so readiness checks still apply. Static source bytes stay in the executable for
 its lifetime; no compressor or decompressor is involved.
 

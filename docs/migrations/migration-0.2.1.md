@@ -25,7 +25,7 @@ bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["
 
 These dependency snippets target runtime 0.6.0. Follow the
 [loading and backend migration](migration-0.2.2.md) to select Bevy 0.20 or retain an older backend.
-The facade requires generator 0.3.0; no separate bridge package is needed.
+The facade requires generator 0.4.0; no separate bridge package is needed.
 Keep `bevy_fluent_typed::build()` in
 `build.rs` and the `translations!` declaration. Remove local overrides when
 switching to registry dependencies.
@@ -40,8 +40,8 @@ catalog = "assets/localizations/localization.toml"
 ```
 
 The generator resolves this relative to `Cargo.toml`, independently of Bevy.
-The TOML's `translations-directory` is still relative to that TOML. Unknown
-fields are ignored; known values and directory alias conflicts are checked.
+The TOML's `translations-directory` is still relative to that TOML.
+Check your [regional catalog settings](migration-0.5.0.md#check-regional-catalogs).
 A leftover `asset-root` has no effect and does not prefix `catalog`.
 
 `texts::manifest()` remains a no-argument helper. Its origin is now the verbatim

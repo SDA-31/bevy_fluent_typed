@@ -7,6 +7,22 @@ Read the behavior changes first, even if the application still compiles.
 
 ## Breaking changes
 
+### Check regional catalogs
+
+The generator now resolves missing regional translations during the build.
+To require a complete translation for a locale, set `inheritance = "root"`
+in its `[locales.<tag>]` table. Check existing locale tables and any exhaustive
+matches on the generated `Locale` enum. A table can now add a locale even
+without its own directory.
+
+Set `translations-directory` explicitly in `localization.toml`. Use `"."` if
+your language folders sit beside that file. Set `default-language` to the
+desired startup language. Keep typed annotations in `source-language`.
+
+For partial catalogs, [package complete files](../build.md#verify-a-language-pack)
+for Bevy's asset loader or use `embed_manifest!`. The runtime loads the selected
+module directly and never fetches a parent to fill gaps.
+
 ### Check what loads and when systems run
 
 **Bevy 0.18.** Ordinary `add_systems` registrations now use the same
@@ -266,7 +282,7 @@ Keep unknown notifications neutral. `ModuleStatus`, `CachePolicy`,
 Use version `0.6.0` for the runtime dependency, with one engine backend.
 When using code generation, update the build dependency to the same
 version with only `build` enabled and defaults disabled. Rust 1.97.1 remains the minimum.
-Generation still uses `fluent_typed_codegen` 0.3.0 and `fluent-typed` 0.10.1.
+The facade now uses `fluent_typed_codegen` 0.4.0 with `fluent-typed` 0.10.1.
 
 - Handwritten parsers returning `String` can keep `Module::new::<Hud>`.
   To retain a typed error, use `Module::new_with_error::<Hud, _>(path, parse)`.

@@ -65,10 +65,11 @@ cargo run -p bevy-fluent-compatibility -- \
   0.16.1 0.17.0 0.18.0 0.19.0 0.20.0
 ```
 
-With `--regional`, pass a 0.4.0 checkout. Only the disposable workspace changes
-its version requirement. The tool checks the resolved manifest path and exercises
-a partial regional menu through the file loader, embedded data and Bevy's
-`AssetServer`. The package quality job uses the regular 0.3.0 dependency.
+Pass a generator 0.4.0 checkout. The tool patches the Git source in the
+disposable workspace and verifies the resolved version and manifest path.
+Add `--regional` to exercise a partial regional menu through the file loader,
+embedded data and Bevy's `AssetServer`. CI uses the revision from the runtime's
+`Cargo.lock` for both the package checks and the compatibility matrix.
 
 The generator path is explicit; no sibling checkout convention is assumed.
 Supply a generator checkout matching the runtime's generated API, including

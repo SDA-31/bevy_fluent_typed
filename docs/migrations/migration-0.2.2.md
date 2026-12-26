@@ -8,7 +8,7 @@ alongside the steps below.
 Also apply the [explicit target and Msg migration](migration-0.3.1.md) when replacing older text bindings.
 
 Runtime 0.6.0 supports stable Bevy 0.20 and requires Rust 1.97.1 or newer.
-The generator is now 0.3.0. Native catalog resources and embedded manifest
+The generator is now 0.4.0. Native catalog resources and embedded manifest
 declarations remain available. The default loading mode changes from eager Full
 to consumer-driven Lazy. Constructors that parse source bytes now accept owned
 input; apply the linked 0.4.0 migration as well.

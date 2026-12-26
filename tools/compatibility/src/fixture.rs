@@ -158,17 +158,16 @@ impl<'a> Fixture<'a> {
 
 		let manifest = path.join("Cargo.toml");
 		let generator = serde_json::to_string(&options.generator.to_string_lossy())?;
-		let mut contents = fs::read_to_string(&manifest)?;
+		let contents = fs::read_to_string(&manifest)?;
 
 		if options.regional {
-			crate::regional::prepare(&path, &mut contents)?;
+			crate::regional::prepare(&path)?;
 		}
 
 		fs::write(
 			&manifest,
 			format!(
-				"{}\n[workspace]\nmembers = [\"examples/minimal\", \"examples/codegen\", \"examples/no_codegen\", \"examples/icu\", \"examples/asset_source\", \"version-pins\"{bsn_member}]\nresolver = \"3\"\n[patch.crates-io]\nfluent_typed_codegen = {{ path = {generator} }}\n[profile.dev]\ndebug = 0\n",
-				contents
+				"{contents}\n[workspace]\nmembers = [\"examples/minimal\", \"examples/codegen\", \"examples/no_codegen\", \"examples/icu\", \"examples/asset_source\", \"version-pins\"{bsn_member}]\nresolver = \"3\"\n[patch.\"https://github.com/SDA-31/fluent_typed_codegen.git\"]\nfluent_typed_codegen = {{ path = {generator} }}\n[profile.dev]\ndebug = 0\n"
 			),
 		)?;
 		fs::create_dir(path.join("version-pins"))?;
@@ -336,7 +335,7 @@ mod tests {
 				.unwrap_or_else(|error| panic!("cannot prepare Bevy {version}: {error}"));
 			let native = !matches!(version, "0.16.1" | "0.17.0");
 			let manifest = fs::read_to_string(fixture.path.join("Cargo.toml")).unwrap();
-			assert!(manifest.contains("fluent_typed_codegen = { version = \"0.4.0\""));
+			assert!(manifest.starts_with(&fs::read_to_string(source.join("Cargo.toml")).unwrap()));
 			assert!(
 				fixture
 					.path

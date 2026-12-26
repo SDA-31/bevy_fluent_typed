@@ -79,7 +79,8 @@ title = Ready
 ```
 
 This generates `texts::presentation::Hud` with a typed `msg_title()` accessor.
-Add matching files under another language directory when you need another locale.
+Set `default-language` to choose the startup language. For regional overrides,
+see [manifest configuration](docs/build.md#manifest-configuration).
 
 ## Run a complete application
 
@@ -199,7 +200,7 @@ LocalizationPlugin::<texts::Translations>::new(texts::embed_manifest!())
 
 Keep `AssetPlugin` installed. The generated macro includes FTL bytes only where
 it is invoked; generation alone does not embed them. This form includes every
-known language's raw FTL. Needed scopes of the selected language are parsed
+known language's prepared FTL. Needed scopes of the selected language are parsed
 during plugin updates, so readiness checks still apply. Static source bytes stay in the executable for
 its lifetime; no compressor or decompressor is involved.
 
@@ -272,7 +273,7 @@ minimal runtime and a handwritten provider.
 | What happened | What to check |
 | --- | --- |
 | `translations!` cannot find generated output | Add the shown build-dependency and return `bevy_fluent_typed::build()` from `build.rs`. |
-| Types or methods are missing | Add the corresponding FTL module/message in every language and rebuild. File edits at runtime cannot change the compiled schema. |
+| Types or methods are missing | Define the module or message in the source language, complete the translations and rebuild. File edits at runtime cannot change the compiled schema. |
 | An `embed_manifest!` selector is rejected | Use 0.6.0 for both runtime and build dependencies and use relative schema paths. Imported catalog aliases are for constructors/resources. |
 | The resource is absent | On Bevy 0.18–0.20, ordinary `add_systems` with `Res<Scope>` requests the scope in Lazy and waits for readiness. World inspection is passive. Explicit Manual still needs `load`; older backends use the [registration helpers](GUIDE.md#older-bevy-backends). |
 | A bound label stays empty | Check `localization.status::<YourLeaf>()`. An inserted binding requests its scope in Lazy; check its source and validation. A root binding waits for the whole tree. Explicit Manual needs a manual request. |

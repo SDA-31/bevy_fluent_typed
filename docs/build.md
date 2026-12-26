@@ -1,6 +1,6 @@
 ## Explicit build-script API
 
-For a complete Cargo.toml, files and application, follow the
+For the Cargo entries, translation files and application, follow the
 [quickstart](https://github.com/SDA-31/bevy_fluent_typed/blob/main/README.md#setup).
 This section explains the optional custom build entrypoints.
 
@@ -39,15 +39,15 @@ fn main() -> Result<(), bevy_fluent_typed::BuildError> {
 Both `from_cargo()` and `generate()` return the generator's `BuildError`,
 re-exported by this facade. Match `BuildError::Io` for the operation, filesystem
 path and original I/O error; `BuildError::Config` preserves the typed configuration
-cause and available filename. Module differences expose sorted missing/extra
-paths, and upstream failures keep their original typed error. All variants print
+cause and available filename. `BuildError::Validation` groups catalog diagnostics
+and identifies affected locales. Upstream failures keep their original typed error. All variants print
 readable diagnostics with `Display` and expose their original causes through
 `std::error::Error::source()` where applicable.
 
 `Settings::from_manifest` and `CatalogConfig::parse` return `ConfigError`;
 `LocalizationManifest` wraps configuration failures in `ManifestError::Config`.
 Use `ConfigField`, `FieldError` and `PathError` for matching invalid known fields
-or paths; unknown configuration fields remain ignored. Runtime-only consumers
+or paths. Runtime-only consumers
 without `manifest` or `codegen` still have no generator dependency. Build-only
 errors are available only with `build`; they do not enable an engine backend.
 
@@ -100,12 +100,34 @@ Disabling only `codegen` leaves the default `manifest` feature enabled. Use
 
 `[package.metadata.localization]` contains only `catalog`, the TOML file path
 relative to the consuming package's `Cargo.toml`. Parent components (`..`) may
-locate shared translation sources. The manifest selects `source-language`,
-`default-language` and the optional `translations-directory` (default `"."`).
-`languages-directory` is the legacy alias; do not specify both directory names.
-Unknown fields in Cargo metadata and the TOML manifest are ignored; recognized
-fields are validated. Languages are discovered from directories; keep their module/message contracts
-in sync. Typed annotations belong to the source language.
+locate shared translation sources. In `localization.toml`, set
+`translations-directory = "."` for language folders beside the manifest or
+name their subdirectory. The legacy alias is `languages-directory`. Use one key.
+
+`source-language` defines the typed message API. `default-language` selects
+the startup locale. For example, this catalog starts in Mexican Spanish.
+
+```toml
+translations-directory = "."
+source-language = "en"
+default-language = "es-MX"
+
+[locales.es-MX]
+parent = "es"
+```
+
+Supply complete `en/` and `es/` catalogs. Add only the messages that differ
+under `es-MX/`, or omit that folder to inherit the full Spanish catalog.
+A local message replaces its value and attributes together. The generator
+also discovers parents automatically. See the
+[catalog reference](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/configuration.md)
+for inheritance and translation filters.
+
+`LocalizationPlugin::new` reads the startup language from the supplied
+manifest. A custom manifest can select another compiled language.
+`from_bytes` and `from_loader` use the provider's `default_locale()`.
+If the application already inserted a `Localization` resource for that
+provider and loading mode, the plugin keeps its selection.
 
 The generated `CATALOG_CONFIG` contains the TOML contract, and `CATALOG_PATH`
 is its package-relative build location. The generator does not select a Bevy
@@ -123,7 +145,9 @@ generator; declared constants require no additional import, adapter or conversio
 
 ## Verify a language pack
 
-Ship each locale with a complete FTL file for every module the game may request.
+For partial translations, [export the prepared files](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/loading.md#export-and-load-the-menu)
+before packaging them as assets. `embed_manifest!` includes prepared files
+directly. Ship each locale with a complete FTL file for every module the game may request.
 For example, a request for `es/ui/hud.ftl` reads that file alone. An installed
 `en/ui/hud.ftl` cannot repair a missing Spanish module. Use the typed failure
 stage to tell an unavailable file (`Load`) from invalid text (`Parse`).
@@ -143,10 +167,9 @@ for switching revisions and reloading a pack.
 
 ## Work on local checkouts
 
-Local paths are for editing and testing the libraries together.
-Replace the quickstart's runtime/build entries and add a generator patch as
-shown below. Keep its other dependencies, metadata, `build.rs` and source files.
-Set both paths to your checkouts:
+To test the runtime from source, replace the quickstart's two dependency
+entries with paths to your checkout. Keep the other dependencies, metadata,
+`build.rs` and source files.
 
 ```toml
 [dependencies]
@@ -154,33 +177,19 @@ bevy_fluent_typed = { path = "/absolute/path/to/bevy_fluent_typed", features = [
 
 [build-dependencies]
 bevy_fluent_typed = { path = "/absolute/path/to/bevy_fluent_typed", default-features = false, features = ["build"] }
-
-[patch.crates-io]
-fluent_typed_codegen = { path = "/absolute/path/to/fluent_typed_codegen" }
 ```
 
-The runtime checkout contains the Bevy build adapter. Put the patch in the
-workspace root when the consumer belongs to a workspace. This is development
-wiring; normal applications use the registry dependencies in Setup.
-
-The runtime requires generator 0.3.0 for its current generated contract. For local
-changes in both libraries, select the matching generator checkout; cloning the
-two repositories does not apply this override automatically.
-
-For repeated example runs, add this to `.cargo/config.toml` at the runtime
-repository root, preserving any existing settings:
+The runtime checkout includes the Bevy build adapter. Cargo fetches the
+generator automatically. To test local edits to the generator too, override
+the Git dependency in your application's root `Cargo.toml`. For repository
+examples, use a local `.cargo/config.toml` in the runtime checkout instead.
 
 ```toml
-[patch.crates-io]
+[patch."https://github.com/SDA-31/fluent_typed_codegen.git"]
 fluent_typed_codegen = { path = "/absolute/path/to/fluent_typed_codegen" }
 ```
 
-This local configuration applies the override to the commands in the example
-READMEs. Keep it out of commits. If your enclosing workspace already supplies
-the matching patch, no additional configuration is needed.
-
-For a single command, provide the same patch on the command line instead:
-
-```sh
-cargo run --manifest-path examples/codegen/Cargo.toml --config 'patch.crates-io.fluent_typed_codegen.path="/absolute/path/to/fluent_typed_codegen"'
-```
+Run `cargo tree --manifest-path examples/codegen/Cargo.toml --edges normal,build`
+from the runtime checkout to verify that the example uses your local copy.
+Switching sources changes the lockfile. Keep local paths and any resulting
+lockfile changes out of commits.

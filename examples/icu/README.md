@@ -12,8 +12,7 @@ standard `bevy_fluent_typed` API to pass formatted strings to Fluent.
 
 From a checkout of this repository:
 
-These commands use generator 0.3.0 from the registry. When editing both libraries,
-configure the [local generator override](../../docs/build.md#work-on-local-checkouts).
+When editing both libraries, configure the [local generator override](../../docs/build.md#work-on-local-checkouts).
 For a new application using this API, follow the [root quickstart](../../README.md#setup).
 
 ```sh

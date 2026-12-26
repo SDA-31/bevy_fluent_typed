@@ -38,7 +38,7 @@ Use Cargo resolver 2 or 3 and update localization metadata as shown in
 
 Remove development Git/path patches for the runtime, bridge and generator when
 switching to the registry. Standard consumers do not declare a bridge or generator
-dependency. Runtime 0.6.0 uses generator 0.3.0. If you rename the facade, use the
+dependency. Runtime 0.6.0 uses generator 0.4.0. If you rename the facade, use the
 same alias in both dependency sections.
 
 Keep your existing `build.rs`:
@@ -264,7 +264,7 @@ settings, keep only `Settings { catalog: ... }`. Generated `CATALOG_PATH` replac
 `..` to share source translations across packages. Runtime logical module paths
 and `translations-directory` still cannot escape their declared scope.
 
-Use runtime 0.6.0 with generator 0.3.0. See the
+Use runtime 0.6.0 with generator 0.4.0. See the
 [catalog path and embedding migration](migration-0.2.1.md) for the complete changes.
 
 `texts::manifest()` retains `CATALOG_PATH` verbatim. Configure the application's

@@ -7,7 +7,7 @@ alongside the steps below.
 
 Also apply the [explicit target and Msg migration](migration-0.3.1.md) when replacing older text bindings.
 
-Runtime 0.6.0 retains the loading modes and uses generator 0.3.0. Handwritten
+Runtime 0.6.0 retains the loading modes and uses generator 0.4.0. Handwritten
 module parsers now receive owned buffers; structured message names also change,
 as described in the linked 0.4.0 migration.
 On Bevy 0.18–0.20, catalog consumers now use ordinary native system registration.
