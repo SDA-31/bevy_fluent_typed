@@ -70,7 +70,7 @@ impl<C: FluentCatalog> LocaleData<C> {
 			requests_changed: &mut self.requests_changed,
 			desired,
 			staged: false,
-			switch_when_ready: false,
+			notify_rejections: true,
 			#[cfg(feature = "manifest")]
 			handoff_pending: &mut self.handoff_pending,
 		}
@@ -328,6 +328,7 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 			let mut state = Acquisition::controller(target);
 			state.desired = desired;
 			visit(&mut state);
+			self.update_publication();
 		}
 
 		for slot in &mut self.fixed {

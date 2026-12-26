@@ -74,10 +74,9 @@ pub(crate) fn before_text_detection<M>(
 pub(crate) fn after_accessibility_layout<M>(
 	systems: impl IntoScheduleConfigs<ScheduleSystem, M>,
 ) -> ScheduleConfigs<ScheduleSystem> {
-	let systems = systems.after(crate::LocalizationSystems::Refresh);
-
-	#[cfg(any(feature = "bevy-0-19", feature = "bevy-0-20"))]
-	let systems = systems.after(UiSystems::PostLayout);
+	let systems = systems
+		.after(crate::LocalizationSystems::Refresh)
+		.after(UiSystems::PostLayout);
 
 	#[cfg(any(feature = "bevy-0-19", feature = "bevy-0-20"))]
 	let systems = systems.before(crate::bevy::a11y::AccessibilitySystems::Update);

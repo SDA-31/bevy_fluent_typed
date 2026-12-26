@@ -6,15 +6,16 @@ Bevy's asset system or explicitly embed them.
 
 ## Setup
 
-Add these dependencies to `Cargo.toml`:
+The following `Cargo.toml` entries target the 0.6.0 API with Bevy 0.20.
+For other engines, select a [matching backend](#supported-engines).
 
 ```toml
 [dependencies]
 bevy = "0.20"
-bevy_fluent_typed = { version = "0.5.0", features = ["codegen"] }
+bevy_fluent_typed = { version = "0.6.0", features = ["codegen"] }
 
 [build-dependencies]
-bevy_fluent_typed = { version = "0.5.0", default-features = false, features = ["build"] }
+bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["build"] }
 ```
 
 The normal dependency provides the plugin; the build dependency generates the
@@ -73,7 +74,8 @@ use bevy_fluent_typed::LocalizationPlugin;
 bevy_fluent_typed::translations!(mod texts);
 ```
 
-Next, register the plugin after Bevy's `DefaultPlugins`:
+On **Bevy 0.18–0.20**, register the plugin after `DefaultPlugins` and
+add `show_title` to `Startup`.
 
 ```rust,ignore
 fn main() {
@@ -88,7 +90,13 @@ fn main() {
 }
 ```
 
-Finally, read the generated resource:
+On **Bevy 0.16.1 or 0.17**, add `use bevy_fluent_typed::LocalizationAppExt;`
+to the imports and replace `.add_systems(Startup, show_title)` with
+`.add_localized_startup_systems(show_title)`. The helper runs the function
+once in `Update` when its direct catalog parameter is ready. Ordinary startup
+finishes independently.
+
+Finally, read the generated resource on either path.
 
 ```rust,ignore
 fn show_title(hud: Res<texts::presentation::Hud>) {
@@ -107,11 +115,25 @@ root to Bevy's base directory (the package directory under `cargo run`) so
 `assets/localizations/localization.toml` is resolved as written. The build path does not configure AssetServer automatically.
 For another source layout, pass a `LocalizationManifest` with its runtime origin.
 
-On Bevy 0.19/0.20, the default **Lazy** mode loads scopes used by inserted
-`Localized` bindings and ordinary `Res<Scope>` systems. Startup defaults to
-**Deferred**: `show_title` waits for the HUD, runs once and releases its temporary
-demand. Independent startup steps run while it waits; frame updates keep loading
-assets. Optional `load`/`unload` calls retain extra scopes independently.
+The default **Lazy** mode requests the HUD for `show_title` and releases that
+request after the function runs. On Bevy 0.18–0.20, **Deferred** startup
+lets independent steps and frame updates run while `show_title` waits.
+Dependent steps and `PostStartup` wait for it to finish.
+
+For text that follows language changes, add this system with
+`.add_systems(Startup, spawn_title)` on **any supported version**. An inserted
+binding keeps its own request until you remove the binding or entity.
+
+```rust,ignore
+fn spawn_title(mut commands: Commands) {
+    commands.spawn((
+        Text::default(),
+        bevy_fluent_typed::Localized::<Text, texts::presentation::Hud>::new(
+            |hud| hud.msg_title(),
+        ),
+    ));
+}
+```
 
 After adding matching Spanish translations and rebuilding, use
 `localization.set_locale(texts::Locale::Es)` to change language. The plugin
@@ -135,7 +157,7 @@ during plugin updates, so readiness checks still apply. Static source bytes stay
 its lifetime; no compressor or decompressor is involved.
 
 The macro accepts only an empty invocation or a block of constants. For the
-constant-declaration recipe, use the same 0.5.0 dependency in both Cargo sections.
+constant-declaration recipe, use the same 0.6.0 dependency in both Cargo sections.
 Declare an embedded source for just the HUD:
 
 ```rust,ignore
@@ -145,8 +167,8 @@ texts::embed_manifest! {
 ```
 
 Pass `HUD` directly to `LocalizationPlugin::<texts::Translations>::new(HUD)`.
-Inserted HUD bindings and native resource systems request it automatically on
-Bevy 0.19/0.20; no `load` call is needed.
+In Lazy, HUD bindings and resource systems registered as above request this
+scope automatically.
 `HUD` has type `LocalizationManifest` and contains this leaf's bytes across known
 languages. Select `Presentation` for that group's descendants, or `Translations`
 for the whole tree. These are paths relative to the generated tree, without
@@ -167,19 +189,28 @@ a private localization module can export the manifest constant and its catalog t
 | `bevy-0-17` | 0.17.0 and compatible patches |
 | `bevy-0-16` | 0.16.1 and compatible patches |
 
-Rust minimum: **1.97.1**. Select exactly one backend. For an older backend, disable defaults on the normal
-runtime dependency, enable that backend plus `codegen`, and select the same
-version family for `bevy`. Leave the build-dependency unchanged. Do not use
-runtime/workspace `--all-features`. Examples that send exit or update notifications
-use Bevy 0.20 message APIs;
-Bevy 0.16 uses `EventWriter`/`send` instead of `MessageWriter`/`write`.
+The minimum Rust version is **1.97.1**. Select exactly one backend. To change
+engines, disable defaults on the normal dependency, enable its backend and
+`codegen`, and use the matching `bevy` minor. Keep the build dependency unchanged.
+Avoid `--all-features` because the backends are mutually exclusive. The optional
+`watch` feature enables filesystem notifications.
 
-Bevy 0.19 and 0.20 discover native resource consumers, provide startup strategies,
-and enforce immutable generated resources in ECS. Bevy 0.16–0.18 use
-[registration helpers](https://github.com/SDA-31/bevy_fluent_typed/blob/main/GUIDE.md#older-bevy-backends)
-for automatic demand and resource readiness. They retain native one-shot startup; their read-only catalog
-API does not have the ECS immutability guarantee. `watch` is an
-optional normal-dependency feature for filesystem change notifications.
+| Bevy | Register a system reading `Res<Hud>` in Lazy | Observe without retaining the HUD |
+| --- | --- | --- |
+| 0.18–0.20 | `app.add_systems(Update, draw)` | `Option<PassiveCatalog<Hud>>` |
+| 0.16.1 and 0.17 | `app.add_localized_systems(Update, draw)` | `Option<PassiveCatalog<Hud>>` |
+
+Use ordinary `add_systems` for the passive observer on every engine.
+On Bevy 0.18–0.20, `Option<Res<Hud>>` requests the catalog and waits for it.
+On 0.16.1 and 0.17 it remains passive. See the
+[registration details](https://github.com/SDA-31/bevy_fluent_typed/blob/main/GUIDE.md#read-resources-and-handle-readiness)
+and the [guide to upgrading from 0.5.0](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/migrations/migration-0.5.0.md).
+
+Only Bevy 0.19 and 0.20 support native BSN scenes, built-in `AccessibleLabel`
+bindings and ECS-enforced immutability of generated catalog resources. Earlier
+engines expose the same read-only catalog API but permit `ResMut` in ECS.
+For notifications use `MessageWriter::write` on 0.17–0.20 or `EventWriter::write`
+on 0.16.1.
 
 ## Advanced integrations
 

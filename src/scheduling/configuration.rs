@@ -1,6 +1,6 @@
 use crate::bevy::ecs::schedule::InternedSystemSet;
 
-/// How native startup systems wait for their localization catalogs on Bevy 0.19/0.20.
+/// How native startup systems wait for their localization catalogs on Bevy 0.18–0.20.
 ///
 /// Selected through `LocalizationStartupPlugin` for the whole App.
 /// Localization roots share that policy, or Deferred when no explicit startup

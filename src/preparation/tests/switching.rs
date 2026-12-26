@@ -1,8 +1,8 @@
 use crate::bevy::prelude::*;
 use crate::tests::{TestCatalog, pump};
 use crate::{
-	CatalogUpdate, CatalogUpdateReader, Localization, LocalizationPlugin, Localized,
-	PreparationStatus,
+	CatalogUpdate, CatalogUpdateReader, CommitLocaleError, Localization, LocalizationPlugin,
+	Localized, PreparationStatus,
 };
 use std::{
 	sync::{
@@ -308,6 +308,18 @@ fn failed_target_is_observable_retains_text_and_manual_load_retries_it() {
 		);
 	}
 
+	{
+		let mut state = app.world_mut().resource_mut::<Localization<TestCatalog>>();
+		let PreparationStatus::Failed(reason) = state.preparation_status() else {
+			panic!("failed target should remain available for inspection");
+		};
+
+		assert_eq!(
+			state.commit_locale(),
+			Err(CommitLocaleError::Failed(reason))
+		);
+	}
+
 	assert_eq!(attempts.load(Ordering::Relaxed), 1);
 	assert_eq!(*errors.lock().unwrap(), [Some("es")]);
 	assert_eq!(app.world().get::<Text>(label).unwrap().0, "ja");
@@ -391,4 +403,101 @@ fn reload_during_switch_retries_target_and_still_commits_automatically() {
 		world.resource::<Localization<TestCatalog>>().locale() == "es"
 	});
 	assert_eq!(app.world().get::<Text>(label).unwrap().0, "es");
+}
+
+#[test]
+fn manual_commit_requires_both_readiness_and_confirmation_in_either_order() {
+	for animation_first in [true, false] {
+		let (mut app, attempts, label) = app();
+		pump(&mut app, |world| world.contains_resource::<TestCatalog>());
+		{
+			let mut state = app.world_mut().resource_mut::<Localization<TestCatalog>>();
+			assert_eq!(state.commit_locale(), Err(CommitLocaleError::NotPrepared));
+			state.prepare_locale("es");
+		}
+
+		pump(&mut app, |_| count(&attempts, "es") == 1);
+
+		if animation_first {
+			let mut state = app.world_mut().resource_mut::<Localization<TestCatalog>>();
+			assert_eq!(state.commit_locale(), Err(CommitLocaleError::Pending));
+			assert_eq!(state.preparation_status(), PreparationStatus::Preparing);
+		}
+
+		release(&attempts, "es", 0);
+		pump(&mut app, |world| {
+			world
+				.resource::<Localization<TestCatalog>>()
+				.preparation_status()
+				== PreparationStatus::Ready
+		});
+
+		if !animation_first {
+			app.update();
+		}
+
+		assert_eq!(app.world().get::<Text>(label).unwrap().0, "ja");
+		{
+			let mut state = app.world_mut().resource_mut::<Localization<TestCatalog>>();
+			assert_eq!(state.locale(), "ja");
+			assert_eq!(state.commit_locale(), Ok(()));
+			assert_eq!(
+				state.commit_locale(),
+				Err(CommitLocaleError::AlreadyScheduled)
+			);
+			state.prepare_locale("es");
+			assert_eq!(state.preparation_status(), PreparationStatus::CommitPending);
+		}
+
+		app.update();
+		assert_eq!(app.world().get::<Text>(label).unwrap().0, "es");
+		assert_eq!(
+			app.world()
+				.resource::<Localization<TestCatalog>>()
+				.preparation_status(),
+			PreparationStatus::Idle
+		);
+		assert_eq!(count(&attempts, "es"), 1);
+	}
+}
+
+#[test]
+fn automatic_switch_with_a_cached_target_can_be_taken_over_or_cancelled() {
+	let (mut app, attempts, _) = app();
+	pump(&mut app, |world| world.contains_resource::<TestCatalog>());
+	app.world_mut()
+		.resource_mut::<Localization<TestCatalog>>()
+		.set_locale("es");
+	pump(&mut app, |_| count(&attempts, "es") == 1);
+	{
+		let mut state = app.world_mut().resource_mut::<Localization<TestCatalog>>();
+		assert_eq!(state.commit_locale(), Err(CommitLocaleError::Pending));
+		state.prepare_locale("es");
+	}
+
+	release(&attempts, "es", 0);
+	pump(&mut app, |world| {
+		world
+			.resource::<Localization<TestCatalog>>()
+			.preparation_status()
+			== PreparationStatus::Ready
+	});
+
+	{
+		let mut state = app.world_mut().resource_mut::<Localization<TestCatalog>>();
+		state.set_locale("es");
+		assert_eq!(state.preparation_status(), PreparationStatus::CommitPending);
+		assert_eq!(
+			state.commit_locale(),
+			Err(CommitLocaleError::AlreadyScheduled)
+		);
+		state.prepare_locale("es");
+		assert_eq!(state.preparation_status(), PreparationStatus::Ready);
+		state.commit_locale().unwrap();
+		state.cancel_preparation();
+	}
+
+	app.update();
+	assert_eq!(app.world().resource::<TestCatalog>().0, "ja");
+	assert_eq!(count(&attempts, "es"), 1);
 }

@@ -14,11 +14,11 @@ cargo test --manifest-path examples/codegen/Cargo.toml
 ```
 
 Run these from the runtime repository. In an enclosing workspace you can also use
-`cargo run -p localization-codegen-example --bin localization-codegen-example`. For Bevy 0.16/0.17/0.18/0.19,
+`cargo run -p localization-codegen-example --bin localization-codegen-example`. For Bevy 0.16.1–0.19,
 disable defaults and add the matching `bevy-0-16` / `bevy-0-17` / `bevy-0-18` /
 `bevy-0-19` to the **normal dependency** features in Cargo.toml.
 Leave the build-dependency unchanged. The required-resource byte validation test
-uses native registration on 0.19/0.20; older backends need the
+uses native registration on 0.18–0.20. Bevy 0.16.1 and 0.17 need the
 [registration helpers](../../GUIDE.md#older-bevy-backends), which the maintainer
 runner applies only in copied fixtures.
 
@@ -29,7 +29,7 @@ feature and the **same crate** as an explicit build-dependency, with defaults
 disabled and feature `build`. Generation runs only when
 build.rs calls `bevy_fluent_typed::build()`. The `translations!` macro
 only includes that generated output; it does not scan or write files. The example
-uses the public build facade introduced in 0.1.1; the local path tests this checkout.
+uses the public build facade. The local path tests this checkout.
 
 `assets/localizations/translations/en/ui/greeting.ftl` becomes
 `texts::ui::Greeting`. Asset paths and discovery come from the manifest and TOML,
@@ -83,11 +83,12 @@ The example orders PostUpdate observation after `LocalizationSystems::Progress`.
 Root counts follow current demand; leaf counts describe its fixed unique schema,
 including unrequested leaves. Preparation readiness is provider-wide in both
 views because a locale commit affects the provider, not one leaf.
-This advanced demonstration selects explicit Full for eager loading, prepares
-Spanish while English
-remains usable, explicitly commits when preparation is ready, and verifies that
-idle frames do not update the observer. Counts describe modules, not downloaded
-bytes; progress is the latest snapshot, not a notification history.
+This demonstration uses Full to request every module. It prepares Spanish
+while English remains active, confirms the switch once at `Ready`, checks
+`CommitPending`, then waits for publication. An automatic switch back to
+English skips `Ready`. Idle frames leave the observer unchanged. Progress
+reports the latest module counts and phase, so a transition between two
+observations can pass unseen.
 
 The generated manifest keeps its `assets/localizations/localization.toml` origin;
 this runner sets AssetPlugin's source root to the example's package directory.
@@ -101,6 +102,30 @@ or recurring tracker. Passive count queries and optional `diagnostics` do not
 activate it. See [loading progress](../../GUIDE.md#observe-loading-progress) for your
 application's UI and [optional module details](../../GUIDE.md#optional-module-details)
 when individual paths or attempt errors are needed.
+
+## Wait for a menu to close
+
+Run the [transition example](src/bin/transition.rs) with and without a
+simulated 300 ms closing animation.
+
+```sh
+cargo run --manifest-path examples/codegen/Cargo.toml --bin transition
+cargo run --manifest-path examples/codegen/Cargo.toml --bin transition -- --instant
+```
+
+This headless application uses `App::run()`. A hidden HUD binding already
+owns its Lazy request. `Update` checks both the animation and preparation,
+independently of the progress display. Once both are ready, the application
+confirms the switch and keeps processing frames. It checks the active locale
+after `Publish` and the same entity's translated text after `Refresh` before
+revealing the HUD. Both commands should print `¡Hola!` and exit successfully.
+The example reports a load failure through its error chain and exits with
+an error if the transition times out. For Bevy 0.16.1, replace each
+`MessageWriter<AppExit>` with `EventWriter<AppExit>` and keep `.write(...)`.
+
+Use [automatic selection](../../GUIDE.md#switch-automatically) for a simple
+language picker. If a future screen has no bindings yet, see
+[preloading](../../GUIDE.md#preload-a-future-screen).
 
 ## Control text updates explicitly
 

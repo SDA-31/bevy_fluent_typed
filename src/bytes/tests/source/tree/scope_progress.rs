@@ -404,3 +404,142 @@ fn group_recursion_excludes_ancestors_and_siblings_even_with_identical_leaf_sets
 	app.update();
 	assert_eq!(source.count(), 0);
 }
+
+#[test]
+fn changing_control_and_confirming_refresh_progress_without_changing_counts() {
+	type Progress = LocalizationProgress<Root>;
+	type State = Localization<Root, Manual>;
+
+	let (mut app, source) = configured();
+	app.add_plugins(LocalizationProgressPlugin::<Root>::new());
+	app.world_mut().resource_mut::<State>().load::<Hud>();
+	pump(&mut app, |_| source.count() == 1);
+	source.release::<Hud>("en", 0);
+	pump(&mut app, |world| world.contains_resource::<Hud>());
+	app.world_mut().resource_mut::<State>().set_locale("es");
+	pump(&mut app, |_| source.count() == 2);
+	let progress = app.world().get_resource_ref::<Progress>().unwrap();
+	let before = progress.last_changed();
+	let counts = progress.preparation().unwrap().clone();
+	assert_eq!(progress.preparation_status(), &PreparationStatus::Preparing);
+
+	app.world_mut().resource_mut::<State>().prepare_locale("es");
+	app.update();
+	let progress = app.world().get_resource_ref::<Progress>().unwrap();
+	assert_ne!(progress.last_changed(), before);
+	assert_eq!(progress.preparation(), Some(&counts));
+	assert_eq!(progress.preparation_status(), &PreparationStatus::Preparing);
+	source.release::<Hud>("es", 0);
+	pump(&mut app, |world| {
+		world.resource::<Progress>().preparation_status() == &PreparationStatus::Ready
+	});
+	let counts = app
+		.world()
+		.resource::<Progress>()
+		.preparation()
+		.unwrap()
+		.clone();
+
+	let mut confirm = true;
+	app.add_systems(Update, move |mut state: ResMut<State>| {
+		if confirm {
+			confirm = false;
+			state.commit_locale().unwrap();
+		}
+	});
+	app.update();
+	let progress = app.world().resource::<Progress>();
+	assert_eq!(
+		progress.preparation_status(),
+		&PreparationStatus::CommitPending
+	);
+	assert_eq!(progress.preparation(), Some(&counts));
+	app.update();
+	let progress = app.world().resource::<Progress>();
+	assert_eq!(progress.preparation_status(), &PreparationStatus::Idle);
+	assert_eq!(progress.active().locale, "es");
+}
+
+#[test]
+fn automatic_progress_stays_scheduled_while_added_demand_is_loading() {
+	type Progress = LocalizationProgress<Root>;
+	type State = Localization<Root, Manual>;
+
+	let (mut app, source) = configured();
+	app.add_plugins(LocalizationProgressPlugin::<Root>::new());
+	app.update();
+	{
+		let mut state = app.world_mut().resource_mut::<State>();
+		state.set_locale("es");
+		assert_eq!(state.preparation_status(), PreparationStatus::CommitPending);
+		state.load::<Hud>();
+		state.set_locale("es");
+	}
+
+	pump(&mut app, |_| source.count() == 2);
+	let progress = app.world().resource::<Progress>();
+	assert_eq!(
+		progress.preparation_status(),
+		&PreparationStatus::CommitPending
+	);
+	assert_eq!(progress.preparation().unwrap().loading, 1);
+	app.world_mut().resource_mut::<State>().unload::<Hud>();
+	app.update();
+	let progress = app.world().resource::<Progress>();
+	assert_eq!(progress.active().locale, "es");
+	assert_eq!(progress.preparation_status(), &PreparationStatus::Idle);
+}
+
+#[test]
+fn automatic_switch_stays_scheduled_after_removing_the_last_pending_module() {
+	type Progress = LocalizationProgress<Root>;
+	type State = Localization<Root, Manual>;
+
+	let (mut app, source) = configured();
+	app.add_plugins(LocalizationProgressPlugin::<Root>::new());
+	app.world_mut().resource_mut::<State>().load::<Hud>();
+	pump(&mut app, |_| source.count() == 1);
+	app.world_mut().resource_mut::<State>().set_locale("es");
+	pump(&mut app, |_| source.count() == 2);
+
+	let mut remove = true;
+	app.add_systems(Update, move |mut state: ResMut<State>| {
+		if remove {
+			remove = false;
+			state.unload::<Hud>();
+		}
+	});
+
+	app.update();
+	let progress = app.world().resource::<Progress>();
+	assert_eq!(
+		progress.preparation_status(),
+		&PreparationStatus::CommitPending
+	);
+	assert_eq!(progress.preparation().unwrap().total, 0);
+
+	{
+		let mut state = app.world_mut().resource_mut::<State>();
+		state.load::<Panel>();
+		assert_eq!(state.preparation_status(), PreparationStatus::CommitPending);
+	}
+
+	pump(&mut app, |_| source.count() == 4);
+	let progress = app.world().resource::<Progress>();
+	assert_eq!(
+		progress.preparation_status(),
+		&PreparationStatus::CommitPending
+	);
+	assert_eq!(progress.preparation().unwrap().loading, 1);
+
+	source.release::<Panel>("es", 0);
+	pump(&mut app, |world| {
+		let progress = world.resource::<Progress>();
+		assert_ne!(progress.preparation_status(), &PreparationStatus::Ready);
+		assert_ne!(
+			world.resource::<State>().preparation_status(),
+			PreparationStatus::Ready
+		);
+		progress.active().locale == "es"
+	});
+}

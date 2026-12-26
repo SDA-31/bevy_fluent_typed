@@ -118,7 +118,8 @@ impl<'a> LocalizationUpdate<'a> {
 		if self.text.is_none() {
 			self.text = Some(Cow::Owned(self
 				.render
-				.expect("lazy localization formatter")()));
+				.expect("lazy localization formatter")(
+			)));
 		}
 
 		self.text

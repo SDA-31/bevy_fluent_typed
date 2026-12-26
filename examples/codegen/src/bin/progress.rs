@@ -56,10 +56,18 @@ fn main() -> Result<(), String> {
 		app.world().resource::<texts::ui::Greeting>().locale(),
 		texts::Locale::En
 	);
-	app.world_mut()
-		.resource_mut::<Localization<texts::Translations, bevy_fluent_typed::Full>>()
-		.commit_locale()
-		.map_err(|error| error.to_string())?;
+	{
+		let mut localization = app
+			.world_mut()
+			.resource_mut::<Localization<texts::Translations, bevy_fluent_typed::Full>>();
+		localization
+			.commit_locale()
+			.map_err(|error| error.to_string())?;
+		assert_eq!(
+			localization.preparation_status(),
+			PreparationStatus::CommitPending
+		);
+	}
 	wait(&mut app, |progress| {
 		progress.active().locale == texts::Locale::Es
 			&& progress.active().ready == 1
@@ -69,6 +77,15 @@ fn main() -> Result<(), String> {
 		"{}",
 		app.world().resource::<texts::ui::Greeting>().msg_hello()
 	);
+
+	// Automatic selection never asks the application for confirmation.
+	app.world_mut()
+		.resource_mut::<Localization<texts::Translations, bevy_fluent_typed::Full>>()
+		.set_locale(texts::Locale::En);
+	wait(&mut app, |progress| {
+		assert_ne!(progress.preparation_status(), &PreparationStatus::Ready);
+		progress.active().locale == texts::Locale::En && progress.preparation().is_none()
+	})?;
 
 	let before = app.world().resource::<ProgressUi>().updates;
 

@@ -4,16 +4,18 @@ use crate::bevy::{
 	prelude::*,
 	tasks::{IoTaskPool, futures_lite::future},
 };
-use crate::catalog::SharedScope;
+use crate::catalog::Candidate;
 use crate::compatibility::MessageWriter;
 use crate::loading::{publish, release_state};
 use crate::state::Acquisition;
-use crate::state::RequestedModule;
-use crate::{CatalogUpdate, FluentCatalog, LoadingMode, Localization, Module, ModuleStatus};
-use std::{collections::HashMap, fmt::Display, future::Future, pin::Pin, sync::Arc};
+use crate::{
+	CatalogUpdate, FluentCatalog, LoadingMode, Localization, Module, ModuleFailure,
+	ModuleFailureStage, ModuleStatus,
+};
+use std::{collections::HashMap, error::Error, future::Future, pin::Pin, sync::Arc};
 
 /// Async acquisition ending in checked parsing, rather than unvalidated source bytes.
-type LoadFuture = Pin<Box<dyn Future<Output = Result<SharedScope, String>> + Send>>;
+type LoadFuture = Pin<Box<dyn Future<Output = Candidate> + Send>>;
 
 type Load<C> = dyn Fn(<C as FluentCatalog>::Locale, &Module<C>) -> LoadFuture + Send + Sync;
 
@@ -27,7 +29,7 @@ impl<C: FluentCatalog> ByteLoader<C> {
 		L: Fn(C::Locale, &'static str) -> F + Send + Sync + 'static,
 		F: Future<Output = Result<B, E>> + Send + 'static,
 		B: Into<Vec<u8>> + Send + 'static,
-		E: Display,
+		E: Into<Box<dyn Error + Send + Sync>>,
 	{
 		let load = Arc::new(load);
 
@@ -39,10 +41,9 @@ impl<C: FluentCatalog> ByteLoader<C> {
 			Box::pin(async move {
 				let bytes = load(locale, path)
 					.await
-					.map_err(|error| format!("load {}/{path}: {error}", locale.as_ref()))?;
+					.map_err(|error| ModuleFailure::new(ModuleFailureStage::Load, error))?;
 
 				parse(locale, bytes.into())
-					.map_err(|error| format!("parse {}/{path}: {error}", locale.as_ref()))
 			})
 		}))
 	}
@@ -105,7 +106,7 @@ fn reconcile_state<C: FluentCatalog>(
 		if initial || retry {
 			localization.retry.remove(path);
 			localization.store.set_status(path, ModuleStatus::Loading);
-			let mut entry = RequestedModule::new(locale);
+			let mut entry = localization.new_request();
 			entry.task = Some(IoTaskPool::get().spawn((source.loader.0)(locale, module)));
 			entry.pending = true;
 			localization.entries.insert(path, entry);

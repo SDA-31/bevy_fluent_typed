@@ -1,4 +1,4 @@
-//! Explicit resource readiness for Bevy 0.16–0.18.
+//! Explicit resource readiness for Bevy 0.16/0.17.
 use crate::bevy::{
 	ecs::{
 		self as bevy_ecs,
@@ -64,8 +64,8 @@ impl CatalogReadiness {
 /// the system. Recurring systems retain demand while their state exists, including
 /// when `run_if` is false. Explicit Manual still needs manual `load` / `unload`;
 /// this helper's optional resource parameters do not create demand. On Bevy
-/// 0.16–0.18, use these helpers for direct required catalog reads. They are not
-/// compiled or exported on Bevy 0.19/0.20; those backends use native `add_systems`.
+/// 0.16/0.17, use these helpers for direct required catalog reads.
+/// Bevy 0.18–0.20 provide native `add_systems` support and omit these helpers.
 ///
 /// Register this helper in a recurring schedule such as `Update`. For ordinary
 /// `Startup`, [`LocalizationAppExt::add_localized_startup_systems`] provides
@@ -79,10 +79,10 @@ pub fn localized<M>(systems: impl IntoLocalizedSystems<M>) -> ScheduleConfigs<Sc
 	systems.into_localized(false)
 }
 
-/// Resource-readiness registration available only on Bevy 0.16–0.18.
+/// Resource-readiness registration available only on Bevy 0.16/0.17.
 ///
 /// The one-time helper runs independently in Update. It does not defer native
-/// startup phases. Bevy 0.19/0.20 use ordinary `App::add_systems` instead.
+/// startup phases. Bevy 0.18–0.20 use ordinary `App::add_systems` instead.
 pub trait LocalizationAppExt {
 	/// Add recurring functions with inferred catalog ownership and readiness gates.
 	/// Lazy owns required scopes for the system-state lifetime, even while skipped.

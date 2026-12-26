@@ -4,7 +4,7 @@ use serde_json::Value;
 use std::{fs, path::Path};
 
 pub(crate) fn check(fixture: &Fixture<'_>, backend: &str) -> Result<()> {
-	let older = matches!(backend, "bevy-0-16" | "bevy-0-17" | "bevy-0-18");
+	let older = matches!(backend, "bevy-0-16" | "bevy-0-17");
 	compiled_modules(fixture, backend, older)?;
 	compiled_modules(fixture, "build", false)?;
 	let source = r#"use localization_runtime::{IntoLocalizedSystems, LocalizationAppExt, localized};

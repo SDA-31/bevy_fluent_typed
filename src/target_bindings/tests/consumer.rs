@@ -123,7 +123,7 @@ impl LocalizationTarget for SemanticCaption {
 }
 
 #[test]
-fn semantic_bindings_added_between_refresh_phases_use_the_ready_catalog() {
+fn semantic_bindings_added_in_post_layout_use_the_ready_catalog_in_the_same_frame() {
 	let mut app = App::new();
 	app.add_plugins((MinimalPlugins, plugin()));
 	let owner = app.world_mut().spawn((Caption::default(), binding())).id();
@@ -142,7 +142,7 @@ fn semantic_bindings_added_between_refresh_phases_use_the_ready_catalog() {
 			*spawned = true;
 		})
 		.after(crate::LocalizationSystems::Refresh)
-		.before(crate::LocalizationAccessibilitySet),
+		.in_set(crate::compatibility::UiSystems::PostLayout),
 	);
 	app.update();
 	let entity = app
@@ -161,7 +161,7 @@ fn semantic_bindings_added_between_refresh_phases_use_the_ready_catalog() {
 }
 
 #[test]
-fn existing_localization_system_sets_remain_exhaustively_matchable() {
+fn internal_system_set_match_covers_every_known_phase() {
 	use crate::LocalizationSystems;
 
 	fn consumer(set: LocalizationSystems) -> &'static str {
@@ -291,7 +291,6 @@ fn unbound_custom_targets_and_messages_do_not_request_a_catalog() {
 	);
 }
 
-#[cfg(any(feature = "bevy-0-19", feature = "bevy-0-20"))]
 #[test]
 fn disabled_native_and_custom_bindings_keep_demand_and_resume_together() {
 	use crate::bevy::ecs::entity_disabling::Disabled;

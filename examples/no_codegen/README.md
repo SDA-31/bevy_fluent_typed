@@ -18,7 +18,7 @@ cargo test --manifest-path examples/no_codegen/Cargo.toml
 
 The output is `Hello!`, `¡Hola!`, then `Привет!`. Inside the repository workspace,
 `cargo run -p localization-no-codegen-example` is equivalent. Select another
-backend with `--no-default-features --features bevy-0-16` (or `bevy-0-17` / `bevy-0-18`).
+backend with `--no-default-features --features bevy-0-16` (or `bevy-0-17`, `bevy-0-18` or `bevy-0-19`).
 
 [src/texts.rs](src/texts.rs) owns the public `hello` value, known locales, leaf path,
 checked parser and scope registration. This deliberately tiny provider eagerly
@@ -33,9 +33,14 @@ Loader results must implement `Into<Vec<u8>> + Send + 'static`: `Vec<u8>` and
 `AsRef<[u8]>` wrappers need an explicit conversion unless they also implement
 `Into<Vec<u8>>`.
 
+For a parser with a typed error, use `Module::new_with_error::<Texts, _>`.
+The error must convert to `Box<dyn std::error::Error + Send + Sync>`.
+A `ModuleFailure` retains the original cause for `as_error()`. A parser
+returning `String` can keep using `Module::new` and retain its diagnostic text.
+
 Both paths use default Lazy: inserted bindings request their scope, as do ordinary
-native resource consumers on Bevy 0.19/0.20. Explicit Full/Manual remain available.
-On Bevy 0.16–0.18, resource consumers use the
+native resource consumers on Bevy 0.18–0.20. Explicit Full/Manual remain available.
+On Bevy 0.16.1 and 0.17, resource consumers use the
 [registration helpers](../../GUIDE.md#older-bevy-backends). World inspection does
 not establish demand.
 

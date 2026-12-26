@@ -22,8 +22,10 @@ type RetryRequests = crate::progress::ObservedSet;
 /// that flag and decrements the controller count only once.
 pub(crate) struct RequestedModule<C: FluentCatalog> {
 	pub(crate) locale: C::Locale,
+	/// A sibling's failure or a later mode change cannot revoke this attempt's notice.
+	pub(crate) notify_rejection: bool,
 	/// Owned byte-source task; dropping the entry makes its result unreachable.
-	pub(crate) task: Option<Task<Result<crate::catalog::SharedScope, String>>>,
+	pub(crate) task: Option<Task<crate::catalog::Candidate>>,
 	#[cfg(feature = "manifest")]
 	pub(crate) handle: Option<Handle<ModuleAsset<C>>>,
 	#[cfg(feature = "manifest")]
@@ -37,6 +39,10 @@ pub(crate) struct RequestedModule<C: FluentCatalog> {
 	pub(crate) preparation_handle: Option<Handle<crate::assets::PreparedModuleAsset<C>>>,
 	#[cfg(feature = "manifest")]
 	pub(crate) preparation_attempt: Option<Arc<crate::assets::AssetAttempt>>,
+	#[cfg(feature = "manifest")]
+	/// The preparation guard finished without a loader. Give Bevy's next event
+	/// drain priority over the metadata-mismatch fallback.
+	pub(crate) awaiting_failure_event: bool,
 	/// Tracks our request before AssetServer's detached task changes load state.
 	pub(crate) pending: bool,
 }
@@ -45,6 +51,7 @@ impl<C: FluentCatalog> RequestedModule<C> {
 	pub(crate) fn new(locale: C::Locale) -> Self {
 		Self {
 			locale,
+			notify_rejection: true,
 			task: None,
 			#[cfg(feature = "manifest")]
 			handle: None,
@@ -56,6 +63,8 @@ impl<C: FluentCatalog> RequestedModule<C> {
 			preparation_handle: None,
 			#[cfg(feature = "manifest")]
 			preparation_attempt: None,
+			#[cfg(feature = "manifest")]
+			awaiting_failure_event: false,
 			pending: false,
 		}
 	}
@@ -64,7 +73,7 @@ impl<C: FluentCatalog> RequestedModule<C> {
 /// Controller for the selected locale and requested scopes.
 ///
 /// Default Lazy tracks inserted bindings on every backend and native resource
-/// consumers on Bevy 0.19/0.20. On Bevy 0.16–0.18, explicit registration helpers
+/// consumers on Bevy 0.18–0.20. On Bevy 0.16/0.17, explicit registration helpers
 /// request direct required catalog parameters automatically in Lazy.
 /// Optional manual pins retain additional scopes independently of consumers.
 /// With neither consumers nor pins, no modules are loaded. Full requests the root;
@@ -100,7 +109,7 @@ pub struct Localization<C: FluentCatalog, M: LoadingMode = Lazy> {
 	pub(crate) preparation: Option<Box<Self>>,
 	/// This controller stages candidates instead of publishing them directly.
 	pub(crate) staged: bool,
-	/// An explicit commit is queued for the next safe publication boundary.
+	/// On a staged controller, publication has been scheduled manually or automatically.
 	pub(crate) commit_requested: bool,
 	/// Automatically commit the current target once all desired leaves are ready.
 	pub(crate) switch_when_ready: bool,
@@ -230,12 +239,7 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 			return;
 		}
 
-		self.prepare_locale(locale);
-		self.switch_when_ready = true;
-		self.preparation
-			.as_mut()
-			.expect("requested locale preparation")
-			.switch_when_ready = true;
+		self.request_locale(locale, true);
 	}
 
 	/// Borrow the root when every selected-language module is ready.
@@ -380,7 +384,6 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 			}
 
 			preparation.retry.insert(path);
-			self.commit_requested = false;
 		}
 	}
 

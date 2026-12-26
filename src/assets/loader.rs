@@ -3,7 +3,7 @@ use crate::bevy::{
 	asset::{self as bevy_asset, AssetLoader, LoadContext, io::Reader},
 	prelude::*,
 };
-use crate::catalog::SharedScope;
+use crate::catalog::Candidate;
 use crate::{FluentCatalog, Module, compatibility};
 use std::{
 	any::type_name,
@@ -21,7 +21,7 @@ pub(crate) struct ModuleAsset<C: FluentCatalog> {
 	pub(crate) locale: C::Locale,
 	pub(crate) path: &'static str,
 	pub(crate) revision: u64,
-	pub(crate) candidate: Result<SharedScope, String>,
+	pub(crate) candidate: Candidate,
 }
 
 impl<C: FluentCatalog> TypePath for ModuleAsset<C> {

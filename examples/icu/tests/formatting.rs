@@ -26,7 +26,8 @@ fn switch(app: &mut App, locale: texts::Locale) {
 		if app
 			.world()
 			.resource::<Localization<texts::Translations>>()
-			.locale() == locale
+			.locale()
+			== locale
 			&& app.world().contains_resource::<texts::presentation::Hud>()
 		{
 			return;

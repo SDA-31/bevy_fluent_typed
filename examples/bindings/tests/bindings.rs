@@ -7,7 +7,7 @@ const PROCESS_TIMEOUT: Duration = Duration::from_secs(15);
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
 
 #[test]
-fn custom_component_bindings_switch_update_and_release_their_scope() {
+fn native_and_custom_bindings_follow_their_languages_and_release_their_scopes() {
 	for arguments in [&[][..], &["--no-cache"][..]] {
 		let stdout = run(
 			env!("CARGO_BIN_EXE_localization-bindings-example"),
@@ -17,11 +17,17 @@ fn custom_component_bindings_switch_update_and_release_their_scope() {
 			stdout.lines().collect::<Vec<_>>(),
 			[
 				"en: Pilot Ada | Flight HUD | Pilot Ada",
+				"languages: English | Español | Русский",
 				"es: Piloto Ada | Panel de vuelo | Piloto Ada",
+				"languages: English | Español | Русский",
 				"ru: Пилот Ada | Панель полёта | Пилот Ada",
+				"languages: English | Español | Русский",
 				"updated: Пилот Grace | Панель полёта | Пилот Grace",
 				"remaining: Панель полёта",
 				"unloaded",
+				"item/en: Health potion | Health potion",
+				"item/ru: Зелье лечения | Зелье лечения",
+				"item/es: Poción de salud | Poción de salud",
 			]
 		);
 	}

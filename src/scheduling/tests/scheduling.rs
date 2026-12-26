@@ -1,10 +1,10 @@
 //! Plugin regression: coherent publication and binding updates precede text detection.
 use crate::bevy::ecs::schedule::{NodeId, ScheduleGraph};
-use crate::bevy::ecs::system::System;
 use crate::bevy::{ecs as bevy_ecs, prelude::*};
+use crate::compatibility::scheduling::system_type;
 use crate::tests::TestCatalog;
 use crate::{Localization, LocalizationPlugin, Localized, bindings};
-use std::{any::TypeId, collections::HashSet};
+use std::collections::HashSet;
 
 #[derive(Resource, Default)]
 struct Seen(Vec<(String, String)>);
@@ -23,19 +23,6 @@ fn observe(ui: Query<&Text>, world: Query<&Text2d>, mut seen: ResMut<Seen>) {
 		ui.single().unwrap().0.clone(),
 		world.single().unwrap().0.clone(),
 	));
-}
-
-// The old System::type_id was deprecated in 0.19 and removed in 0.20.
-fn system_type<S: System + ?Sized>(system: &S) -> TypeId {
-	#[cfg(any(feature = "bevy-0-19", feature = "bevy-0-20"))]
-	{
-		system.system_type()
-	}
-
-	#[cfg(not(any(feature = "bevy-0-19", feature = "bevy-0-20")))]
-	{
-		system.type_id()
-	}
 }
 
 #[test]

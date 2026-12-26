@@ -178,7 +178,8 @@ fn wait_for_locale(app: &mut App, locale: Locale) {
 		if app
 			.world()
 			.resource::<Localization<Translations, Manual>>()
-			.locale() == locale
+			.locale()
+			== locale
 			&& app.world().contains_resource::<texts::presentation::Hud>()
 		{
 			return;

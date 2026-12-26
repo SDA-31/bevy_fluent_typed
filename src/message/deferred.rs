@@ -1,6 +1,6 @@
 //! Deferred typed messages and catalog reload notifications.
 use crate::bevy::ecs as bevy_ecs;
-use crate::{FluentCatalog, FluentScope};
+use crate::{FluentCatalog, FluentScope, ModuleFailure};
 use std::{
 	fmt,
 	marker::PhantomData,
@@ -82,11 +82,12 @@ impl<C: FluentScope> fmt::Debug for Msg<C> {
 }
 
 /// The host application decides how to present successful/rejected acquisitions.
-/// Automatic switching failures are reported before switching; successful target
-/// leaves report `Loaded` when their locale is committed. Manual preparation
-/// failures remain available through `Localization::preparation_status`.
+/// Successful target leaves report `Loaded` when their locale is committed.
+/// Failures during automatic switching report `Rejected`. Before a manual
+/// commit, inspect failures through `Localization::preparation_status`.
 #[cfg_attr(feature = "bevy-0-16", derive(crate::bevy::prelude::Event))]
 #[cfg_attr(not(feature = "bevy-0-16"), derive(crate::bevy::prelude::Message))]
+#[non_exhaustive]
 pub enum CatalogUpdate<C: FluentCatalog> {
 	/// One requested module of the reported locale passed loading and validation.
 	/// Every successful reload publishes a fresh candidate; idle frames keep identity.
@@ -103,9 +104,31 @@ pub enum CatalogUpdate<C: FluentCatalog> {
 		locale: Option<C::Locale>,
 		/// Logical module path; source errors may also contain the concrete asset address.
 		path: String,
-		/// Human-readable validation or loading diagnostic, for host-side presentation.
-		error: String,
+		/// The failed attempt shared with [`crate::ModuleStatus::Failed`].
+		error: ModuleFailure,
 	},
+}
+
+impl<C: FluentCatalog> fmt::Debug for CatalogUpdate<C> {
+	fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+		match self {
+			Self::Loaded { locale, path } => formatter
+				.debug_struct("Loaded")
+				.field("locale", &locale.as_ref())
+				.field("path", path)
+				.finish(),
+			Self::Rejected {
+				locale,
+				path,
+				error,
+			} => formatter
+				.debug_struct("Rejected")
+				.field("locale", &locale.as_ref().map(AsRef::as_ref))
+				.field("path", path)
+				.field("error", error)
+				.finish(),
+		}
+	}
 }
 
 /// Bevy system parameter for reading this provider's reload notifications.

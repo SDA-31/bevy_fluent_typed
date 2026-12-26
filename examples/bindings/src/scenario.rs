@@ -1,16 +1,19 @@
 //! Headless driver: ordinary applications use Bevy's App::run().
 use crate::{
-	texts::{self, ui::Greeting},
+	texts::{Items, Locale, Translations, ui::Greeting},
 	widgets::{
-		Widgets, pilot,
+		Widgets, inventory_row, item_label, language_menu, pilot,
 		targets::{Badge, Caption, CaptionMirror, CaptionPaused, Title},
 	},
 };
 use bevy_fluent_typed::bevy::{
 	a11y::AccessibilityNode,
-	prelude::{AccessibleLabel, App, Color, Text, Text2d, TextColor, TextSpan, World},
+	prelude::{
+		AccessibleLabel, App, Color, Entity, Text, Text2d, TextColor, TextSpan, Transform,
+		Visibility, World,
+	},
 };
-use bevy_fluent_typed::{CachePolicy, Localization, Localized, ModuleStatus};
+use bevy_fluent_typed::{CachePolicy, Localization, Localized, ModuleStatus, Msg};
 use std::time::{Duration, Instant};
 
 const LOAD_TIMEOUT: Duration = Duration::from_secs(10);
@@ -30,18 +33,28 @@ pub(super) fn run(mut app: App) -> Result<(), String> {
 	app.finish();
 	app.cleanup();
 
-	for locale in [texts::Locale::En, texts::Locale::Es, texts::Locale::Ru] {
-		app.world_mut()
-			.resource_mut::<Localization<texts::Translations>>()
-			.set_locale(locale);
+	let menu = language_menu(app.world_mut());
+
+	for locale in [Locale::En, Locale::Es, Locale::Ru] {
+		set_locale(&mut app, locale);
 		wait(&mut app, |world| {
 			world
 				.get_resource::<Greeting>()
 				.is_some_and(|catalog| catalog.locale() == locale)
+				&& menu
+					.iter()
+					.all(|&id| !world.get::<Text>(id).unwrap().0.is_empty())
 		})?;
 		verify_native_targets(app.world());
 		print!("{locale}: ");
 		report(app.world());
+
+		let names = menu.map(|id| app.world().get::<Text>(id).unwrap().0.as_str());
+		println!("languages: {}", names.join(" | "));
+	}
+
+	for option in menu {
+		app.world_mut().despawn(option);
 	}
 
 	let widgets = app.world().resource::<Widgets>();
@@ -95,7 +108,78 @@ pub(super) fn run(mut app: App) -> Result<(), String> {
 	app.world_mut().despawn(title);
 	wait(&mut app, |world| !world.contains_resource::<Greeting>())?;
 	println!("unloaded");
-	Ok(())
+
+	inventory(&mut app)
+}
+
+fn set_locale(app: &mut App, locale: Locale) {
+	app.world_mut()
+		.resource_mut::<Localization<Translations>>()
+		.set_locale(locale);
+}
+
+fn inventory(app: &mut App) -> Result<(), String> {
+	let name = Msg::<Items>::new(|items| items.msg_health_potion());
+	let position = Transform::from_xyz(3.0, 5.0, 7.0);
+	let color = Color::srgb(0.8, 0.3, 0.2);
+	let label = app
+		.world_mut()
+		.spawn(item_label(name.clone(), position))
+		.id();
+	let row = app
+		.world_mut()
+		.spawn(inventory_row(name.clone(), color))
+		.id();
+
+	for locale in [Locale::En, Locale::Ru] {
+		set_locale(app, locale);
+		wait_for_items(app, locale)?;
+		verify_item(app.world(), label, position, row, color);
+	}
+
+	// Close the inventory, switch languages, then create a fresh binding.
+	app.world_mut().despawn(row);
+	set_locale(app, Locale::Es);
+	wait_for_items(app, Locale::Es)?;
+	let reopened = app.world_mut().spawn(inventory_row(name, color)).id();
+	assert_ne!(row, reopened);
+	wait(app, |world| {
+		!world.get::<Text>(reopened).unwrap().0.is_empty()
+	})?;
+	verify_item(app.world(), label, position, reopened, color);
+
+	// A hidden row still owns Items and updates even after the world label is gone.
+	app.world_mut()
+		.entity_mut(reopened)
+		.insert(Visibility::Hidden);
+	app.world_mut().despawn(label);
+	set_locale(app, Locale::En);
+	wait_for_items(app, Locale::En)?;
+	assert_eq!(
+		app.world().get::<Text>(reopened).unwrap().0,
+		app.world().resource::<Items>().msg_health_potion()
+	);
+	app.world_mut().despawn(reopened);
+	wait(app, |world| !world.contains_resource::<Items>())
+}
+
+fn wait_for_items(app: &mut App, locale: Locale) -> Result<(), String> {
+	wait(app, |world| {
+		world
+			.get_resource::<Items>()
+			.is_some_and(|items| items.locale() == locale)
+	})
+}
+
+fn verify_item(world: &World, label: Entity, position: Transform, row: Entity, color: Color) {
+	let items = world.resource::<Items>();
+	let caption = &world.get::<Text2d>(label).unwrap().0;
+	let title = &world.get::<Text>(row).unwrap().0;
+	assert_eq!(*caption, items.msg_health_potion());
+	assert_eq!(caption, title);
+	assert_eq!(world.get::<Transform>(label), Some(&position));
+	assert_eq!(world.get::<TextColor>(row).unwrap().0, color);
+	println!("item/{}: {caption} | {title}", items.locale());
 }
 
 fn verify_native_targets(world: &World) {
@@ -150,12 +234,15 @@ fn wait(app: &mut App, ready: impl Fn(&World) -> bool) -> Result<(), String> {
 	loop {
 		app.update();
 
-		if let ModuleStatus::Failed(error) = app
-			.world()
-			.resource::<Localization<texts::Translations>>()
-			.status::<Greeting>()
-		{
-			return Err(error.to_string());
+		let localization = app.world().resource::<Localization<Translations>>();
+
+		for status in [
+			localization.status::<Greeting>(),
+			localization.status::<Items>(),
+		] {
+			if let ModuleStatus::Failed(error) = status {
+				return Err(error.to_string());
+			}
 		}
 
 		if ready(app.world()) {

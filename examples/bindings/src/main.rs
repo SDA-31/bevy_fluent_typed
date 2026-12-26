@@ -12,7 +12,7 @@ use widgets::spawn_widgets;
 bevy_fluent_typed::translations!(mod texts);
 
 texts::embed_manifest! {
-	const GREETING = ui::Greeting;
+	const EMBEDDED = Translations;
 }
 
 fn main() -> Result<(), String> {
@@ -21,7 +21,7 @@ fn main() -> Result<(), String> {
 	app.add_plugins((
 		MinimalPlugins,
 		AssetPlugin::default(),
-		LocalizationPlugin::<texts::Translations>::new(GREETING).with_cache_policy(cache_policy),
+		LocalizationPlugin::<texts::Translations>::new(EMBEDDED).with_cache_policy(cache_policy),
 	));
 	app.add_systems(Startup, spawn_widgets);
 

@@ -1,4 +1,8 @@
 //! Public mode selection and scheduling for independently loaded scopes.
+#[cfg(all(feature = "manifest", not(feature = "bevy-0-16")))]
+use crate::bevy::asset::AssetTrackingSystems;
+#[cfg(all(feature = "manifest", feature = "bevy-0-16"))]
+use crate::bevy::asset::TrackAssets as AssetTrackingSystems;
 #[cfg(feature = "manifest")]
 use crate::bevy::prelude::AssetApp;
 use crate::bevy::{
@@ -6,7 +10,7 @@ use crate::bevy::{
 	prelude::{App, IntoScheduleConfigs, Plugin, PostUpdate, PreUpdate, SystemSet},
 };
 use crate::{
-	FluentCatalog, Lazy, LoadingMode, Localization,
+	ByteSourceError, FluentCatalog, Lazy, LoadingMode, Localization,
 	bytes::{self, ByteLoader, ByteSource},
 	cache_policy::{CachePolicy, ProviderCachePolicy},
 	compatibility, demand,
@@ -25,7 +29,7 @@ use crate::{
 use std::{
 	any::type_name,
 	collections::{HashMap, HashSet},
-	fmt::Display,
+	fmt,
 	future::Future,
 	marker::PhantomData,
 	panic::Location,
@@ -34,6 +38,7 @@ use std::{
 
 /// Ordering boundaries for localization consumers.
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum LocalizationSystems {
 	/// PreUpdate: handle requests/completions and publish ready resources.
 	Publish,
@@ -44,8 +49,8 @@ pub enum LocalizationSystems {
 }
 
 /// PostUpdate boundary for semantic targets, separate from the native text refresh.
-/// On Bevy 0.19/0.20 it follows UI accessibility producers and precedes export.
-/// Older backends order it after `LocalizationSystems::Refresh` only.
+/// Runs after `LocalizationSystems::Refresh` and UI post-layout on every backend.
+/// On Bevy 0.19/0.20 it also precedes accessibility export.
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LocalizationAccessibilitySet;
 
@@ -59,19 +64,19 @@ enum Source<C: FluentCatalog> {
 /// Register loading and typed resources from a manifest or application-owned byte source.
 ///
 /// Manifest sources require AssetPlugin; byte sources need only MinimalPlugins.
-/// Default Lazy loads scopes used by inserted text bindings. On Bevy 0.19/0.20,
+/// Default Lazy loads scopes used by inserted text bindings. On Bevy 0.18–0.20,
 /// ordinary native `Res<Scope>` consumers are discovered before their schedule's
 /// first execution and wait for readiness. `Option<PassiveCatalog<Scope>>` observes
 /// without demand; plain `Option<Res<Scope>>` is conservatively a consumer because
-/// Bevy exposes the same access metadata for both native forms. On Bevy 0.16–0.18,
+/// Bevy exposes the same access metadata for both native forms. On Bevy 0.16/0.17,
 /// direct resource systems use `LocalizationAppExt` or `localized` for readiness
 /// and automatic Lazy demand. Native registrations need application-owned loading
 /// and native readiness conditions on those older backends.
 /// World inspection is passive.
 /// Optional Lazy manual pins retain additional scopes independently. Explicit Full requests
 /// every module; explicit Manual waits for `load` calls. Creating this value
-/// performs no I/O. On Bevy 0.19/0.20, unconfigured startup uses `Deferred`:
-/// independent steps execute once; catalog consumers and their declared
+/// performs no I/O. On Bevy 0.18–0.20, unconfigured startup uses `Deferred`.
+/// Independent steps execute once. Catalog consumers and their declared
 /// dependents wait, and later startup phases follow only after completion.
 /// Normal frame schedules continue during this wait. Non-catalog resources keep
 /// Bevy's ordinary validation, so applications must guard update systems that
@@ -93,6 +98,24 @@ pub struct LocalizationPlugin<C: FluentCatalog, M: LoadingMode = Lazy> {
 	cache_policy: CachePolicy,
 	created_at: &'static Location<'static>,
 	marker: PhantomData<fn() -> (C, M)>,
+}
+
+impl<C: FluentCatalog, M: LoadingMode> fmt::Debug for LocalizationPlugin<C, M> {
+	fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+		let source = match &self.source {
+			#[cfg(feature = "manifest")]
+			Source::Manifest(_) => "manifest",
+			Source::Bytes(_) => "bytes",
+		};
+
+		formatter
+			.debug_struct("LocalizationPlugin")
+			.field("catalog", &type_name::<C>())
+			.field("mode", &type_name::<M>())
+			.field("source", &source)
+			.field("cache_policy", &self.cache_policy)
+			.finish_non_exhaustive()
+	}
 }
 
 impl<C: FluentCatalog, M: LoadingMode> LocalizationPlugin<C, M> {
@@ -132,6 +155,7 @@ impl<C: FluentCatalog, M: LoadingMode> LocalizationPlugin<C, M> {
 	/// request text lazily; under None, apply-only adapters format each refresh
 	/// when they read text.
 	/// Loading mode and other providers are unaffected. Select before adding the plugin.
+	#[must_use = "add the returned plugin to the app to apply this cache policy"]
 	pub fn with_cache_policy(mut self, policy: CachePolicy) -> Self {
 		self.cache_policy = policy;
 		self
@@ -167,7 +191,7 @@ impl<C: FluentCatalog, M: LoadingMode> LocalizationPlugin<C, M> {
 	#[track_caller]
 	pub fn from_bytes<B>(
 		modules: impl IntoIterator<Item = (C::Locale, &'static str, B)>,
-	) -> Result<Self, String>
+	) -> Result<Self, ByteSourceError>
 	where
 		B: Into<Arc<[u8]>>,
 	{
@@ -175,15 +199,30 @@ impl<C: FluentCatalog, M: LoadingMode> LocalizationPlugin<C, M> {
 		let mut sources = HashMap::new();
 
 		for (locale, path, bytes) in modules {
-			if !C::locales().contains(&locale) || !known.contains(path) {
-				return Err(format!("unknown module {}/{path}", locale.as_ref()));
+			let code = locale.as_ref();
+
+			if !C::locales().contains(&locale) {
+				return Err(ByteSourceError::UnknownLocale {
+					locale: code.to_owned(),
+					path,
+				});
+			}
+
+			if !known.contains(path) {
+				return Err(ByteSourceError::UnknownPath {
+					locale: code.to_owned(),
+					path,
+				});
 			}
 
 			if sources
-				.insert((locale.as_ref().to_owned(), path), bytes.into())
+				.insert((code.to_owned(), path), bytes.into())
 				.is_some()
 			{
-				return Err(format!("duplicate module {}/{path}", locale.as_ref()));
+				return Err(ByteSourceError::DuplicateModule {
+					locale: code.to_owned(),
+					path,
+				});
 			}
 		}
 
@@ -208,6 +247,9 @@ impl<C: FluentCatalog, M: LoadingMode> LocalizationPlugin<C, M> {
 	/// them on the main thread. An async function does not make blocking I/O safe.
 	/// Futures requiring a specific executor must be integrated by the application.
 	///
+	/// Errors are retained for [`crate::ModuleFailure::as_error`]. Strings keep
+	/// their text. Convert display-only diagnostics to strings in the callback.
+	///
 	/// Unload and locale changes discard obsolete results. External I/O may continue;
 	/// older Bevy wasm task pools do not cancel the underlying future on task drop.
 	/// Requests are serialized per active leaf, retries coalesce, and a failed
@@ -219,7 +261,7 @@ impl<C: FluentCatalog, M: LoadingMode> LocalizationPlugin<C, M> {
 		L: Fn(C::Locale, &'static str) -> F + Send + Sync + 'static,
 		F: Future<Output = Result<B, E>> + Send + 'static,
 		B: Into<Vec<u8>> + Send + 'static,
-		E: Display,
+		E: Into<Box<dyn std::error::Error + Send + Sync>>,
 	{
 		Self {
 			source: Source::Bytes(ByteLoader::new(load)),
@@ -262,7 +304,7 @@ impl<C: FluentCatalog, M: LoadingMode> Plugin for LocalizationPlugin<C, M> {
 
 		app.init_resource::<Localization<C, M>>();
 		app.insert_resource(ProviderCachePolicy::<C>::new(self.cache_policy));
-		#[cfg(any(feature = "bevy-0-19", feature = "bevy-0-20"))]
+		#[cfg(any(feature = "bevy-0-18", feature = "bevy-0-19", feature = "bevy-0-20"))]
 		{
 			if !app.is_plugin_added::<crate::LocalizationStartupPlugin>() {
 				app.add_plugins(crate::LocalizationStartupPlugin::fallback());
@@ -272,9 +314,9 @@ impl<C: FluentCatalog, M: LoadingMode> Plugin for LocalizationPlugin<C, M> {
 		crate::progress::register::<C, M>(app, self.registration_site());
 
 		for scope in C::scopes() {
-			#[cfg(any(feature = "bevy-0-16", feature = "bevy-0-17", feature = "bevy-0-18"))]
+			#[cfg(any(feature = "bevy-0-16", feature = "bevy-0-17"))]
 			crate::legacy_systems::CatalogReadiness::register::<C, M>(app.world_mut(), &scope);
-			#[cfg(any(feature = "bevy-0-19", feature = "bevy-0-20"))]
+			#[cfg(any(feature = "bevy-0-18", feature = "bevy-0-19", feature = "bevy-0-20"))]
 			crate::scheduling::CatalogReadiness::register::<C, M>(app.world_mut(), &scope);
 			(scope.bindings)(app, M::AUTOMATIC);
 		}
@@ -331,9 +373,9 @@ fn configure_manifest<C: FluentCatalog, M: LoadingMode>(
 	startup: Option<C::Locale>,
 ) {
 	let error = if manifest.config().source_language != C::source_locale().as_ref() {
-		Some("manifest source-language differs from the compiled schema".into())
+		Some("manifest source-language differs from the compiled schema")
 	} else if startup.is_none() {
-		Some("manifest default-language is not a compiled locale".into())
+		Some("manifest default-language is not a compiled locale")
 	} else {
 		None
 	};
@@ -362,7 +404,7 @@ fn configure_manifest<C: FluentCatalog, M: LoadingMode>(
 		(
 			demand::synchronize::<C, M>,
 			reload_catalogs::<C, M>,
-			report_failures::<C, M>,
+			report_failures::<C, M>.after(AssetTrackingSystems),
 			reconcile::<C, M>,
 			crate::preparation::commit::<C, M>,
 			resources::synchronize::<C, M>,

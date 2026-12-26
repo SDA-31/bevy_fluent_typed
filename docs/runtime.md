@@ -5,9 +5,9 @@ leaves, or the whole `Translations` tree. Loading a scope requests all its leave
 
 | Need | Plugin/controller mode | Requests |
 | --- | --- | --- |
-| Load only modules used by text or resource systems | `Lazy` (default) | Bindings on every backend; native resource readers on 0.19/0.20, helper-registered readers on 0.16–0.18 |
+| Load only modules used by text or resource systems | `Lazy` (default) | Bindings on every backend, native resource readers on 0.18–0.20 and helper-registered readers on 0.16.1 and 0.17 |
 | Keep the whole selected language ready, including direct world polling | `Full` | All modules automatically |
-| Manage loading explicitly, including hybrid lifetimes | `Manual` | Explicit `load` and `unload` |
+| Manage loading explicitly, including hybrid lifetimes | `Manual` | Explicit `load` and `unload`, or independent leases from `hold` |
 
 Use `LocalizationPlugin::<texts::Translations>::new(texts::manifest())` for the
 usual automatic path. With no consumers, manual pins or leases, no FTL modules
@@ -64,23 +64,31 @@ commands.spawn((
 
 In `Lazy`, every inserted `Localized<Text, Scope>` requests and retains its scope.
 Removing the last binding releases that demand. Other bindings, native resource
-consumers on 0.19/0.20 and helper-registered consumers on 0.16–0.18 keep
+consumers on 0.18–0.20 and helper-registered consumers on 0.16.1 and 0.17 keep
 overlapping scopes loaded. No explicit screen-entry or screen-exit loading calls
 are needed for bound text.
 
-On Bevy 0.19/0.20, register ordinary `Res<Scope>` consumers with
+On Bevy 0.18–0.20, register ordinary `Res<Scope>` consumers with
 `app.add_systems`. The plugin discovers their catalog reads when Bevy initializes
 the schedule and waits for readiness. Recurring systems retain ownership while
 their system state exists, including when `run_if` is false; a condition controls
 execution, not module lifetime. Remove the owning schedule or use entity-bound
 text for lifetime that follows a screen's entities. Catalog reads in run conditions
-also establish demand.
+also establish demand, including `resource_exists::<Scope>`. Check conditions
+and plugins that could keep a menu loaded after it closes.
 
 With default Deferred startup, each startup consumer releases temporary demand
 after it finishes and deferred commands apply. Inserted bindings take over their
 own demand before unneeded modules are released. A one-time read does not keep
 the catalog loaded afterward. [Older backends](#older-bevy-backends) use
 explicit registration helpers for automatic demand and readiness of direct readers.
+
+For a temporary menu, let inserted `Localized` components own their scopes in
+Lazy. If you draw it yourself, keep a `ModuleLease` on the menu entity in Lazy
+or Manual. Removing that component or despawning the entity releases just its
+request at the next synchronization. Hiding the menu keeps the request alive.
+Under the default query filters, `Disabled` also keeps binding ownership but
+pauses writes. Removing `Disabled` lets targets catch up to the latest language.
 
 Standalone messages and `World::get_resource` inspection neither request nor
 retain a module. For an application that polls the complete language directly,
@@ -172,6 +180,10 @@ fn request_hud(mut localization: ResMut<AppLocalization>) {
 }
 ```
 
+This uses Deferred startup on Bevy 0.18–0.20. On 0.16.1 and 0.17, import
+`LocalizationAppExt` and replace the startup chain with
+`.add_systems(Startup, request_hud).add_localized_startup_systems(show_title)`.
+
 This requests the HUD and prints `Ready` once it arrives. The pause module is
 not requested, read or parsed. The request stays active until you unload it.
 `LocalizationPlugin::<texts::Translations>::new_manual(texts::manifest())` returns
@@ -183,7 +195,7 @@ that load, then the plugin publishes its typed resource. All modes use
 Bevy's asynchronous loading; Manual lets the application choose which scopes to
 request and retain. No additional parsing is deferred until accessor use.
 
-Use the same 0.5.0 facade in both normal and build dependencies for this recipe.
+Use the same 0.6.0 facade in both normal and build dependencies for this recipe.
 Then embed only the HUD by declaring its source next to `translations!`:
 
 ```rust,ignore
@@ -225,7 +237,7 @@ app.add_plugins(LocalizationPlugin::<Translations>::new(HUD));
 ```
 
 Insert `Localized<Text, Interface>` or register a `Res<Interface>` consumer with
-`add_systems` on Bevy 0.19/0.20; Lazy requests its scope without manual calls.
+`add_systems` on Bevy 0.18–0.20; Lazy requests its scope without manual calls.
 `Interface` names the catalog resource; `HUD` describes its embedded source.
 The macro's selectors always use the original relative schema names. Multiple
 constants, visibility and per-declaration `#[cfg(...)]` attributes are supported.
@@ -276,8 +288,8 @@ fn open_pause(mut commands: Commands, mut localization: ResMut<AppLocalization>)
 }
 ```
 
-Continue consuming ready translations through native `Res<Scope>` and ordinary
-system registration below. Each `hold` creates an independent owner, including
+Continue consuming ready translations through native `Res<Scope>` with the
+registration for your engine version below. Each `hold` creates an independent owner, including
 repeated holds of the same scope; overlapping groups and leaves share loading.
 Dropping a token on any thread releases only its owner's demand at the next
 publication boundary. Explicit `load` requests survive token drops, and `unload`
@@ -285,11 +297,11 @@ releases only the explicit request, leaving automatic consumers and other leases
 active. Dropping before the first publication starts
 no I/O. Tokens retain demand across language changes and do not keep a removed
 controller alive. They cannot be cloned; an application may share one token
-through `Arc`, releasing it when the last clone drops. Lazy bindings and
-native required-resource systems on Bevy 0.19/0.20 own scopes automatically; they do not need
-application-held lease tokens. Explicit Manual remains manual. Failed attempts
-retry through `set_locale`, `load` or `ReloadCatalogs`; acquiring another lease
-does not retry a failed attempt.
+through `Arc`, releasing it when the last clone drops. In Lazy, bindings and registered
+catalog readers already own their scopes, so you can omit the lease.
+In Manual, keep an explicit request while the scope is needed. Retry a
+failure through `set_locale`, `load` or `ReloadCatalogs`. Acquiring another
+lease does not retry a failed attempt.
 
 `load::<texts::Translations>()` requests the whole tree. It removes the memory
 benefit of partial loading while that request remains active. Subdivide very
@@ -305,7 +317,7 @@ implicit fallback.
 
 ## Read resources and handle readiness
 
-On Bevy 0.19/0.20, use ordinary system registration and native `Res<Scope>`:
+On Bevy 0.18–0.20, use ordinary system registration and native `Res<Scope>`:
 
 ```rust,ignore
 fn update_hud(hud: Res<texts::presentation::Hud>) {
@@ -340,17 +352,32 @@ one-shot custom schedules do not retry readiness waits: load ahead of time or
 move the consumer to a recurring loading/ready phase. Broad `&World` inspection
 is passive and does not request every catalog.
 
-For an observer that must run while a catalog is absent, Bevy 0.19/0.20 provides
-`Option<PassiveCatalog<Scope>>`: it returns `None` without requesting, retaining or
-waiting for a module. A plain `Option<Res<Scope>>` has the same scheduler metadata
-as required `Res` and is conservatively treated as a consumer. This distinction
-applies to automatic discovery, including run conditions.
-`PassiveCatalog` accepts only `FluentScope` types; after matching `Some(scope)`,
-its `Deref` exposes the catalog methods directly.
+On **every supported version**, use ordinary `add_systems` with
+`Option<PassiveCatalog<Scope>>` to observe a catalog without loading or
+retaining it. The observer receives `None` while the scope is absent.
+
+```rust,ignore
+use bevy_fluent_typed::PassiveCatalog;
+
+fn observe(hud: Option<PassiveCatalog<texts::presentation::Hud>>) {
+    if let Some(hud) = hud {
+        println!("{}", hud.msg_title());
+    }
+}
+
+app.add_systems(Update, observe);
+```
+
+`PassiveCatalog` accepts only a `FluentScope`. It borrows the same resource as
+`Res` and preserves Bevy's conflicts with writes. On Bevy 0.18–0.20 an ordinary
+`Option<Res<Scope>>` still requests the catalog in Lazy and waits for readiness.
+Adding a passive borrow of the same scope leaves that request in place.
+On Bevy 0.16.1 and 0.17 optional `Res` stays passive.
 
 ### Startup strategies
 
-Default **Deferred** preserves startup phases and declared dependencies:
+On Bevy 0.18–0.20 the default **Deferred** policy preserves startup phases
+and declared dependencies.
 
 ```rust,ignore
 app.add_systems(Startup, (setup_hud, finish_setup).chain());
@@ -371,7 +398,10 @@ Guard ordinary frame systems that require application resources created by
 unfinished startup steps. Only catalog readiness is deferred automatically.
 Put asset-source/bootstrap setup before consumers: a `PreStartup` catalog consumer
 cannot wait for a loader that the application starts only in a later startup phase.
-Failed loads remain observable through `status` and wait until explicitly retried.
+An independent `Update` system can inspect `status::<Hud>()` even while HUD
+setup waits. After fixing the source, send one [reload request](#retry-a-load).
+The waiting step can then finish without repeating completed steps.
+A recovery system that itself requires the missing `Res<Hud>` would also wait.
 
 Startup policy belongs to the whole App and is configured through
 `LocalizationStartupPlugin`. Localization source plugins inherit that policy.
@@ -416,9 +446,9 @@ accepted; contradictory choices and changes after startup begins are rejected.
 
 ### Older Bevy backends
 
-Bevy 0.16–0.18 provide `LocalizationAppExt`, `localized` and
+Bevy 0.16.1 and 0.17 provide `LocalizationAppExt`, `localized` and
 `IntoLocalizedSystems` exclusively for those backends. Their implementation and
-exports are not compiled on 0.19/0.20 or in build-only configurations.
+exports are not compiled on 0.18–0.20 or in build-only configurations.
 
 ```rust,ignore
 use bevy_fluent_typed::{LocalizationAppExt, localized};
@@ -447,8 +477,14 @@ Ordinary `add_systems` does not gain resource discovery on these older backends.
 For application-owned loading through Full, pins or leases, native
 `resource_exists::<Scope>` remains available as a readiness condition. Native
 Startup, OnEnter and custom one-shot schedules do not retry skipped consumers.
-`Localized` owns its scope automatically in Lazy on every backend. Startup
-strategies and `PassiveCatalog` remain exclusive to Bevy 0.19/0.20.
+`Localized` owns its scope automatically in Lazy on every backend. Only Bevy
+0.18–0.20 support the startup strategies above.
+
+On Bevy 0.16.1, `PassiveCatalog<Scope>` is a constrained alias of `Res<Scope>`.
+Keep the outer `Option` for an observer. Without it the resource must exist,
+and explicit localization helpers treat the direct parameter as a request in Lazy.
+
+### Handle a failed load
 
 `Localization::new(locale)` and `Default` create a controller, not a ready catalog.
 Use `status::<Scope>()` to distinguish `Unloaded`, `Loading`, `Ready` and
@@ -459,6 +495,18 @@ consumers can run while the latest attempt has status `Failed`. Send
 or Manual also retries failed active and prepared leaves while keeping its manual
 pin. Repeating `set_locale` retries failures in that requested language without
 pinning scopes or reloading already-ready active leaves.
+
+`ModuleStatus::Failed(failure)` and the corresponding
+`CatalogUpdate::Rejected.error` share one `ModuleFailure`. Copies compare
+equal. Two attempts remain distinct even when their text matches. Inspect
+`failure.stage()` for `ModuleFailureStage::Source` (configuration), `Address`,
+`Load` or `Parse`. Display `{failure}` to show the diagnostic, or use
+`failure.as_error()` to inspect or downcast the retained error. String sources
+retain their text. Keeping a failure also keeps its cause alive.
+
+The error chain from `CommitLocaleError::Failed` runs through `ModuleError`
+to the underlying cause via `std::error::Error::source`. Each outer error
+prints its own context. Log the causes too when you need the full diagnosis.
 
 ### Observe loading progress
 
@@ -526,19 +574,17 @@ Each `LoadingProgress<Locale>` contains `locale`, `total`, `ready`,
 during a loading or failed reload. These are module counts, not downloaded bytes
 or a percentage of elapsed work.
 
-`active()` and `preparation()` counters describe the observed scope, but
-`preparation_status()` is provider-wide because locale commit applies to the
-whole provider's demand. A ready HUD does not mean other requested leaves are
-ready; conversely, an unrequested observed scope can remain unloaded while the
-provider reports `PreparationStatus::Ready`. Check that provider-wide status
-before asking the live controller to `commit_locale`. Scoped `ready == total` is
-insufficient; retries or asset-handle retirement can also prevent a commit.
-`set_locale` switches automatically when the provider is ready; explicit
-`prepare_locale` leaves publication to the application through `commit_locale`.
-Reading a snapshot never initiates a commit. Manual preparation failures appear
-through `PreparationStatus::Failed` without precommit `Rejected` notifications;
-automatic target failures emit `Rejected` for that target. Active translations
-remain usable throughout preparation.
+`active()` and `preparation()` count the observed scope.
+`preparation_status()` describes the entire provider. A ready HUD can coexist
+with another pending leaf. An unrequested HUD can stay unloaded when the
+provider is ready. File-handle retirement can delay publication even with
+every module counted as ready.
+
+Only a manually prepared target reports `PreparationStatus::Ready`. Check
+the live controller before confirming. `CommitPending` means publication is
+scheduled in either mode. A new request can raise the loading count while
+that phase stays unchanged. Conversely, confirming can change the phase
+without changing the counts. Reading progress never confirms a switch.
 
 The tracker runs after PreUpdate publication and after PostUpdate text refresh,
 in `LocalizationSystems::Progress`. Read fresh snapshots in `Update`, or order a
@@ -555,7 +601,9 @@ returns target counts when preparation exists. These on-demand queries create
 no demand, enable no recurring tracking and require no optional feature.
 
 See the [generated progress example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/codegen/src/bin/progress.rs) for a bounded headless runner,
-explicit prepare/commit and a change-gated observer.
+manual and automatic selection and a change-gated observer. The
+[transition example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/codegen/src/bin/transition.rs)
+uses the ordinary `App::run()` loop.
 
 ### Optional module details
 
@@ -563,7 +611,7 @@ Enable the default-off `diagnostics` feature only when you need individual
 module paths, attempt errors or snapshot availability:
 
 ```toml
-bevy_fluent_typed = { version = "0.5.0", features = ["codegen", "diagnostics"] }
+bevy_fluent_typed = { version = "0.6.0", features = ["codegen", "diagnostics"] }
 ```
 
 Keep the build dependency unchanged. During explicit inspection:
@@ -613,7 +661,7 @@ fn inspect_complete(presentation: Res<texts::Presentation>) {
 }
 ```
 
-Register that system with `app.add_systems(Update, inspect_complete)` on Bevy 0.19/0.20.
+Register that system with `app.add_systems(Update, inspect_complete)` on Bevy 0.18–0.20.
 `localization.catalog()` returns `Option<&texts::Translations>`; it is normally
 `None` in an application that intentionally leaves some modules unloaded.
 
@@ -654,8 +702,10 @@ span does not insert a root `Text`. All three targets keep their active-language
 content while a new locale loads or fails validation.
 
 For stored notices, use `Msg<Scope>` and render only when its scope is ready.
-A stored message does not establish demand until inserted as a `Localized`
-binding; render it in a native required-resource system on Bevy 0.19/0.20 when needed:
+Storing a message alone creates no demand. Insert it as a `Localized`
+binding or render it in a registered system that requests the resource.
+When another consumer owns the request, you can also render the message
+from a ready snapshot. Reading `modules()` leaves demand unchanged.
 
 ```rust,ignore
 use bevy_fluent_typed::Msg;
@@ -681,81 +731,118 @@ for native repair, custom-adapter costs and paired accessibility handling.
 
 ## Change language and reload files
 
-For the quickstart's locales, use the matching default controller alias:
+### Switch automatically
+
+Use `set_locale` for a language picker. With the Spanish translation added
+[above](#optional-manual-retention), run this system once on selection.
 
 ```rust,ignore
 use bevy_fluent_typed::Localization;
+
 type AppLocalization = Localization<texts::Translations>;
-```
 
-Then select Spanish:
-
-```rust,ignore
 fn select_spanish(mut localization: ResMut<AppLocalization>) {
     localization.set_locale(texts::Locale::Es);
 }
 ```
 
-Call it from your language-selection action. The plugin loads and validates the
-currently needed scopes in Spanish while `locale()`, native resources, controller
-views and bound text keep using the active language. When all target leaves are
-ready, it automatically publishes them together at the next PreUpdate
-`LocalizationSystems::Publish` boundary. Text refreshes in PostUpdate. No separate
-`commit_locale()` call is needed. Consumers added or removed during acquisition
-update the target demand as well.
+During loading, `locale()` and native resources still expose the active language.
+`prepared_locale()` identifies the target. Each root publishes all requested
+scopes that follow its language together when they are ready. Separate roots switch
+independently. Keep screens that must switch together under one root.
+Fixed-language bindings retain their chosen translations.
 
-`prepared_locale()` reports the pending target; `preparation_status()` reports
-`Preparing`, `Ready`, `Failed(error)` or `Idle`. A failed target leaves the active
-language usable and emits `CatalogUpdate::Rejected` with the target locale. It
-is not retried every frame. Repeat `set_locale(target)`, retry a failed requested
-scope with `load::<Scope>()`, or send `ReloadCatalogs` after correcting the source.
-The latest requested language wins; selecting the active language cancels a
-pending target and retries only failed active leaves, without adding manual pins
-or reloading ready leaves. Repeating a pending target does not duplicate loads.
+Automatic selection runs through `Preparing → CommitPending → Idle` without
+`Ready` or a call to `commit_locale()`. Any phase can pass between observations.
+A target failure leaves the active language usable. After repairing the source,
+repeat `set_locale(target)`, retry a failed requested scope with `load::<Scope>()`,
+or send `ReloadCatalogs`. Repeating a pending target avoids duplicate loads.
+Selecting the active language cancels a pending target and retries failed active
+leaves without pinning scopes or reloading ready leaves.
 
-For a different initial language, insert `AppLocalization::new(texts::Locale::Es)`
-before installing the plugin. Selecting a locale before the first app update
-also chooses only that initial language. Otherwise the manifest default is used.
-No implicit fallback locale or retained locale cache is introduced.
+To choose the initial language, insert `AppLocalization::new(texts::Locale::Es)`
+before installing the plugin or call `set_locale` before the first app update.
+The initial selection can bypass preparation. Otherwise the manifest default applies.
 
-### Advanced: prepare and choose the publication time
+### Confirm after an animation
 
-Use explicit preparation only when the application must decide when a validated
-target becomes active, for example at a transition boundary:
+If an existing menu must finish closing before a switch, call
+`localization.prepare_locale(texts::Locale::Es)` once when the player chooses
+Spanish. The existing Lazy HUD binding owns its request. Keep processing frames.
+Check the current phase and the animation independently on each `Update`.
 
 ```rust,ignore
-use bevy_fluent_typed::PreparationStatus;
+use bevy_fluent_typed::{CommitLocaleError, PreparationStatus};
 
-localization.prepare_locale(texts::Locale::Es);
-// In a later update, publish only when the application is also ready to switch:
-if let PreparationStatus::Ready = localization.preparation_status() {
-    localization.commit_locale()?;
+fn confirm_when_closed(
+    localization: &mut AppLocalization,
+    closed: bool,
+) -> Result<(), CommitLocaleError> {
+    match localization.preparation_status() {
+        PreparationStatus::Ready if closed => localization.commit_locale(),
+        PreparationStatus::Failed(error) => Err(CommitLocaleError::Failed(error)),
+        _ => Ok(()),
+    }
 }
 ```
 
-`prepare_locale` takes over manual control, including for a target already
-requested with `set_locale`: it stops automatic switching. Preparation follows
-current automatic consumers, manual pins and leases in Lazy, pins and leases in
-Manual, or the whole language in Full, using the existing source and checked parsers.
-Target leaves do not replace active native resources or following bindings until
-commit. Ready target scopes can already be read through `for_locale`; independent
-fixed-language consumers can use that language while preparation is pending.
-`commit_locale()` returns
-`CommitLocaleError::NotPrepared`, `Pending` or `Failed(ModuleError)` until every
-requested target leaf passes its latest attempt. A retained earlier good target
-snapshot does not satisfy a failed retry. Success queues the coordinated swap
-for the next PreUpdate Publish boundary; committed leaves emit `Loaded`.
-Manual preparation failures remain available through `preparation_status()`;
-they do not emit `Rejected`. Automatic `set_locale` failures emit `Rejected`
-for their target before switching.
+The helper confirms when both conditions hold. If the animation finishes
+first, keep checking on subsequent frames. If loading finishes first, `Ready`
+persists until confirmation or a change in demand. Handle a failure by offering
+a retry. Drive the progress indicator separately, for example with
+`resource_changed::<LocalizationProgress<texts::Translations>>`, so the end of
+the animation is still observed when loading counts stay unchanged.
 
-Repeating `prepare_locale` keeps successful leaves and retries failures; a
-different target replaces it. Changing the required leaf union, or explicitly
-retrying leaves, revokes a queued manual commit. Poll readiness and commit again.
-Publication rechecks source readiness. Automatic `set_locale` intent instead
-continues through demand changes and explicit retries, and commits when ready.
+| `preparation_status()` | `commit_locale()` | Application action |
+| --- | --- | --- |
+| `Idle` | `Err(NotPrepared)` | Check `locale()` to distinguish publication from cancellation. |
+| `Preparing` | `Err(Pending)` | Wait. An early call has no effect. |
+| `Ready` | `Ok(())` | A manual confirmation moves the selection to `CommitPending`. |
+| `CommitPending` | `Err(AlreadyScheduled)` | Keep waiting. The existing switch is still scheduled. |
+| `Failed(error)` | `Err(Failed(error))` | Repair the source and retry. |
 
-`cancel_preparation()` cancels both manual preparation and pending automatic
+A successful call schedules publication at the first `PreUpdate`
+`LocalizationSystems::Publish` boundary where all required leaves are ready.
+A new request or `ReloadCatalogs` can delay it beyond the next frame.
+The confirmation survives the delay. Removing a request reduces the set to check.
+A required target failure revokes manual confirmation. Repeat `prepare_locale`
+and confirm again after recovery. Repeating the same manual target without
+a failure preserves an accepted confirmation. Taking over an automatic switch
+with `prepare_locale` requires a fresh manual confirmation, even for the same
+target. A different target replaces the previous selection.
+
+Check `locale()` after `LocalizationSystems::Publish` in `PreUpdate`.
+Show the HUD after checking its actual `Text` on the same entity in `PostUpdate`
+after `LocalizationSystems::Refresh`. For a custom `AfterLayout` target, wait
+for `LocalizationAccessibilitySet`. These boundaries describe ECS state.
+See the [running transition example](https://github.com/SDA-31/bevy_fluent_typed/tree/main/examples/codegen)
+for the ordinary frame loop.
+
+### Preload a future screen
+
+In Lazy or Manual an empty request set can become `Ready` without reading any
+files. If a future screen needs the HUD immediately and no current owner
+requests it, acquire a lease before or during preparation.
+
+```rust,ignore
+let hud_lease = localization.hold::<texts::presentation::Hud>();
+localization.prepare_locale(texts::Locale::Es);
+// Keep hud_lease in the transition state across frames.
+```
+
+This requests the HUD in both the active and selected languages. In Lazy,
+release the lease after the screen's new bindings have taken over at
+synchronization. A temporary lease is unnecessary when a binding already owns
+the HUD. In Manual keep an explicit request for as long as the screen needs it.
+Full already requests the entire language. A fixed request through
+`for_locale_mut(locale).hold::<Scope>()` owns only that language and does
+not add a following request to the switch. Check its readiness separately.
+Ready target scopes can already be read through `for_locale`.
+
+### Cancel or replace the selection
+
+Call `cancel_preparation()` and release any temporary lease acquired for the
+transition. Cancellation covers manual preparation and pending automatic
 switching, releasing target snapshots and tasks/handles that no independent
 fixed-language consumer still needs. Fixed-language pins, leases and bindings
 keep their own demand and ready snapshots. External I/O may finish later, but
@@ -775,7 +862,9 @@ policy. Watching and `ReloadCatalogs` continue after commit. Preparation does no
 snapshot a changing archive or order overlapping external reloads; keep the
 source coherent, as described below.
 
-To retry all requested FTL files on Bevy 0.17–0.20:
+### Retry a load
+
+On Bevy 0.17–0.20, use a message writer to retry requested files.
 
 ```rust,ignore
 use bevy_fluent_typed::ReloadCatalogs;
@@ -785,21 +874,47 @@ fn reload(mut requests: MessageWriter<ReloadCatalogs<texts::Translations>>) {
 }
 ```
 
-Register this on your reload action, not every frame. Bevy 0.16 uses `EventWriter`
-and `send`. The request works without filesystem watching and can recover from
-initially missing files. It does not reread TOML: the manifest remains the
-contract you passed to the plugin.
+Run this once on the reload action. On Bevy 0.16.1 use `EventWriter::write`
+or `World::send_event`. Reloads work without filesystem watching and can
+recover initially missing files. The manifest stays fixed until you change
+the plugin configuration and restart.
 
 To watch files automatically, enable the runtime's `watch` feature on the normal
 dependency and set `AssetPlugin::watch_for_changes_override` to `Some(true)`.
 The selected asset source must support watching. Compatible prose edits can load
 without recompiling; changing the schema requires rebuilding the application.
 
-For load diagnostics, use `CatalogUpdateReader<texts::Translations>` and iterate
-`.read()`. `CatalogUpdate::Loaded { locale, path }` identifies an accepted module;
-`Rejected { locale, path, error }` reports a failed attempt. In `PreUpdate`, order
-the observer after `LocalizationSystems::Publish`. Error presentation belongs to
-the application.
+### Log individual attempts
+
+Read `CatalogUpdateReader<texts::Translations>` after `LocalizationSystems::Publish`
+in `PreUpdate`. `Loaded` identifies a published module. `Rejected` carries the
+path, failure and optional locale even if a later attempt already succeeded.
+Use the notification itself when logging a past failure.
+
+```rust,ignore
+use bevy_fluent_typed::{CatalogUpdate, CatalogUpdateReader};
+
+fn log_rejections(mut updates: CatalogUpdateReader<texts::Translations>) {
+    for update in updates.read() {
+        if let CatalogUpdate::Rejected { locale, path, error } = update {
+            eprintln!("{locale:?} {path} {:?} {error}", error.stage());
+        }
+    }
+}
+```
+
+Automatic switches report each failed load. Manual preparation before
+confirmation reports errors through status alone. After confirmation, if two
+modules fail in different frames, both failed attempts emit `Rejected`, even
+when the first failure has already revoked confirmation. The same attempt never
+generates another rejection just because a frame passed.
+
+`CatalogUpdate`, `PreparationStatus`, `CommitLocaleError`, `LocalizationSystems`,
+`ByteSourceError` and `ModuleFailureStage` are non-exhaustive. When handling
+all notifications, match `Loaded` and `Rejected` explicitly and leave a neutral
+fallback for future variants. See the
+[upgrade guide](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/migrations/migration-0.5.0.md)
+for full handlers and optional Clippy checks.
 
 ## Scheduling and reload guarantees
 
@@ -853,14 +968,17 @@ let plugin = LocalizationPlugin::<texts::Translations>::from_bytes([
 app.add_plugins(plugin);
 ```
 
-Inserted bindings on every backend, native `Res` consumers on Bevy 0.19/0.20
-and helper-registered readers on 0.16–0.18 request only the modules they need;
+Inserted bindings on every backend, native `Res` consumers on Bevy 0.18–0.20
+and helper-registered readers on 0.16.1 and 0.17 request only the modules they need;
 no explicit `load` call is needed. Supply Spanish buffers too if the application
 will switch to Spanish.
 
-`from_bytes` accepts `(locale, leaf path, bytes)` tuples, checks their keys
-immediately, and validates FTL when a module is parsed. A missing buffer becomes
-`ModuleStatus::Failed` when requested. The provider's default locale is selected
+`from_bytes` checks each `(locale, leaf path, bytes)` tuple immediately. Its
+`ByteSourceError` distinguishes `UnknownLocale`, `UnknownPath` and
+`DuplicateModule` for a repeated locale/path pair. Each case carries `locale`
+and `path`. Partial inputs are valid. A missing buffer becomes
+`ModuleStatus::Failed` only when requested. Parsing validates the FTL.
+The provider's default locale is selected
 initially, unless a `Localization<C>` resource was inserted before the plugin.
 
 For a runnable complete example, see [generated bytes](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/codegen/src/bin/bytes.rs):
@@ -875,6 +993,12 @@ through `Into<Vec<u8>>`. A fresh `Vec<u8>` or `String` transfers its allocation;
 a slice is copied once. Generated parsers pass the owned buffer into Fluent
 without another full-source copy. Handwritten `Module::new` parsers receive
 `Vec<u8>` and can transfer it to their own parser or borrow it locally.
+
+The callback error must implement `Into<Box<dyn std::error::Error + Send + Sync>>`.
+Pass a typed error through directly to preserve its cause, or convert a
+display-only diagnostic to a string. For handwritten providers,
+`Module::new_with_error::<Scope, _>` preserves a typed parser error under
+the same bound. `Module::new` accepts parsers returning `Result<Scope, String>`.
 
 `from_bytes` retains shared source bytes for reuse and supplies an owned copy
 when parsing. Application captures and caches can also retain data. Loader
@@ -895,7 +1019,7 @@ For Bevy 0.20, the minimal dependency is:
 
 ```toml
 [dependencies]
-bevy_fluent_typed = { version = "0.5.0", default-features = false, features = ["bevy-0-20"] }
+bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["bevy-0-20"] }
 ```
 
 There is no build-dependency, `build.rs`, `translations!`, TOML manifest or
@@ -993,12 +1117,25 @@ The absolute asset root here makes this standalone console executable runnable
 from another working directory. A normal Bevy application uses its existing
 asset configuration and event loop, as in the quickstart.
 
-## Migration from registry 0.1.3
+## Upgrade an application
 
-Follow the [migration guide to 0.5.0](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/migrations/migration-0.1.3.md) for dependency updates, before/after
-initialization, readiness handling, optional Manual adoption and handwritten providers.
-The standard upgrade uses Lazy with inserted bindings and native resource systems;
-choose explicit Full to preserve eager loading or direct world polling.
+For the transition from 0.5.0, start with the
+[0.6.0 migration guide](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/migrations/migration-0.5.0.md).
+Review optional reads, startup dependencies and publication timing even if
+the application still compiles. Use the
+[migration index](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/migrations/README.md)
+for earlier versions.
+
+Keep the default `Lazy` mode for inserted bindings and registered resource
+consumers. Select `Full` to preserve eager loading, for example if existing
+code polls the entire tree through `World`.
+
+When configuring an application, use the value returned by
+`LocalizationPlugin::with_cache_policy`, `ScopeRegistration::with_parent`,
+`Localized::with_locale` and the BSN template's `with_locale`. Discarding any
+of these results triggers a warning. `Debug` for the plugin, bindings, progress
+and updates shows a compact description without loading files or running
+message formatters.
 
 ## Compile-time mode boundaries
 

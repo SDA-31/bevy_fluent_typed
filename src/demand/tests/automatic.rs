@@ -1,4 +1,4 @@
-#[cfg(any(feature = "bevy-0-19", feature = "bevy-0-20"))]
+#[cfg(any(feature = "bevy-0-18", feature = "bevy-0-19", feature = "bevy-0-20"))]
 use crate::bevy::ecs::schedule::ScheduleLabel;
 use crate::bevy::{ecs as bevy_ecs, prelude::*};
 use crate::tests::{OptionalCatalog, TestCatalog, pump};
@@ -87,7 +87,7 @@ fn inserted_bindings_share_demand_and_last_removal_releases_data() {
 	);
 }
 
-#[cfg(any(feature = "bevy-0-19", feature = "bevy-0-20"))]
+#[cfg(any(feature = "bevy-0-18", feature = "bevy-0-19", feature = "bevy-0-20"))]
 #[derive(ScheduleLabel, Debug, Clone, PartialEq, Eq, Hash)]
 struct ConsumerSchedule;
 
@@ -171,7 +171,7 @@ fn prepared_failures_follow_current_automatic_demand() {
 }
 
 #[test]
-#[cfg(any(feature = "bevy-0-19", feature = "bevy-0-20"))]
+#[cfg(any(feature = "bevy-0-18", feature = "bevy-0-19", feature = "bevy-0-20"))]
 fn registered_system_owns_demand_until_its_schedule_is_dropped() {
 	let (mut app, reads) = app();
 	app.add_systems(ConsumerSchedule, |_: Res<TestCatalog>| {});
@@ -192,7 +192,7 @@ fn registered_system_owns_demand_until_its_schedule_is_dropped() {
 }
 
 #[test]
-#[cfg(any(feature = "bevy-0-19", feature = "bevy-0-20"))]
+#[cfg(any(feature = "bevy-0-18", feature = "bevy-0-19", feature = "bevy-0-20"))]
 fn a_paused_recurring_system_keeps_ownership_and_survives_controller_replacement() {
 	let (mut app, reads) = app();
 	app.add_systems(
@@ -211,7 +211,7 @@ fn a_paused_recurring_system_keeps_ownership_and_survives_controller_replacement
 }
 
 #[test]
-#[cfg(any(feature = "bevy-0-19", feature = "bevy-0-20"))]
+#[cfg(any(feature = "bevy-0-18", feature = "bevy-0-19", feature = "bevy-0-20"))]
 fn once_completion_releases_its_demand() {
 	let (mut app, reads) = app();
 	let runs = Arc::new(AtomicUsize::new(0));
@@ -226,7 +226,7 @@ fn once_completion_releases_its_demand() {
 }
 
 #[test]
-#[cfg(any(feature = "bevy-0-19", feature = "bevy-0-20"))]
+#[cfg(any(feature = "bevy-0-18", feature = "bevy-0-19", feature = "bevy-0-20"))]
 fn once_commands_handoff_keeps_the_same_snapshot_without_another_read() {
 	let (mut app, reads) = app();
 	app.add_systems(Startup, |_: Res<TestCatalog>, mut commands: Commands| {
@@ -243,7 +243,7 @@ fn once_commands_handoff_keeps_the_same_snapshot_without_another_read() {
 	assert!(!app.world().contains_resource::<TestCatalog>());
 }
 
-#[cfg(any(feature = "bevy-0-19", feature = "bevy-0-20"))]
+#[cfg(any(feature = "bevy-0-18", feature = "bevy-0-19", feature = "bevy-0-20"))]
 #[derive(Resource)]
 struct Spawned(Entity);
 
@@ -362,4 +362,119 @@ fn last_owner_cancels_pending_request_and_reacquires_fresh() {
 		app.world().resource::<Localization<TestCatalog>>().pending,
 		0
 	);
+}
+
+#[test]
+fn an_independent_frame_system_recovers_a_failed_setup_once_after_three_delayed_frames() {
+	use crate::compatibility::MessageWriter;
+	use crate::{ModuleStatus, ReloadCatalogs};
+	use std::sync::Mutex;
+	use std::task::Poll;
+
+	#[derive(Resource, Default)]
+	struct StartupLog {
+		steps: Vec<&'static str>,
+		frames: usize,
+		retries: usize,
+	}
+
+	fn recover(
+		localization: Res<Localization<TestCatalog>>,
+		mut log: ResMut<StartupLog>,
+		mut reload: MessageWriter<ReloadCatalogs<TestCatalog>>,
+	) {
+		log.frames += 1;
+
+		if log.retries == 0
+			&& matches!(
+				localization.status::<TestCatalog>(),
+				ModuleStatus::Failed(_)
+			) {
+			log.retries += 1;
+			reload.write(ReloadCatalogs::default());
+		}
+	}
+
+	fn hud(catalog: Res<TestCatalog>, mut log: ResMut<StartupLog>) {
+		assert_eq!(catalog.0, "ja");
+		log.steps.push("hud");
+	}
+
+	let gate = Arc::new(Mutex::new((false, None)));
+	let delay = gate.clone();
+	let attempts = Arc::new(AtomicUsize::new(0));
+	let reads = attempts.clone();
+	let plugin = LocalizationPlugin::<TestCatalog>::from_loader(move |locale, _| {
+		let delay = delay.clone();
+		let attempt = reads.fetch_add(1, Ordering::Relaxed);
+
+		std::future::poll_fn(move |context| {
+			if attempt > 0 {
+				return Poll::Ready(Ok(locale.as_bytes().to_vec()));
+			}
+
+			let mut gate = delay.lock().unwrap();
+
+			if gate.0 {
+				return Poll::Ready(Err("first read failed".to_owned()));
+			}
+
+			gate.1 = Some(context.waker().clone());
+			Poll::Pending
+		})
+	});
+	let mut app = App::new();
+	app.add_plugins((MinimalPlugins, plugin))
+		.init_resource::<StartupLog>()
+		.add_systems(Startup, |mut log: ResMut<StartupLog>| {
+			log.steps.push("camera")
+		})
+		.add_systems(PostStartup, |mut log: ResMut<StartupLog>| {
+			log.steps.push("post")
+		})
+		.add_systems(Update, recover);
+
+	#[cfg(any(feature = "bevy-0-16", feature = "bevy-0-17"))]
+	crate::LocalizationAppExt::add_localized_startup_systems(&mut app, hud);
+
+	#[cfg(any(feature = "bevy-0-18", feature = "bevy-0-19", feature = "bevy-0-20"))]
+	app.add_systems(
+		Startup,
+		(hud, |mut log: ResMut<StartupLog>| log.steps.push("finish")).chain(),
+	);
+
+	for frame in 1..=3 {
+		app.update();
+		let log = app.world().resource::<StartupLog>();
+		assert_eq!(log.frames, frame);
+		assert_eq!(log.retries, 0);
+
+		#[cfg(any(feature = "bevy-0-16", feature = "bevy-0-17"))]
+		assert_eq!(log.steps, ["camera", "post"]);
+		#[cfg(any(feature = "bevy-0-18", feature = "bevy-0-19", feature = "bevy-0-20"))]
+		assert_eq!(log.steps, ["camera"]);
+	}
+
+	{
+		let mut gate = gate.lock().unwrap();
+		gate.0 = true;
+
+		if let Some(waker) = gate.1.take() {
+			waker.wake();
+		}
+	}
+
+	pump(&mut app, |world| {
+		world.resource::<StartupLog>().steps.contains(&"hud")
+	});
+	app.update();
+
+	let log = app.world().resource::<StartupLog>();
+	#[cfg(any(feature = "bevy-0-16", feature = "bevy-0-17"))]
+	assert_eq!(log.steps, ["camera", "post", "hud"]);
+	#[cfg(any(feature = "bevy-0-18", feature = "bevy-0-19", feature = "bevy-0-20"))]
+	assert_eq!(log.steps, ["camera", "hud", "finish", "post"]);
+	assert_eq!(log.retries, 1);
+	assert_eq!(attempts.load(Ordering::Relaxed), 2);
+	assert!(!app.world().contains_resource::<TestCatalog>());
 }

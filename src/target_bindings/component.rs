@@ -8,15 +8,15 @@ use crate::bevy::{
 	prelude::{Component, EntityWorldMut},
 };
 use crate::{FluentScope, LocalizationUpdate, Msg};
-use std::marker::PhantomData;
+use std::{fmt, marker::PhantomData};
 
 /// Choose when a target receives its translated value in PostUpdate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TargetUpdatePhase {
 	/// Before UI/text layout.
 	BeforeLayout,
-	/// After UI accessibility producers and before export on Bevy 0.19/0.20.
-	/// Older engines order this only after the localization text refresh.
+	/// After the text refresh and UI post-layout on every backend.
+	/// On Bevy 0.19/0.20 this also precedes accessibility export.
 	AfterLayout,
 }
 
@@ -248,8 +248,19 @@ pub struct Localized<T: LocalizationTarget, S: FluentScope> {
 	marker: PhantomData<fn() -> T>,
 }
 
+impl<T: LocalizationTarget, S: FluentScope> fmt::Debug for Localized<T, S> {
+	fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+		formatter
+			.debug_struct("Localized")
+			.field("locale", &self.locale.as_ref().map(AsRef::as_ref))
+			.field("message", &self.message)
+			.finish()
+	}
+}
+
 impl<T: LocalizationTarget, S: FluentScope> Localized<T, S> {
 	/// Pin this binding to a compiled language while retaining automatic updates.
+	#[must_use = "insert the returned binding to apply this locale"]
 	pub fn with_locale(mut self, locale: <S::Catalog as crate::FluentCatalog>::Locale) -> Self {
 		assert!(
 			<S::Catalog as crate::FluentCatalog>::locales().contains(&locale),

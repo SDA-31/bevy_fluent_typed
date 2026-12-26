@@ -8,9 +8,9 @@ fn tracks_legacy_facades_and_implementations_in_rustc_dependencies() {
 	for (path, source) in [
 		(
 			"src/lib.rs",
-			r#"#[cfg(any(feature = "bevy-0-16", feature = "bevy-0-17", feature = "bevy-0-18"))]
+			r#"#[cfg(any(feature = "bevy-0-16", feature = "bevy-0-17"))]
 mod legacy_systems;
-#[cfg(any(feature = "bevy-0-16", feature = "bevy-0-17", feature = "bevy-0-18"))]
+#[cfg(any(feature = "bevy-0-16", feature = "bevy-0-17"))]
 mod compatibility;
 "#,
 		),
@@ -55,7 +55,7 @@ mod compatibility;
 		let dependencies = fs::read_to_string(fixture.path().join("modules.d"))
 			.unwrap()
 			.replace('\\', "/");
-		let expected = matches!(features, "bevy-0-16" | "bevy-0-17" | "bevy-0-18");
+		let expected = matches!(features, "bevy-0-16" | "bevy-0-17");
 		validate_dependencies(&dependencies, features, expected).unwrap();
 		assert!(validate_dependencies(&dependencies, features, !expected).is_err());
 	}

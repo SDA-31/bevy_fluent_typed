@@ -10,25 +10,30 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Availability of the target locale, independent of active catalog readiness.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PreparationStatus {
 	/// No locale preparation exists.
 	Idle,
 	/// Some currently requested target leaves are pending or scheduled for retry.
 	Preparing,
-	/// Every currently requested target leaf passed its latest validation attempt.
-	/// File-source handles are also ready for a safe handoff.
+	/// Manual preparation is ready for the application to call `commit_locale`.
 	Ready,
+	/// Publication is scheduled. Further demand or a reload may delay it.
+	CommitPending,
 	/// A requested target leaf failed its latest attempt.
 	Failed(ModuleError),
 }
 
 /// A locale commit could not be scheduled.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CommitLocaleError {
 	/// Call `prepare_locale` before committing.
 	NotPrepared,
 	/// The target still has pending leaves, retries or file-handle retirement.
 	Pending,
+	/// An automatic switch or a prior successful confirmation already scheduled publication.
+	AlreadyScheduled,
 	/// A target leaf failed validation or acquisition.
 	Failed(ModuleError),
 }
@@ -38,7 +43,10 @@ impl fmt::Display for CommitLocaleError {
 		match self {
 			Self::NotPrepared => formatter.write_str("no locale is being prepared"),
 			Self::Pending => formatter.write_str("locale preparation is still pending"),
-			Self::Failed(error) => write!(formatter, "locale preparation failed: {error}"),
+			Self::AlreadyScheduled => {
+				formatter.write_str("locale publication is already scheduled")
+			}
+			Self::Failed(_) => formatter.write_str("locale preparation failed"),
 		}
 	}
 }
@@ -47,7 +55,7 @@ impl std::error::Error for CommitLocaleError {
 	fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
 		match self {
 			Self::Failed(error) => Some(error),
-			Self::NotPrepared | Self::Pending => None,
+			Self::NotPrepared | Self::Pending | Self::AlreadyScheduled => None,
 		}
 	}
 }
@@ -59,9 +67,10 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 	/// This advanced call takes over manual publication control, even for a target
 	/// already requested by `set_locale`; automatic switching stops until requested again.
 	/// Preparation follows the current consumers and manual pins in Lazy, manual
-	/// requests in Manual, or all modules in Full. Manual failures are inspected
-	/// through `preparation_status`, without `Rejected` notifications; successful
-	/// leaves replace active resources on commit. Ready target scopes are already
+	/// requests in Manual, or all modules in Full. Inspect failures through
+	/// `preparation_status`. Unconfirmed manual attempts are silent. Once confirmed,
+	/// new attempts each report a failure through `CatalogUpdate::Rejected`.
+	/// Successful leaves replace active resources on commit. Ready target scopes are already
 	/// readable through `for_locale` and usable by independent fixed-language consumers.
 	/// Active resources remain available throughout.
 	///
@@ -72,25 +81,32 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 			C::locales().contains(&locale),
 			"locale must belong to the provider"
 		);
-		self.switch_when_ready = false;
 
-		if let Some(preparation) = self.preparation.as_mut() {
-			preparation.switch_when_ready = false;
-		}
+		self.request_locale(locale, false);
+	}
 
+	pub(crate) fn request_locale(&mut self, locale: C::Locale, automatic: bool) {
 		if let Some(preparation) = self.preparation.as_mut()
 			&& preparation.locale() == locale
 		{
+			// Taking over an automatic selection requires fresh manual confirmation.
+			// Repeating either mode preserves an already scheduled publication.
+			if preparation.switch_when_ready && !automatic {
+				preparation.commit_requested = false;
+			}
+
+			preparation.switch_when_ready = automatic;
+
 			for &path in self.desired.iter() {
 				if matches!(
 					preparation.store.states.get(path),
 					Some(ModuleStatus::Failed(_))
 				) {
 					preparation.retry.insert(path);
-					self.commit_requested = false;
 				}
 			}
 
+			self.update_publication();
 			return;
 		}
 
@@ -106,8 +122,9 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 		preparation.requests_changed = true;
 		preparation.requested = self.requested.clone();
 		preparation.desired = self.desired();
+		preparation.switch_when_ready = automatic;
 		self.preparation = Some(Box::new(preparation));
-		self.commit_requested = false;
+		self.update_publication();
 	}
 
 	/// Target locale, including while it is still being prepared.
@@ -117,15 +134,29 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 			.map(|preparation| preparation.locale())
 	}
 
-	/// Inspect the latest attempt for every currently requested target leaf.
-	/// An empty Lazy/Manual demand is ready without acquiring any modules.
+	/// Inspect the target without waiting. Only a manual selection waits in `Ready`.
+	/// An automatic selection goes directly from loading to `CommitPending`.
+	/// Empty Lazy/Manual demand needs no I/O. Publication and cancellation both
+	/// return to `Idle`, so check `locale()` to distinguish them.
 	pub fn preparation_status(&self) -> PreparationStatus {
 		let Some(preparation) = self.preparation.as_ref() else {
 			return PreparationStatus::Idle;
 		};
 
+		match self.target_ready(preparation) {
+			Err(error) => PreparationStatus::Failed(error),
+			Ok(_) if preparation.commit_requested => PreparationStatus::CommitPending,
+			Ok(true) if preparation.switch_when_ready => PreparationStatus::CommitPending,
+			Ok(true) => PreparationStatus::Ready,
+			Ok(false) => PreparationStatus::Preparing,
+		}
+	}
+
+	// Only following demand participates. Fixed readers can share the physical
+	// store while retaining independent pending or failed modules.
+	fn target_ready(&self, preparation: &Self) -> Result<bool, ModuleError> {
 		if preparation.locale() == self.locale() {
-			return PreparationStatus::Ready;
+			return Ok(true);
 		}
 
 		let mut pending = preparation
@@ -147,7 +178,7 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 		for &path in self.desired.iter() {
 			match preparation.store.states.get(path) {
 				Some(ModuleStatus::Failed(error)) if !preparation.retry.contains(path) => {
-					return PreparationStatus::Failed(ModuleError {
+					return Err(ModuleError {
 						locale: preparation.locale().as_ref().into(),
 						path,
 						status: ModuleStatus::Failed(error.clone()),
@@ -163,29 +194,62 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 			}
 		}
 
-		if pending {
-			PreparationStatus::Preparing
-		} else {
-			PreparationStatus::Ready
-		}
+		Ok(!pending)
 	}
 
-	/// Schedule a validated target for the next PreUpdate Publish boundary.
-	/// Active catalogs and `locale()` remain unchanged until that boundary.
-	/// Changes to scope demand or explicit retries revoke a queued commit; commit again
-	/// after preparation is ready. Automatic `set_locale` intent instead continues
-	/// through changes and retries without a separate commit call. Publication
-	/// rechecks source readiness.
+	/// Latch the first automatic readiness even when it occurs in PostUpdate,
+	/// between publication boundaries, or while removing a pending consumer.
+	pub(crate) fn update_publication(&mut self) {
+		let Some(target) = self.preparation.as_deref() else {
+			return;
+		};
+
+		if !target.commit_requested && !target.switch_when_ready {
+			return;
+		}
+
+		// An already queued retry can hide a failed attempt from the current
+		// readiness snapshot. The original confirmation still expires on failure.
+		let scheduled = if target.commit_requested {
+			!self
+				.desired
+				.iter()
+				.any(|path| matches!(target.store.states.get(path), Some(ModuleStatus::Failed(_))))
+		} else {
+			matches!(self.target_ready(target), Ok(true))
+		};
+
+		self.preparation
+			.as_mut()
+			.expect("current target")
+			.commit_requested = scheduled;
+	}
+
+	fn can_publish(&self) -> bool {
+		self.preparation.as_deref().is_some_and(|target| {
+			target.commit_requested && matches!(self.target_ready(target), Ok(true))
+		})
+	}
+
+	/// Confirm a ready manual selection. Active catalogs and `locale()` stay
+	/// unchanged until the first PreUpdate Publish boundary with all required
+	/// modules ready. Demand changes and reloads preserve that confirmation.
+	/// A failed required module revokes it. Retry and confirm again after recovery.
 	///
 	/// # Errors
-	/// Returns a typed error when preparation is absent, pending or failed.
+	/// Returns `NotPrepared`, `Pending`, `Failed` or `AlreadyScheduled` for
+	/// the matching phase. An early or repeated call never changes the selection.
 	pub fn commit_locale(&mut self) -> Result<(), CommitLocaleError> {
 		match self.preparation_status() {
 			PreparationStatus::Idle => Err(CommitLocaleError::NotPrepared),
 			PreparationStatus::Preparing => Err(CommitLocaleError::Pending),
 			PreparationStatus::Failed(error) => Err(CommitLocaleError::Failed(error)),
+			PreparationStatus::CommitPending => Err(CommitLocaleError::AlreadyScheduled),
 			PreparationStatus::Ready => {
-				self.commit_requested = true;
+				self.preparation
+					.as_mut()
+					.expect("ready target")
+					.commit_requested = true;
 				Ok(())
 			}
 		}
@@ -202,9 +266,6 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 		{
 			self.retain_locale(crate::state::LocaleData::take(&mut target));
 		}
-
-		self.commit_requested = false;
-		self.switch_when_ready = false;
 	}
 
 	pub(crate) fn synchronize_preparation_requests(&mut self) {
@@ -231,24 +292,12 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 		}
 
 		crate::loading::release_state(&mut state);
-		self.commit_requested = false;
+		self.update_publication();
 	}
 }
 
 pub(crate) fn commit<C: FluentCatalog, M: LoadingMode>(world: &mut World) {
-	let localization = world.resource::<Localization<C, M>>();
-
-	if !localization.commit_requested && !localization.switch_when_ready {
-		return;
-	}
-
-	// A pending or failed automatic target is not a controller mutation. File
-	// reconciliation continues polling retiring handles before this boundary.
-	if localization.preparation_status() != PreparationStatus::Ready {
-		if localization.commit_requested {
-			world.resource_mut::<Localization<C, M>>().commit_requested = false;
-		}
-
+	if !world.resource::<Localization<C, M>>().can_publish() {
 		return;
 	}
 
@@ -264,11 +313,7 @@ pub(crate) fn commit<C: FluentCatalog, M: LoadingMode>(world: &mut World) {
 			refresh_handoff(preparation, source, server);
 		}
 
-		if localization.preparation_status() != PreparationStatus::Ready {
-			if localization.commit_requested {
-				localization.commit_requested = false;
-			}
-
+		if !localization.can_publish() {
 			return;
 		}
 
@@ -276,8 +321,6 @@ pub(crate) fn commit<C: FluentCatalog, M: LoadingMode>(world: &mut World) {
 			.preparation
 			.take()
 			.expect("validated preparation");
-		localization.commit_requested = false;
-		localization.switch_when_ready = false;
 
 		if preparation.locale() == localization.locale() {
 			return;
@@ -352,6 +395,7 @@ fn activate_file_handles<C: FluentCatalog, M: LoadingMode>(
 		};
 
 		entry.handle = Some(server.load(address));
+		entry.notify_rejection = true;
 		// Serialize explicit reloads behind this read while consumers keep the
 		// committed snapshot. Prepared handles cannot update the active namespace.
 		entry.pending = true;

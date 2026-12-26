@@ -9,6 +9,43 @@ or component registration.
 `Msg<Scope>` is the deferred formatter type. `Message<Scope>` remains a deprecated
 alias with the same constructors and binding conversions; use `Msg` in new code.
 
+## Share an item name between the world and inventory
+
+The [bindings example](https://github.com/SDA-31/bevy_fluent_typed/tree/main/examples/bindings)
+defines `health-potion` in `items.ftl` for English, Russian and Spanish. Keep one
+`Msg<Items>` for the item type. Give the world label and the inventory row their
+own bindings so each entity can have its own lifetime and styling.
+
+```rust,ignore
+let name = Msg::<Items>::new(|items| items.msg_health_potion());
+let label = commands.spawn((
+    Text2d::default(),
+    Transform::from_xyz(3.0, 5.0, 7.0),
+    Localized::<Text2d, _>::from(name.clone()),
+)).id();
+let row = commands.spawn((
+    Text::default(),
+    TextColor(Color::srgb(0.8, 0.3, 0.2)),
+    Localized::<Text, _>::from(name.clone()),
+)).id();
+```
+
+With the inventory open, one `localization.set_locale(Locale::Ru)` changes both
+labels from “Health potion” to “Зелье лечения” once the catalog is ready.
+Both entity IDs, the world position and the row color stay the same.
+
+To close the inventory, call `commands.entity(row).despawn()`. The world label
+keeps `Items` active in `Lazy` mode. If you switch to Spanish while the inventory
+is closed, the label changes to “Poción de salud”. When the inventory opens
+again, spawn a new row from the saved `name` as above. Its new binding uses the
+current Spanish translation.
+
+If you hide a row with `Visibility::Hidden`, its binding stays installed. It
+keeps `Items` loaded and continues updating even after the world label is gone.
+Removing the last binding releases its demand. Keeping the `Msg` alone creates
+no demand. The [headless scenario](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/bindings/src/scenario.rs)
+checks both ways of closing the inventory under both cache policies.
+
 ## Bind a custom component
 
 Implement `LocalizationTarget` on your component. Add the normal source plugin
@@ -198,9 +235,14 @@ Targets default to `TargetUpdatePhase::BeforeLayout`, in
 `LocalizationSystems::Refresh`. AccessibleLabel uses `AfterLayout`, in
 `LocalizationAccessibilitySet`, after UI accessibility producers
 and before accessibility export. Custom adapters may select the
-same phase through `LocalizationTarget::PHASE`. On Bevy 0.16–0.18 there is no
-AccessibleLabel adapter; AfterLayout custom callbacks follow the localization
-refresh, without a UI-producer/export ordering guarantee.
+same phase through `LocalizationTarget::PHASE`.
+
+On Bevy 0.16.1–0.18, `AfterLayout` runs after both `LocalizationSystems::Refresh`
+and UI `PostLayout` (`UiSystem::PostLayout` on 0.16.1, `UiSystems::PostLayout`
+on 0.17/0.18). A custom binding inserted in `PostLayout` with its target and a
+ready catalog can update in that same frame. Check your own set dependencies
+for cycles if they previously placed late updates before layout. Only 0.19 and
+0.20 supply the `AccessibleLabel` adapter and order it before accessibility export.
 
 ## Choose a provider's cache policy
 
@@ -304,7 +346,7 @@ owners of the same cloned Msg.
 | Target missing when the binding is first attached | No | Remove the binding with a warning; create no component or catalog demand. |
 | Scope becomes ready after loading, retry or reacquisition | Yes | Publish the current translation. |
 | `set_locale` publishes a prepared language | Yes | Keep the active language until publication, then update. |
-| Manual `commit_locale` reaches publication | Yes | The call queues the commit; resource publication invalidates bindings. |
+| A confirmed manual switch reaches publication | Yes | Bindings keep the previous language throughout `CommitPending` and update when the new resources publish. |
 | Valid same-language reload publishes a fresh scope, including identical bytes | Yes | Equal output preserves target ticks. |
 | A new Msg identity replaces the existing binding's formatter | Yes, when ready | Recompute without running initialization again. |
 | A cloned Msg is attached to another entity or target | Yes, when ready | That binding has independent metadata and output. |

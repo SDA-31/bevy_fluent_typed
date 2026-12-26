@@ -24,6 +24,7 @@ impl<T: LocalizationTarget, S: FluentScope> Default for LocalizedTemplate<T, S> 
 
 impl<T: LocalizationTarget, S: FluentScope> LocalizedTemplate<T, S> {
 	/// Pin the resulting binding to a compiled language.
+	#[must_use = "use the returned template to apply this locale"]
 	pub fn with_locale(mut self, locale: <S::Catalog as crate::FluentCatalog>::Locale) -> Self {
 		assert!(
 			<S::Catalog as crate::FluentCatalog>::locales().contains(&locale),

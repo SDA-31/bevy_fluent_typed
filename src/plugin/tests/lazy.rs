@@ -488,10 +488,93 @@ fn required_system_waits_through_io_failure_and_retry_without_blocking_optional_
 }
 
 #[test]
+fn missing_file_reports_one_typed_attempt_and_recovers() {
+	let (mut app, gate, files) = asynchronous_app();
+	gate.pass_new_reads.store(true, Ordering::SeqCst);
+	let path = Path::new("nested/data/ja/ui.ftl");
+	files.remove_asset(path);
+	let log = Arc::new(Mutex::new(Vec::new()));
+	let events = log.clone();
+
+	app.add_systems(
+		Update,
+		move |mut updates: crate::CatalogUpdateReader<TestCatalog>| {
+			for update in updates.read() {
+				if let crate::CatalogUpdate::Rejected {
+					locale,
+					path,
+					error,
+				} = update
+				{
+					assert_eq!(*locale, Some("ja"));
+					assert_eq!(path, "ui.ftl");
+					events.lock().unwrap().push(error.clone());
+				}
+			}
+		},
+	);
+	app.world_mut()
+		.resource_mut::<Localization<TestCatalog, Manual>>()
+		.load::<TestCatalog>();
+	pump(&mut app, |_| !log.lock().unwrap().is_empty());
+	let state = app.world().resource::<Localization<TestCatalog, Manual>>();
+	let ModuleStatus::Failed(failure) = state.status::<TestCatalog>() else {
+		panic!("expected a failed file");
+	};
+	assert_eq!(failure.stage(), crate::ModuleFailureStage::Load);
+	assert!(
+		failure
+			.as_error()
+			.is::<crate::bevy::asset::AssetLoadError>()
+	);
+
+	files.insert_asset_text(path, "repaired");
+	request_reload(app.world_mut());
+	pump(&mut app, |world| world.contains_resource::<TestCatalog>());
+	assert_eq!(app.world().resource::<TestCatalog>().0, "repaired");
+	assert_eq!(*log.lock().unwrap(), [failure]);
+}
+
+#[test]
+fn embedded_read_and_address_errors_keep_their_sources() {
+	let source = crate::LocalizationManifest::__embedded(("ja", "ja", ".", &[]));
+	let mut app = App::new();
+	app.add_plugins((
+		MinimalPlugins,
+		AssetPlugin::default(),
+		LocalizationPlugin::<TestCatalog, Full>::new(source),
+	));
+	app.finish();
+	app.cleanup();
+	app.update();
+
+	let state = app.world().resource::<Localization<TestCatalog, Full>>();
+	let ModuleStatus::Failed(failure) = state.status::<TestCatalog>() else {
+		panic!("expected a missing embedded file");
+	};
+	assert_eq!(failure.stage(), crate::ModuleFailureStage::Load);
+	assert!(failure.as_error().is::<crate::ManifestError>());
+
+	let failure = crate::loading::asset_address(&manifest(), "../ja", "ui.ftl").unwrap_err();
+	assert_eq!(failure.stage(), crate::ModuleFailureStage::Address);
+	assert!(failure.as_error().is::<std::io::Error>());
+}
+
+#[test]
 fn malformed_source_contract_is_rejected_without_panicking() {
-	for (source, default, origin) in [
-		("ja", "unknown", "manifest.toml"),
-		("ja", "ja", "bad#source://manifest.toml"),
+	for (source, default, origin, stage) in [
+		(
+			"ja",
+			"unknown",
+			"manifest.toml",
+			crate::ModuleFailureStage::Source,
+		),
+		(
+			"ja",
+			"ja",
+			"bad#source://manifest.toml",
+			crate::ModuleFailureStage::Address,
+		),
 	] {
 		let contract = crate::LocalizationManifest::from_config(
 			crate::CatalogConfig {
@@ -511,12 +594,11 @@ fn malformed_source_contract_is_rejected_without_panicking() {
 		app.cleanup();
 		app.update();
 		assert!(!app.world().contains_resource::<TestCatalog>());
-		assert!(matches!(
-			app.world()
-				.resource::<Localization<TestCatalog, crate::Full>>()
-				.status::<TestCatalog>(),
-			ModuleStatus::Failed(_)
-		));
+		let state = app.world().resource::<Localization<TestCatalog, Full>>();
+		let ModuleStatus::Failed(failure) = state.status::<TestCatalog>() else {
+			panic!("expected rejection of {origin}");
+		};
+		assert_eq!(failure.stage(), stage);
 	}
 }
 
@@ -571,7 +653,8 @@ fn manual_constructors_wait_for_explicit_demand_and_clear_bindings_on_unload() {
 		pump(&mut app, |world| {
 			world
 				.resource::<Localization<TestCatalog, Manual>>()
-				.locale() == "es"
+				.locale()
+				== "es"
 		});
 		assert_eq!(app.world().get::<Text>(label).unwrap().0, "es");
 		app.world_mut()
@@ -586,7 +669,8 @@ fn manual_constructors_wait_for_explicit_demand_and_clear_bindings_on_unload() {
 		pump(&mut app, |world| {
 			world
 				.resource::<Localization<TestCatalog, Manual>>()
-				.locale() == "es"
+				.locale()
+				== "es"
 		});
 		assert_eq!(app.world().get::<Text>(label).unwrap().0, "es");
 	}
@@ -762,19 +846,46 @@ fn failed_target_file_attempt_and_retry_leave_active_snapshot_usable() {
 			)
 		});
 		if !corrupt {
-			// Acquisition failed before settings could be applied. Its source
-			// failure event remains authoritative over the completion fallback.
-			pump(
-				&mut app,
-				|world| matches!(world.resource::<Localization<TestCatalog, Manual>>().preparation_status(), crate::PreparationStatus::Failed(ref failure) if matches!(failure.status, ModuleStatus::Failed(ref error) if !error.contains("expected catalog loader"))),
-			);
-			for _ in 0..3 {
-				app.update();
-			}
-			assert!(
-				matches!(app.world().resource::<Localization<TestCatalog, Manual>>().preparation_status(), crate::PreparationStatus::Failed(ref failure) if matches!(failure.status, ModuleStatus::Failed(ref error) if !error.contains("expected catalog loader")))
-			);
+			pump(&mut app, |world| {
+				let crate::PreparationStatus::Failed(module) = world
+					.resource::<Localization<TestCatalog, Manual>>()
+					.preparation_status()
+				else {
+					return false;
+				};
+
+				std::error::Error::source(&module)
+					.is_some_and(|error| error.is::<crate::bevy::asset::AssetLoadError>())
+			});
 		}
+
+		let failed = app
+			.world()
+			.resource::<Localization<TestCatalog, Manual>>()
+			.preparation_status();
+		let crate::PreparationStatus::Failed(module) = &failed else {
+			panic!("expected a failed target");
+		};
+		let ModuleStatus::Failed(error) = &module.status else {
+			panic!("expected a failed file");
+		};
+		let expected = if corrupt {
+			crate::ModuleFailureStage::Parse
+		} else {
+			crate::ModuleFailureStage::Load
+		};
+		assert_eq!(error.stage(), expected);
+
+		for _ in 0..3 {
+			app.update();
+		}
+
+		assert_eq!(
+			app.world()
+				.resource::<Localization<TestCatalog, Manual>>()
+				.preparation_status(),
+			failed
+		);
 
 		assert_eq!(app.world().resource::<TestCatalog>().0, "ja");
 		assert!(matches!(
@@ -1094,7 +1205,8 @@ fn switching_to_a_fixed_file_locale_reuses_its_normal_handle_without_another_rea
 	pump(&mut app, |world| {
 		world
 			.resource::<Localization<TestCatalog, Manual>>()
-			.locale() == "es"
+			.locale()
+			== "es"
 	});
 	for _ in 0..4 {
 		app.update();
@@ -1108,4 +1220,74 @@ fn switching_to_a_fixed_file_locale_reuses_its_normal_handle_without_another_rea
 	assert_eq!(gate.state.lock().unwrap().1.len(), reads);
 	assert_eq!(app.world().resource::<TestCatalog>().0, "es");
 	drop(lease);
+}
+
+#[test]
+fn automatic_file_switch_reports_a_single_authoritative_rejection() {
+	type State = Localization<TestCatalog, Manual>;
+
+	for bypass_loader in [false, true] {
+		let (mut app, gate, files) = asynchronous_app();
+		gate.pass_new_reads.store(true, Ordering::SeqCst);
+		let errors = Arc::new(Mutex::new(Vec::new()));
+		let observed = errors.clone();
+		app.add_systems(
+			Update,
+			move |mut updates: crate::CatalogUpdateReader<TestCatalog>| {
+				for update in updates.read() {
+					if let crate::CatalogUpdate::Rejected {
+						locale: Some("es"),
+						error,
+						..
+					} = update
+					{
+						observed.lock().unwrap().push(error.to_string());
+					}
+				}
+			},
+		);
+
+		app.world_mut()
+			.resource_mut::<State>()
+			.load::<TestCatalog>();
+		pump(&mut app, |world| world.contains_resource::<TestCatalog>());
+		let path = Path::new("nested/data/es/ui.ftl");
+
+		if bypass_loader {
+			let loader = std::any::type_name::<crate::assets::ModuleLoader<TestCatalog>>();
+			files.insert_meta_text(
+				path,
+				&format!(
+					"(meta_format_version: \"1.0\", asset: Load(loader: \"{loader}\", settings: ()))"
+				),
+			);
+		} else {
+			files.remove_asset(path);
+		}
+
+		app.world_mut().resource_mut::<State>().set_locale("es");
+		pump(&mut app, |_| !errors.lock().unwrap().is_empty());
+
+		for _ in 0..3 {
+			app.update();
+		}
+
+		let errors = errors.lock().unwrap();
+		assert_eq!(errors.len(), 1, "{errors:?}");
+		let state = app.world().resource::<State>();
+		let crate::PreparationStatus::Failed(reason) = state.preparation_status() else {
+			panic!("expected rejected preparation");
+		};
+		let ModuleStatus::Failed(failure) = reason.status else {
+			panic!("failed module missing its cause");
+		};
+
+		assert_eq!(errors[0], failure.to_string());
+
+		if !bypass_loader {
+			assert!(!errors[0].contains("expected catalog loader"));
+		}
+
+		assert_eq!(state.locale(), "ja");
+	}
 }

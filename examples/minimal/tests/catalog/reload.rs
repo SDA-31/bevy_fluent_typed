@@ -30,6 +30,7 @@ fn record(mut events: CatalogUpdateReader<Translations>, mut outcomes: ResMut<Ou
 				error,
 				..
 			} => panic!("unexpected aggregate failure: {error}"),
+			_ => {}
 		}
 	}
 }

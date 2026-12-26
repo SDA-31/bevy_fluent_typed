@@ -15,7 +15,7 @@ pub(crate) struct Acquisition<'a, C: FluentCatalog> {
 	pub(crate) requests_changed: &'a mut bool,
 	pub(crate) desired: Arc<BTreeSet<&'static str>>,
 	pub(crate) staged: bool,
-	pub(crate) switch_when_ready: bool,
+	pub(crate) notify_rejections: bool,
 	#[cfg(feature = "manifest")]
 	pub(crate) handoff_pending: &'a mut BTreeSet<&'static str>,
 }
@@ -30,7 +30,7 @@ impl<'a, C: FluentCatalog> Acquisition<'a, C> {
 			pending: &mut state.pending,
 			requests_changed: &mut state.requests_changed,
 			staged: state.staged,
-			switch_when_ready: state.switch_when_ready,
+			notify_rejections: !state.staged || state.switch_when_ready || state.commit_requested,
 			#[cfg(feature = "manifest")]
 			handoff_pending: &mut state.handoff_pending,
 		}
@@ -44,6 +44,13 @@ impl<'a, C: FluentCatalog> Acquisition<'a, C> {
 		self.desired.clone()
 	}
 
+	pub(crate) fn new_request(&self) -> RequestedModule<C> {
+		RequestedModule {
+			notify_rejection: self.notify_rejections,
+			..RequestedModule::new(self.locale())
+		}
+	}
+
 	pub(crate) fn finish_request(&mut self, path: &str) -> &mut RequestedModule<C> {
 		let entry = self
 			.entries
@@ -52,6 +59,10 @@ impl<'a, C: FluentCatalog> Acquisition<'a, C> {
 
 		if std::mem::replace(&mut entry.pending, false) {
 			*self.pending -= 1;
+		} else {
+			// A watcher can publish another revision on an existing handle
+			// without a request from this controller.
+			entry.notify_rejection = self.notify_rejections;
 		}
 
 		entry

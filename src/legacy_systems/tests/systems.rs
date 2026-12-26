@@ -266,3 +266,75 @@ fn recurring_helper_rejects_native_startup() {
 		.0
 		.add_localized_systems(Startup, consume);
 }
+
+#[test]
+fn only_direct_required_resources_acquire_demand_through_the_helpers() {
+	#[derive(crate::bevy::ecs::system::SystemParam)]
+	struct Nested<'w> {
+		_catalog: Res<'w, TestCatalog>,
+	}
+
+	let (mut app, gate, reads) = app::<crate::Lazy>();
+	app.add_systems(Update, localized(|_: Nested| {}).run_if(|| false))
+		.add_localized_systems(Update, |_: Option<crate::PassiveCatalog<TestCatalog>>| {});
+	app.update();
+	assert_eq!(reads.load(Ordering::Relaxed), 0);
+
+	app.add_localized_startup_systems(
+		|catalog: Res<TestCatalog>,
+		 passive: Option<crate::PassiveCatalog<TestCatalog>>,
+		 mut observed: ResMut<Observed>| {
+			assert!(std::ptr::eq(
+				catalog.into_inner(),
+				passive.unwrap().into_inner()
+			));
+			observed.setups += 1;
+		},
+	);
+
+	gate.open();
+	pump(&mut app, |world| world.resource::<Observed>().setups == 1);
+	app.update();
+	assert_eq!(reads.load(Ordering::Relaxed), 1);
+	assert_eq!(app.world().resource::<Observed>().setups, 1);
+	assert!(!app.world().contains_resource::<TestCatalog>());
+}
+
+#[cfg(feature = "bevy-0-16")]
+#[test]
+fn a_required_passive_alias_is_a_direct_resource_for_legacy_registration() {
+	use crate::bevy::ecs::system::System;
+
+	let (mut app, gate, reads) = app::<crate::Lazy>();
+	let mut required = IntoSystem::into_system(|_: crate::PassiveCatalog<TestCatalog>| {});
+	required.initialize(app.world_mut());
+	assert!(required.validate_param(app.world()).is_err());
+	assert_eq!(reads.load(Ordering::Relaxed), 0);
+
+	app.add_localized_systems(
+		Update,
+		|catalog: crate::PassiveCatalog<TestCatalog>, mut observed: ResMut<Observed>| {
+			observed.reads.push(catalog.0.clone());
+		},
+	);
+	app.update();
+	assert!(app.world().resource::<Observed>().reads.is_empty());
+	gate.open();
+	pump(&mut app, |world| {
+		!world.resource::<Observed>().reads.is_empty()
+	});
+	assert_eq!(reads.load(Ordering::Relaxed), 1);
+	assert_eq!(app.world().resource::<Observed>().reads[0], "ja");
+	assert!(required.validate_param(app.world()).is_ok());
+}
+
+#[test]
+#[should_panic(expected = "B0002")]
+fn optional_passive_read_conflicts_with_a_mutable_resource() {
+	let (mut app, _, _) = app::<crate::Lazy>();
+	app.add_systems(
+		Update,
+		|_: ResMut<TestCatalog>, _: Option<crate::PassiveCatalog<TestCatalog>>| {},
+	);
+	app.update();
+}

@@ -41,7 +41,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			if app
 				.world()
 				.resource::<Localization<texts::Translations>>()
-				.locale() == locale
+				.locale()
+				== locale
 				&& app.world().contains_resource::<texts::presentation::Hud>()
 			{
 				break;

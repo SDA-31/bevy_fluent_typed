@@ -114,3 +114,65 @@ fn removed_jobs_are_not_run_from_an_earlier_dispatch_snapshot() {
 	dispatch_phase(&mut world, TargetUpdatePhase::BeforeLayout);
 	assert_eq!(world.resource::<RemovedJobRuns>().0, 0);
 }
+
+#[test]
+fn passive_observer_follows_two_independent_owners_without_retaining_the_catalog() {
+	use crate::bevy::prelude::{App, MinimalPlugins, ResMut, Text, Update};
+	use crate::tests::{TestCatalog, pump};
+	use crate::{Localization, LocalizationPlugin, Localized, PassiveCatalog};
+	use std::sync::atomic::{AtomicUsize, Ordering};
+
+	#[derive(Resource, Default)]
+	struct Observed(Vec<Option<String>>);
+
+	let reads = Arc::new(AtomicUsize::new(0));
+	let requests = reads.clone();
+	let plugin = LocalizationPlugin::<TestCatalog>::from_loader(move |locale, _| {
+		requests.fetch_add(1, Ordering::Relaxed);
+		std::future::ready(Ok::<_, String>(locale.as_bytes().to_vec()))
+	});
+	let mut app = App::new();
+	app.add_plugins((MinimalPlugins, plugin))
+		.init_resource::<Observed>()
+		.add_systems(
+			Update,
+			|catalog: Option<PassiveCatalog<TestCatalog>>, mut seen: ResMut<Observed>| {
+				let current = catalog.map(|scope| scope.0.clone());
+
+				if seen.0.last() != Some(&current) {
+					seen.0.push(current);
+				}
+			},
+		);
+
+	app.update();
+	assert_eq!(reads.load(Ordering::Relaxed), 0);
+	assert_eq!(app.world().resource::<Observed>().0, [None]);
+
+	let lease = app
+		.world_mut()
+		.resource_mut::<Localization<TestCatalog>>()
+		.hold::<TestCatalog>();
+	let label = app
+		.world_mut()
+		.spawn((
+			Text::default(),
+			Localized::<Text, TestCatalog>::new(|catalog| catalog.0.clone()),
+		))
+		.id();
+	pump(&mut app, |world| world.resource::<Observed>().0.len() == 2);
+
+	drop(lease);
+	app.update();
+	assert!(app.world().contains_resource::<TestCatalog>());
+	assert_eq!(app.world().get::<Text>(label).unwrap().0, "ja");
+
+	app.world_mut().despawn(label);
+	app.update();
+	assert_eq!(
+		app.world().resource::<Observed>().0,
+		[None, Some("ja".to_owned()), None]
+	);
+	assert_eq!(reads.load(Ordering::Relaxed), 1);
+	assert!(!app.world().contains_resource::<TestCatalog>());
+}

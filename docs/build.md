@@ -57,9 +57,16 @@ the **normal dependency's** `features` array, not through application feature
 forwarding. Cargo also requires the same dependency name in both sections; if
 renaming the crate, use that alias in both, as in the integration example.
 
-The public facade is available since **0.1.1**. Version 0.1.0 required a separate
-bridge build-dependency. Number formatting and plural-category preparation are
-application runtime work, not part of this build phase.
+Use the same `bevy_fluent_typed` version for both dependency sections.
+Applications handle number formatting and plural categories at runtime.
+
+### Element markers in translations
+
+With `fluent-typed` 0.10.1, moving a marked `(Element)` variable or term into a
+select expression can pass generation and runtime validation, then panic when
+the generated accessor formats the message. Keep markers in their original
+order at the top level of each translation. Test the accessor on every
+translation you distribute, including replacements loaded after compilation.
 
 ## Features
 
@@ -113,6 +120,26 @@ explicitly invokes `embed_manifest!`, including a declaration such as
 `texts::embed_manifest! { const HUD = presentation::Hud; }`.
 The Bevy facade re-exports the same `LocalizationManifest` type used by the
 generator; declared constants require no additional import, adapter or conversion.
+
+## Verify a language pack
+
+Ship each locale with a complete FTL file for every module the game may request.
+For example, a request for `es/ui/hud.ftl` reads that file alone. An installed
+`en/ui/hud.ftl` cannot repair a missing Spanish module. Use the typed failure
+stage to tell an unavailable file (`Load`) from invalid text (`Parse`).
+
+From the [asset source example](https://github.com/SDA-31/bevy_fluent_typed/tree/main/examples/asset_source)
+directory, run this headless test to exercise both failures.
+
+```sh
+cargo test --locked --test loading asset_server_requests_only
+```
+
+The test loads the Spanish title, removes the Spanish file and then supplies
+a replacement with an unexpected argument. Changing the required arguments
+of a message requires a matching build of the application. See the
+[asset source guide](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/asset-sources.md)
+for switching revisions and reloading a pack.
 
 ## Work on local checkouts
 

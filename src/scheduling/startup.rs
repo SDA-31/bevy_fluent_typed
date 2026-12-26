@@ -6,9 +6,8 @@ use crate::bevy::{
 	ecs::{
 		self as bevy_ecs,
 		schedule::{
-			ApplyDeferred, ConditionWithAccess, FlattenedDependencies, InternedSystemSet, NodeId,
-			ScheduleBuildError, ScheduleBuildPass, ScheduleGraph, SystemKey, SystemSetKey,
-			SystemWithAccess,
+			ApplyDeferred, ConditionWithAccess, InternedSystemSet, NodeId, ScheduleBuildError,
+			ScheduleBuildPass, ScheduleGraph, SystemKey, SystemSetKey, SystemWithAccess,
 			graph::{DiGraph, Direction},
 		},
 		system::{IntoSystem, System},
@@ -16,6 +15,7 @@ use crate::bevy::{
 	platform::hash::FixedHasher,
 	prelude::{Schedule, SystemSet, World},
 };
+use crate::compatibility::scheduling::{FlattenedDependencies, system_type};
 use indexmap::IndexSet;
 use std::{
 	any::TypeId,
@@ -242,7 +242,7 @@ fn discover_systems(graph: &mut ScheduleGraph, tracking: &Tracking, deferred: bo
 
 	for key in &keys {
 		let complete_in_gate = deferred
-			&& graph.systems.get(*key).unwrap().system_type() == TypeId::of::<ApplyDeferred>();
+			&& system_type(graph.systems.get(*key).unwrap()) == TypeId::of::<ApplyDeferred>();
 		let state = NodeState::new(deferred, complete_in_gate);
 		let slot = graph.systems.get_mut(*key).unwrap();
 		let original = std::mem::replace(
@@ -363,29 +363,28 @@ impl Dependencies {
 		}
 	}
 
-	fn update_predecessors(&self, dependencies: &FlattenedDependencies<'_>) {
+	fn update_predecessors(&self, dependencies: &DiGraph<SystemKey>) {
 		let states = self.states.lock().unwrap();
 
 		for (key, state) in states.iter().filter(|(_, state)| state.startup) {
 			let mut pending: Vec<_> = dependencies
-				.graph()
 				.neighbors_directed(*key, Direction::Incoming)
 				.collect();
 			let mut visited = HashSet::new();
 			let mut predecessors = Vec::new();
+
 			while let Some(key) = pending.pop() {
 				if !visited.insert(key) {
 					continue;
 				}
+
 				if let Some(previous) = states.get(&key) {
 					predecessors.push(Arc::downgrade(previous));
 				}
-				pending.extend(
-					dependencies
-						.graph()
-						.neighbors_directed(key, Direction::Incoming),
-				);
+
+				pending.extend(dependencies.neighbors_directed(key, Direction::Incoming));
 			}
+
 			*state.predecessors.lock().unwrap() = predecessors;
 		}
 		drop(states);
@@ -458,7 +457,7 @@ impl Dependencies {
 			let conditions = graph.systems.get_conditions_mut(key).unwrap();
 			let own_gate = conditions
 				.iter()
-				.position(|condition| condition.system_type() == gate.system_type());
+				.position(|condition| system_type(condition) == system_type(&gate));
 			if let Some(index) = own_gate {
 				conditions[index] = gate;
 				continue;
@@ -504,7 +503,7 @@ impl ScheduleBuildPass for Dependencies {
 	) -> Result<(), ScheduleBuildError> {
 		let gate_owners = self.gate_owners();
 		self.capture_set_probes(world);
-		self.update_predecessors(&dependencies);
+		self.update_predecessors(dependencies.graph());
 		let plan = self.prepare_gates(graph);
 		self.install_gates(world, graph, &gate_owners, plan);
 		Ok(())

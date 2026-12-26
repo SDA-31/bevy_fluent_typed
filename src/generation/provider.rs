@@ -25,11 +25,7 @@ pub(super) fn implementation(scopes: &[Scope]) -> Item {
 		.filter_map(|scope| {
 			let path = scope.module_path.as_deref()?;
 			let ty = &scope.type_path;
-			Some(
-				parse_quote!(__fluent_runtime::Module::new::<#ty>(#path, |locale, bytes| {
-					#ty::new(locale, bytes).map_err(|error| error.to_string())
-				})),
-			)
+			Some(parse_quote!(__fluent_runtime::Module::new_with_error::<#ty, _>(#path, #ty::new)))
 		})
 		.collect();
 	let registrations: Vec<Expr> = scopes

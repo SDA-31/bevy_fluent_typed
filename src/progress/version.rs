@@ -17,6 +17,8 @@ struct StoreView<'a, L> {
 	pending: usize,
 	retry: u64,
 	handoff: bool,
+	automatic: bool,
+	scheduled: bool,
 }
 
 impl<'a, L: Copy + Eq> Version<'a, L> {
@@ -44,6 +46,8 @@ impl<'a, L: Copy + Eq> StoreView<'a, L> {
 			pending: state.pending,
 			retry: state.retry.revision,
 			handoff,
+			automatic: state.switch_when_ready,
+			scheduled: state.commit_requested,
 		}
 	}
 }
@@ -64,6 +68,8 @@ struct StoreStamp<L> {
 	pending: usize,
 	retry: u64,
 	handoff: bool,
+	automatic: bool,
+	scheduled: bool,
 }
 
 impl<L: Copy + Eq> Stamp<L> {
@@ -72,6 +78,11 @@ impl<L: Copy + Eq> Stamp<L> {
 			active: StoreStamp::new(&version.active),
 			preparation: version.preparation.as_ref().map(StoreStamp::new),
 		}
+	}
+
+	pub(super) fn same_mode(&self, other: &Self) -> bool {
+		self.preparation.as_ref().map(|target| target.automatic)
+			== other.preparation.as_ref().map(|target| target.automatic)
 	}
 
 	pub(super) fn matches(&self, version: &Version<'_, L>) -> bool {
@@ -99,6 +110,8 @@ impl<L: Copy + Eq> StoreStamp<L> {
 			pending: view.pending,
 			retry: view.retry,
 			handoff: view.handoff,
+			automatic: view.automatic,
+			scheduled: view.scheduled,
 		}
 	}
 
@@ -113,5 +126,7 @@ impl<L: Copy + Eq> StoreStamp<L> {
 			&& self.pending == view.pending
 			&& self.retry == view.retry
 			&& self.handoff == view.handoff
+			&& self.automatic == view.automatic
+			&& self.scheduled == view.scheduled
 	}
 }

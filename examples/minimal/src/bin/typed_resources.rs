@@ -59,7 +59,8 @@ fn wait_for_hud(app: &mut App, locale: texts::Locale) {
 		if app
 			.world()
 			.resource::<Localization<texts::Translations>>()
-			.locale() == locale
+			.locale()
+			== locale
 			&& app.world().contains_resource::<texts::presentation::Hud>()
 			&& labels.iter(app.world()).any(|text| !text.0.is_empty())
 		{

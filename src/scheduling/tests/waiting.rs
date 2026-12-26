@@ -158,7 +158,8 @@ fn deferred_setup_waits_runs_once_and_applies_commands() {
 	pump(&mut app, |world| {
 		world
 			.resource::<Localization<TestCatalog, Manual>>()
-			.locale() == "es"
+			.locale()
+			== "es"
 	});
 	assert_eq!(app.world().resource::<Observations>().setups, 1);
 }
@@ -271,9 +272,12 @@ fn fallible_system_outputs_retain_normal_bevy_error_handling() {
 }
 
 #[test]
-#[cfg(any(feature = "bevy-0-19", feature = "bevy-0-20"))]
 fn deferred_setup_returning_an_error_is_not_repeated_by_a_nonpanicking_handler() {
-	use crate::bevy::ecs::error::{FallbackErrorHandler, ignore};
+	#[cfg(feature = "bevy-0-18")]
+	use crate::bevy::ecs::error::DefaultErrorHandler as ErrorHandler;
+	#[cfg(not(feature = "bevy-0-18"))]
+	use crate::bevy::ecs::error::FallbackErrorHandler as ErrorHandler;
+	use crate::bevy::ecs::error::ignore;
 
 	fn fail_once(_: Res<TestCatalog>, mut observations: ResMut<Observations>) -> Result {
 		observations.setups += 1;
@@ -281,7 +285,7 @@ fn deferred_setup_returning_an_error_is_not_repeated_by_a_nonpanicking_handler()
 	}
 
 	let mut app = app();
-	app.insert_resource(FallbackErrorHandler(ignore))
+	app.insert_resource(ErrorHandler(ignore))
 		.add_plugins(LocalizationPlugin::<TestCatalog>::new_manual(manifest()))
 		.add_systems(Startup, fail_once);
 	app.update();

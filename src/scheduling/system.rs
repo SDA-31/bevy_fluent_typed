@@ -7,6 +7,8 @@
 )]
 use super::access;
 use super::readiness::Probe;
+#[cfg(feature = "bevy-0-18")]
+use crate::bevy::ecs::system::SystemParamValidationError;
 use crate::bevy::{
 	ecs::{
 		change_detection::{CheckChangeTicks, Tick},
@@ -23,7 +25,7 @@ use crate::bevy::{
 	prelude::World,
 	utils::prelude::DebugName,
 };
-use crate::compatibility::scheduling::SystemAccess;
+use crate::compatibility::scheduling::{SystemAccess, run_condition};
 use crate::demand::Consumer;
 use std::{
 	any::TypeId,
@@ -132,6 +134,12 @@ macro_rules! delegate {
 			self.inner.name()
 		}
 
+		#[cfg(feature = "bevy-0-18")]
+		fn type_id(&self) -> TypeId {
+			self.inner.type_id()
+		}
+
+		#[cfg(not(feature = "bevy-0-18"))]
 		fn system_type(&self) -> TypeId {
 			self.inner.system_type()
 		}
@@ -184,6 +192,14 @@ impl DiscoveredSystem {
 			owners: Vec::new(),
 		}
 	}
+
+	fn assert_world(&self, id: WorldId) {
+		assert_eq!(
+			self.access.as_ref().map(|(world, _)| *world),
+			Some(id),
+			"localization systems cannot move between Worlds after initialization"
+		);
+	}
 }
 
 impl System for DiscoveredSystem {
@@ -191,21 +207,39 @@ impl System for DiscoveredSystem {
 	type Out = ();
 	delegate!();
 
+	#[cfg(feature = "bevy-0-18")]
+	unsafe fn validate_param_unsafe(
+		&mut self,
+		world: UnsafeWorldCell,
+	) -> Result<(), SystemParamValidationError> {
+		self.assert_world(world.id());
+
+		// SAFETY: initialize records the complete access of the unchanged inner system.
+		let result = unsafe { self.inner.validate_param_unsafe(world) };
+
+		// In 0.18 the executor skips run_unsafe on validation failure. Preserve
+		// native error handling without retrying a failed one-shot step forever.
+		if result.is_err() && self.state.startup {
+			self.state.complete();
+		}
+
+		result
+	}
+
 	unsafe fn run_unsafe(
 		&mut self,
 		input: (),
 		world: UnsafeWorldCell,
 	) -> Result<(), RunSystemError> {
-		assert_eq!(
-			self.access.as_ref().map(|(world, _)| *world),
-			Some(world.id()),
-			"localization systems cannot move between Worlds after initialization"
-		);
+		self.assert_world(world.id());
+
 		// SAFETY: The wrapper preserves the inner system's complete scheduler access.
 		let result = unsafe { self.inner.run_unsafe(input, world) };
+
 		if self.state.startup {
 			self.state.complete();
 		}
+
 		result
 	}
 
@@ -301,11 +335,17 @@ impl System for TrackedCondition {
 	type Out = bool;
 	delegate!();
 
-	unsafe fn run_unsafe(
+	#[cfg(feature = "bevy-0-18")]
+	unsafe fn validate_param_unsafe(
 		&mut self,
-		input: (),
-		world: UnsafeWorldCell,
-	) -> Result<bool, RunSystemError> {
+		_: UnsafeWorldCell,
+	) -> Result<(), SystemParamValidationError> {
+		// The wrapper itself takes no parameters. Validate each inner condition
+		// immediately before executing it, after readiness and ordering checks.
+		Ok(())
+	}
+
+	unsafe fn run_unsafe(&mut self, _: (), world: UnsafeWorldCell) -> Result<bool, RunSystemError> {
 		assert_eq!(
 			self.access.as_ref().map(|(world, _)| *world),
 			Some(world.id()),
@@ -336,12 +376,14 @@ impl System for TrackedCondition {
 
 		if let Some(gate) = &mut self.catalog_gate {
 			// SAFETY: initialize extends the condition access with this read-only gate.
-			if !unsafe { gate.run_unsafe((), world) }? {
+			if !unsafe { run_condition(gate, world) }? {
 				return Ok(false);
 			}
 		}
+
 		// SAFETY: Native condition access and read-only behavior are preserved.
-		let result = unsafe { self.inner.run_unsafe(input, world) };
+		let result = unsafe { run_condition(&mut self.inner, world) };
+
 		if result.as_ref().is_ok_and(|value| !*value) || result.is_err() {
 			for state in states.iter() {
 				if state.startup {

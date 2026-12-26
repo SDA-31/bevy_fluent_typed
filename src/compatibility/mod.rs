@@ -1,7 +1,7 @@
 mod backend;
-#[cfg(any(feature = "bevy-0-16", feature = "bevy-0-17", feature = "bevy-0-18"))]
+#[cfg(any(feature = "bevy-0-16", feature = "bevy-0-17"))]
 pub(crate) mod readiness;
-#[cfg(any(feature = "bevy-0-19", feature = "bevy-0-20"))]
+#[cfg(any(feature = "bevy-0-18", feature = "bevy-0-19", feature = "bevy-0-20"))]
 pub(crate) mod scheduling;
 
 pub(crate) use backend::{

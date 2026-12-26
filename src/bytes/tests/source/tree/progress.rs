@@ -124,13 +124,14 @@ fn changed_failure_details_do_not_tick_unchanged_loading_counts() {
 		.get_resource_ref::<Progress>()
 		.unwrap()
 		.last_changed();
+	let updated = ModuleStatus::Failed(crate::ModuleFailure::new(
+		crate::ModuleFailureStage::Load,
+		"updated diagnostic detail",
+	));
 	app.world_mut()
 		.resource_mut::<Localization<Root, Manual>>()
 		.store
-		.set_status(
-			Hud::module_paths()[0],
-			ModuleStatus::Failed("updated diagnostic detail".into()),
-		);
+		.set_status(Hud::module_paths()[0], updated.clone());
 	app.update();
 	assert_eq!(app.world().resource::<Progress>().active(), &before);
 	assert_eq!(
@@ -146,6 +147,6 @@ fn changed_failure_details_do_not_tick_unchanged_loading_counts() {
 			.resource::<Localization<Root, Manual>>()
 			.diagnostics::<Hud>()[0]
 			.status,
-		ModuleStatus::Failed("updated diagnostic detail".into())
+		updated
 	);
 }

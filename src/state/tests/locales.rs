@@ -95,7 +95,8 @@ fn switching_to_an_existing_fixed_locale_reuses_acquisition_and_retains_old_owne
 	pump(&mut app, |world| {
 		world
 			.resource::<Localization<TestCatalog, Manual>>()
-			.locale() == "es"
+			.locale()
+			== "es"
 	});
 	assert_eq!(app.world().resource::<TestCatalog>().0, "es");
 	assert_eq!(
@@ -114,7 +115,8 @@ fn switching_to_an_existing_fixed_locale_reuses_acquisition_and_retains_old_owne
 	pump(&mut app, |world| {
 		world
 			.resource::<Localization<TestCatalog, Manual>>()
-			.locale() == "de"
+			.locale()
+			== "de"
 	});
 	assert!(
 		app.world()
@@ -235,7 +237,8 @@ fn fixed_failure_does_not_block_an_unrelated_language_switch() {
 	pump(&mut app, |world| {
 		world
 			.resource::<Localization<TestCatalog, Manual>>()
-			.locale() == "es"
+			.locale()
+			== "es"
 	});
 	assert_eq!(app.world().resource::<TestCatalog>().0, "es");
 	assert!(matches!(
