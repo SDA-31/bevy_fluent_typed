@@ -475,7 +475,7 @@ optional Lazy loading and handwritten providers.
 
 This documentation release changes no public runtime API or behavior.
 Bridge 0.1.3 changes only dependency minimums and documentation.
-Earlier releases predate this changelog; their source is retained in Git tags.
+Earlier releases predate this changelog.
 
 [0.6.0]: docs/migrations/migration-0.5.0.md
 [0.5.0]: https://github.com/SDA-31/bevy_fluent_typed/compare/v0.4.0...v0.5.0
@@ -484,5 +484,5 @@ Earlier releases predate this changelog; their source is retained in Git tags.
 [0.3.0]: https://github.com/SDA-31/bevy_fluent_typed/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/SDA-31/bevy_fluent_typed/compare/v0.2.1...v0.2.2
 [0.2.1]: https://docs.rs/crate/bevy_fluent_typed/0.2.1
-[0.2.0]: https://github.com/SDA-31/bevy_fluent_typed/compare/v0.1.3...v0.2.0
-[0.1.3]: https://github.com/SDA-31/bevy_fluent_typed/compare/v0.1.2...v0.1.3
+[0.2.0]: https://github.com/SDA-31/bevy_fluent_typed/compare/8693a59acbf7a2a02cc3e14ef853014491d62fa6...2cd5cfe23122a131b49212d662eef9a84e5a9d3d
+[0.1.3]: https://github.com/SDA-31/bevy_fluent_typed/compare/5a42e6737d280730471d56638a9288fd979447d0...8693a59acbf7a2a02cc3e14ef853014491d62fa6
