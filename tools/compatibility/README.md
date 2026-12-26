@@ -116,10 +116,27 @@ on 0.19/0.20; create a fresh fixture through this command when repeating the sui
 The runtime is tested both with manifest support and as a backend-only byte
 loader. The latter graph must contain no generator, TOML parser or bridge package.
 
+## GitHub Actions
+
 CI runs the complete matrix on pull requests, pushes to main,
-tags and manual dispatches. A feature-branch push without a PR does not run it.
+tags and manual dispatches with the default `full` mode.
+A feature-branch push without a PR does not run it.
 Changes confined to the root changelog and commits marked `[skip ci]` still skip
 push/PR checks. The matrix allows six concurrent jobs.
+
+Before a release, choose `msrv` in **Actions → CI → Run workflow** on the
+candidate branch, or run the following from a checkout of that branch.
+
+```sh
+gh workflow run ci.yml --ref "$(git branch --show-current)" -f mode=msrv
+```
+
+This mode runs one Linux job with the package's `rust-version` and committed
+`Cargo.lock`. It checks the build facade separately, then runs
+`cargo check --locked --all-targets` for each of the five Bevy backends with
+`codegen`, `watch` and `diagnostics`. Each invocation selects one backend.
+All five share a target directory and a dependency cache. The full matrix
+still tests exact Bevy releases and runs the examples on its usual schedule.
 
 Downloaded crates and compiled dependencies use separate caches. Compiler identity,
 engine version, platform, generator revision and dependency inputs distinguish

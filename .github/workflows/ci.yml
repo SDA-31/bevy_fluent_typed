@@ -13,12 +13,20 @@ on:
     paths-ignore:
       - 'CHANGELOG.md'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Checks to run
+        type: choice
+        default: full
+        options:
+          - full
+          - msrv
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.mode || 'full' }}
   cancel-in-progress: true
 
 env:
@@ -39,7 +47,56 @@ defaults:
     working-directory: runtime
 
 jobs:
+  msrv:
+    name: Minimum Rust / locked Bevy backends
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'msrv'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: runtime
+          persist-credentials: false
+      - name: Install the minimum Rust declared by the package
+        id: compiler
+        run: |
+          msrv=$(cargo metadata --format-version 1 --locked --no-deps | jq -er '.packages[] | select(.name == "bevy_fluent_typed") | .rust_version')
+          rustup toolchain install "$msrv" --profile minimal
+          echo "RUSTUP_TOOLCHAIN=$msrv" >> "$GITHUB_ENV"
+          echo "version=$msrv" >> "$GITHUB_OUTPUT"
+      - name: Cache downloaded crates
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.cargo/registry
+          key: bevy-registry-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('runtime/**/Cargo.toml', 'runtime/**/Cargo.lock') }}
+          restore-keys: |
+            bevy-registry-v2-${{ runner.os }}-${{ runner.arch }}-
+      - name: Cache compiled dependencies for all five backends
+        id: dependencies
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: target
+          key: bevy-dependencies-v2-msrv-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.version }}-${{ hashFiles('runtime/Cargo.toml', 'runtime/Cargo.lock') }}
+          restore-keys: |
+            bevy-dependencies-v2-msrv-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.version }}-
+      - name: Check the build facade without Bevy
+        run: |
+          rustc --version
+          cargo --version
+          cargo check --locked --all-targets --no-default-features --features build
+      - name: Check all targets with one locked Bevy backend at a time
+        run: |
+          for backend in bevy-0-16 bevy-0-17 bevy-0-18 bevy-0-19 bevy-0-20; do
+            echo "::group::$backend"
+            cargo check --locked --all-targets --no-default-features --features "$backend,codegen,watch,diagnostics"
+            echo "::endgroup::"
+          done
+      - name: Remove package artifacts before caching dependencies
+        if: steps.dependencies.outputs.cache-hit != 'true'
+        run: cargo clean --locked --offline --workspace --target-dir "$CARGO_TARGET_DIR"
+
   quality:
+    if: inputs.mode != 'msrv'
     name: Formatting, Clippy, docs and package inventory
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -186,6 +243,7 @@ jobs:
           key: ${{ steps.dependencies.outputs.cache-primary-key }}
 
   compatibility:
+    if: inputs.mode != 'msrv'
     name: Bevy ${{ matrix.bevy }} / ${{ matrix.os }} / Rust ${{ matrix.rust }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
