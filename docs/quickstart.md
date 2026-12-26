@@ -9,10 +9,17 @@ and use the same ECS integration without the generator.
 
 ## Setup
 
-The following `Cargo.toml` entries target the 0.6.0 API with Bevy 0.20.
+These entries target Bevy 0.20 and `bevy_fluent_typed` 0.6.0.
 For other engines, select a [matching backend](#supported-engines).
 
+In `Cargo.toml`, place `[package.metadata.localization]` right after
+`[package]`. Add the dependencies to the existing sections or create them
+if needed.
+
 ```toml
+[package.metadata.localization]
+catalog = "assets/localizations/localization.toml"
+
 [dependencies]
 bevy = "0.20"
 bevy_fluent_typed = { version = "0.6.0", features = ["codegen"] }
@@ -21,15 +28,8 @@ bevy_fluent_typed = { version = "0.6.0", features = ["codegen"] }
 bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["build"] }
 ```
 
-The normal dependency provides the plugin; the build dependency generates the
-accessors. Configure the translation paths in the same `Cargo.toml`:
-
-```toml
-[package.metadata.localization]
-catalog = "assets/localizations/localization.toml"
-```
-
-Create `build.rs` beside `Cargo.toml`:
+The normal dependency provides the plugin. The build dependency generates
+the accessors. Create `build.rs` beside `Cargo.toml` to run the generator.
 
 ```rust,ignore
 fn main() -> std::process::ExitCode {

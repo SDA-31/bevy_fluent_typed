@@ -98,9 +98,10 @@ Disabling only `codegen` leaves the default `manifest` feature enabled. Use
 
 ## Manifest configuration
 
-`[package.metadata.localization]` contains only `catalog`, the TOML file path
-relative to the consuming package's `Cargo.toml`. The path can include `..`
-to reach shared translation sources. See the generator guides for
+Place `[package.metadata.localization]` right after `[package]` in `Cargo.toml`.
+The localization table has one setting, `catalog`. Set it to the path of
+`localization.toml` relative to the package directory. The path can include
+`..` to reach shared translation sources. See the generator guides for
 [`localization.toml` settings](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/configuration.md#catalog-settings),
 [locale inheritance](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/locale-inheritance.md)
 and [translation rules](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/translation-rules.md).

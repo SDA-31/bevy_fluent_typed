@@ -7,6 +7,9 @@ repository = "https://github.com/SDA-31/bevy_fluent_typed"
 license = "MIT"
 publish = false
 
+[package.metadata.localization]
+catalog = "assets/localizations/localization.toml"
+
 [dependencies]
 bevy_fluent_typed = { path = "../..", features = ["codegen"] }
 icu_decimal = { version = "2.4", features = ["alloc"] }
@@ -18,6 +21,3 @@ writeable = "0.6"
 
 [build-dependencies]
 bevy_fluent_typed = { path = "../..", default-features = false, features = ["build"] }
-
-[package.metadata.localization]
-catalog = "assets/localizations/localization.toml"

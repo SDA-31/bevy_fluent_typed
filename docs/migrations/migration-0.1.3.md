@@ -249,8 +249,8 @@ language changes, invalid-file recovery and any screen unload/reload behavior.
 
 ## Catalog-only build configuration
 
-Merge the previous `asset-root` and
-`catalog` values into one path relative to the package's `Cargo.toml`:
+Combine the previous `asset-root` and `catalog` values into one path relative
+to `Cargo.toml`. Place the updated table right after `[package]` in that file.
 
 ```toml
 [package.metadata.localization]

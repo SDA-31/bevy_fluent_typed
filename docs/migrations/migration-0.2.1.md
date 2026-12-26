@@ -32,7 +32,8 @@ switching to registry dependencies.
 
 ## Separate the build path from the asset origin
 
-Replace the former `asset-root` plus `catalog` with one Cargo-package path:
+Combine `asset-root` and `catalog` into one path. Place the updated table
+right after `[package]` in `Cargo.toml`.
 
 ```toml
 [package.metadata.localization]
