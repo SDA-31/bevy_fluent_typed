@@ -126,7 +126,7 @@ fn manifest_accepts_directory_alias_and_runtime_relocation() {
 }
 
 #[test]
-fn generated_modules_preserve_paths_and_each_languages_original_source() {
+fn generated_modules_preserve_paths_and_text_for_each_language() {
 	for (locale, expected) in [
 		(
 			Locale::En,
@@ -145,7 +145,8 @@ fn generated_modules_preserve_paths_and_each_languages_original_source() {
 
 		assert_eq!(modules.len(), 11);
 		let ui = modules.iter().find(|(path, _)| *path == "ui.ftl").unwrap();
-		assert_eq!(ui.1, expected);
+		// Assembly can terminate an entry with LF even in a CRLF checkout.
+		assert_eq!(ui.1.replace("\r\n", "\n"), expected.replace("\r\n", "\n"));
 	}
 }
 
