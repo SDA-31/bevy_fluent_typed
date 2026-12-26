@@ -35,7 +35,7 @@ This is Bevy's ordinary `source://path` syntax; `translations` is a name chosen 
 the application, not a built-in protocol or archive format. Only the requested FTL modules are read through that source. `parse` already
 supplied the TOML contract; the plugin does not fetch or watch the TOML.
 
-In default Lazy on Bevy 0.19/0.20, `add_systems(Startup, show_title)` requests
+In default Lazy on Bevy 0.18–0.20, `add_systems(Startup, show_title)` requests
 the HUD. Default Deferred startup waits for its resource, then prints the typed
 message once and exits. A separate
 `report_failure` system handles rejected loads while the resource is unavailable. The headless schedule runner replaces
@@ -56,11 +56,23 @@ The memory source declares `EMBEDDED` with `texts::embed_manifest!` and reads
 `EMBEDDED.embedded_modules()` solely to seed virtual files and make this example
 self-contained. Generated `MODULES`
 contains metadata, not source bytes. A real pack provides its own FTL.
-Older Bevy backends have the same localization contract, but Bevy 0.16/0.17 use
-`AssetSourceBuilder::default().with_reader(...)`; Bevy 0.16 uses events instead of
-messages. Required-resource systems use the
-[registration helpers](../../GUIDE.md#older-bevy-backends) on 0.16–0.18; native
-discovery and Deferred startup are available on 0.19/0.20.
+
+### Adapting the example to earlier engines
+
+Select the matching backend on the normal dependency with defaults disabled.
+Keep `codegen` enabled and leave the build dependency unchanged.
+
+- On Bevy 0.16.1 and 0.17 use `AssetSourceBuilder::default().with_reader(...)`
+  in [main.rs](src/main.rs) and the [test application](tests/support/application.rs).
+  Import `LocalizationAppExt` and register `show_title` with
+  `.add_localized_startup_systems(show_title)`. It runs once in `Update`.
+- On Bevy 0.16.1 use `EventWriter<AppExit>` with `.write(...)`. In
+  [loading.rs](tests/loading.rs) use `World::send_event` to request a reload.
+- Bevy 0.18–0.20 accept the native registration and source constructor shown
+  in this checkout. `CatalogUpdateReader` works on all five backends.
+
+Each virtual file supplies a complete module. A missing requested file
+produces a failed attempt even if the source contains another locale's file.
 
 ## Verification
 

@@ -57,9 +57,16 @@ the **normal dependency's** `features` array, not through application feature
 forwarding. Cargo also requires the same dependency name in both sections; if
 renaming the crate, use that alias in both, as in the integration example.
 
-The public facade is available since **0.1.1**. Version 0.1.0 required a separate
-bridge build-dependency. Number formatting and plural-category preparation are
-application runtime work, not part of this build phase.
+Use the same `bevy_fluent_typed` version for both dependency sections.
+Applications handle number formatting and plural categories at runtime.
+
+### Element markers in translations
+
+With `fluent-typed` 0.10.1, moving a marked `(Element)` variable or term into a
+select expression can pass generation and runtime validation, then panic when
+the generated accessor formats the message. Keep markers in their original
+order at the top level of each translation. Test the accessor on every
+translation you distribute, including replacements loaded after compilation.
 
 ## Features
 

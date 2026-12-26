@@ -40,7 +40,7 @@ In an enclosing workspace, the package is `localization-example`; add
 - [tests/](tests): contract, resource, watcher and formatting regressions. Start
   with [tests/README.md](tests/README.md) when looking for verification.
 
-Default Lazy on Bevy 0.19/0.20 loads scopes owned by inserted bindings and native
+Default Lazy on Bevy 0.18–0.20 loads scopes owned by inserted bindings and native
 `Res<Scope>` systems registered with ordinary `add_systems`. Deferred startup
 runs the one-time resource consumer when ready; plain world inspection is passive. The default binary
 waits for successful file loads, prints the bound
@@ -55,17 +55,24 @@ the example's files.
 [Cargo.toml](Cargo.toml) deliberately renames `bevy_fluent_typed` to
 `localization_runtime` in both dependency sections. The normal dependency enables
 `codegen` and `watch`; the same crate's build-dependency disables defaults and
-enables only `build`. The build adapter lives inside the public crate. This public build
-facade is available since 0.1.1. Repository-local paths test this checkout;
-external applications use the [application setup](../../README.md#setup).
+enables only `build`. The build adapter lives inside the public crate.
+Repository-local paths test this checkout.
+External applications use the [application setup](../../README.md#setup).
 
 The normal dependency selects Bevy 0.20 by default. To use another supported
 backend, disable its defaults and select that backend feature; leave the
 build-dependency unchanged. Native resource discovery and Deferred startup work
-on 0.19/0.20. Bevy 0.16–0.18 use [registration helpers](../../GUIDE.md#older-bevy-backends)
+on 0.18–0.20. Bevy 0.16.1 and 0.17 use [registration helpers](../../GUIDE.md#older-bevy-backends)
 for the resource-focused binary and required-resource tests; the compatibility
 runner adapts these registrations only in its copied fixtures. Compatible patches are accepted, starting at 0.16.1
 for the oldest backend and .0 for the others.
+
+Use `Option<PassiveCatalog<texts::presentation::Hud>>` for a passive observer
+on every version. An ordinary `Option<Res<texts::presentation::Hud>>` requests
+the scope on Bevy 0.18–0.20. See [resource registration](../../GUIDE.md#read-resources-and-handle-readiness).
+The [console observer](src/console.rs) matches `Loaded` and `Rejected`
+separately and ignores unfamiliar notifications. Each rejection includes
+the original attempt's diagnostic even after a successful retry.
 
 Cargo metadata selects `catalog = "assets/localizations/localization.toml"`
 relative to this package's `Cargo.toml`. That TOML selects
