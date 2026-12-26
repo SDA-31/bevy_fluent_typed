@@ -100,7 +100,8 @@ Disabling only `codegen` leaves the default `manifest` feature enabled. Use
 
 `[package.metadata.localization]` contains only `catalog`, the TOML file path
 relative to the consuming package's `Cargo.toml`. Parent components (`..`) may
-locate shared translation sources. In `localization.toml`, set
+locate shared translation sources. In
+[`localization.toml`](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/configuration.md#catalog-settings), set
 `translations-directory = "."` for language folders beside the manifest or
 name their subdirectory. The legacy alias is `languages-directory`. Use one key.
 
@@ -119,9 +120,11 @@ parent = "es"
 Supply complete `en/` and `es/` catalogs. Add only the messages that differ
 under `es-MX/`, or omit that folder to inherit the full Spanish catalog.
 A local message replaces its value and attributes together. The generator
-also discovers parents automatically. See the
-[catalog reference](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/configuration.md)
-for inheritance and translation filters.
+also discovers parents automatically. See
+[locale inheritance](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/locale-inheritance.md)
+for parent selection and
+[translation rules](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/translation-rules.md)
+for `@translate=no` and locale filters.
 
 `LocalizationPlugin::new` reads the startup language from the supplied
 manifest. A custom manifest can select another compiled language.
@@ -145,7 +148,7 @@ generator; declared constants require no additional import, adapter or conversio
 
 ## Verify a language pack
 
-For partial translations, [export the prepared files](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/loading.md#export-and-load-the-menu)
+For partial translations, [export the prepared files](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/cli.md#export-complete-files)
 before packaging them as assets. `embed_manifest!` includes prepared files
 directly. Ship each locale with a complete FTL file for every module the game may request.
 For example, a request for `es/ui/hud.ftl` reads that file alone. An installed
