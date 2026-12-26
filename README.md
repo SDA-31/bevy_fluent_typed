@@ -30,12 +30,8 @@ and use the same ECS integration without the generator.
 
 ## Setup
 
-These entries target Bevy 0.20 and `bevy_fluent_typed` 0.6.0.
+These `Cargo.toml` entries target Bevy 0.20 and `bevy_fluent_typed` 0.6.0.
 For other engines, select a [matching backend](#supported-engines).
-
-In `Cargo.toml`, place `[package.metadata.localization]` right after
-`[package]`. Add the dependencies to the existing sections or create them
-if needed.
 
 ```toml
 [package.metadata.localization]
