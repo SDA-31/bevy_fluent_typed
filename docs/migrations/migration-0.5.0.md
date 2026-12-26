@@ -15,8 +15,11 @@ If a missing translation should fail the build, review the generator's
 Check exhaustive matches on the generated `Locale` enum. A locale declared
 in the manifest can now appear in the enum without its own directory.
 
-Set `translations-directory` explicitly in `localization.toml`. Use `"."` if
-your language folders sit beside that file. Check that `default-language` selects the
+Set `translations-directory` explicitly in `localization.toml`. If you used
+`languages-directory`, rename the key and keep the same path. Use `"."` if
+your language folders sit beside that file.
+
+Check that `default-language` selects the
 [intended startup language](../build.md#manifest-configuration).
 Keep typed annotations in `source-language`.
 

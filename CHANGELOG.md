@@ -23,8 +23,10 @@ See the [migration from 0.5.0](docs/migrations/migration-0.5.0.md) for the
 
 ### Changed
 
-- **Breaking** The build facade uses `fluent_typed_codegen` 0.4.0. Regional
-  catalogs can inherit translations at build time. Review
+- **Breaking** The build facade uses `fluent_typed_codegen` 0.4.0.
+  `localization.toml` requires `translations-directory`. Rename the old
+  `languages-directory` key if present. Regional catalogs can inherit
+  translations at build time. Review
   [locale declarations and asset packaging](docs/migrations/migration-0.5.0.md#check-regional-catalogs)
   before shipping partial translations.
 - **Breaking** On Bevy 0.18 ordinary systems discover catalog reads.

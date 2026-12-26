@@ -129,12 +129,10 @@ fn example_paths_come_from_its_generated_configuration() {
 }
 
 #[test]
-fn manifest_accepts_directory_alias_and_runtime_relocation() {
+fn manifest_resolves_configured_and_relocated_directories() {
 	for source in newline_variants(crate::texts::CATALOG_CONFIG) {
-		assert!(LocalizationManifest::parse(&source, "catalog.toml").is_ok());
-		let legacy = source.replace("translations-directory", "languages-directory");
 		assert_eq!(
-			LocalizationManifest::parse(&legacy, "catalog.toml")
+			LocalizationManifest::parse(&source, "catalog.toml")
 				.unwrap()
 				.config()
 				.languages_directory,
