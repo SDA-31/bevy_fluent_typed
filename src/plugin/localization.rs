@@ -1,4 +1,8 @@
 //! Public mode selection and scheduling for independently loaded scopes.
+#[cfg(all(feature = "manifest", not(feature = "bevy-0-16")))]
+use crate::bevy::asset::AssetTrackingSystems;
+#[cfg(all(feature = "manifest", feature = "bevy-0-16"))]
+use crate::bevy::asset::TrackAssets as AssetTrackingSystems;
 #[cfg(feature = "manifest")]
 use crate::bevy::prelude::AssetApp;
 use crate::bevy::{
@@ -362,7 +366,7 @@ fn configure_manifest<C: FluentCatalog, M: LoadingMode>(
 		(
 			demand::synchronize::<C, M>,
 			reload_catalogs::<C, M>,
-			report_failures::<C, M>,
+			report_failures::<C, M>.after(AssetTrackingSystems),
 			reconcile::<C, M>,
 			crate::preparation::commit::<C, M>,
 			resources::synchronize::<C, M>,

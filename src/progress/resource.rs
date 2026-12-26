@@ -9,7 +9,8 @@ use crate::{FluentCatalog, FluentScope, PreparationStatus};
 /// owning localization plugin is installed, this resource exists before `Startup`.
 /// Inspect with native `Res` and `resource_changed`; tracking never requests
 /// catalogs. Publication follows reconciliation in PreUpdate and PostUpdate.
-/// Multiple transitions between observations may coalesce.
+/// Switching between automatic and manual selection triggers change detection
+/// even when counts and phase are unchanged. Multiple transitions may coalesce.
 ///
 /// Root snapshots count current demand: Lazy counts automatic consumers, manual
 /// pins and independent leases; Full counts every module; Manual counts pins and
@@ -51,5 +52,6 @@ impl<S: FluentScope> LocalizationProgress<S> {
 		self.active == other.active
 			&& self.preparation == other.preparation
 			&& self.status == other.status
+			&& self.stamp.same_mode(&other.stamp)
 	}
 }

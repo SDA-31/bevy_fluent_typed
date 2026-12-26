@@ -41,7 +41,6 @@ pub(crate) fn reload_catalogs<C: FluentCatalog, M: LoadingMode>(
 		return;
 	}
 
-	localization.commit_requested = false;
 	localization.visit_acquisitions(|state| state.retry.extend(state.desired().iter().copied()));
 }
 
@@ -175,7 +174,7 @@ fn begin_request<C: FluentCatalog>(
 	if let Some(error) = &source.error {
 		localization
 			.entries
-			.insert(path, RequestedModule::new(locale));
+			.insert(path, localization.new_request());
 		publish(localization, path, Err(error.clone()), updates);
 		return RequestStep::NextModule;
 	}
@@ -183,7 +182,7 @@ fn begin_request<C: FluentCatalog>(
 	if source.manifest.embedded_modules().is_some() {
 		localization
 			.entries
-			.insert(path, RequestedModule::new(locale));
+			.insert(path, localization.new_request());
 		let candidate = source
 			.manifest
 			.read(locale.as_ref(), path)
@@ -214,7 +213,7 @@ fn start_file_request<C: FluentCatalog>(
 					handle: None,
 					accepted: None,
 					pending: false,
-					..RequestedModule::new(locale)
+					..localization.new_request()
 				},
 			);
 			publish(localization, path, Err(error), updates);
@@ -270,7 +269,7 @@ fn start_file_request<C: FluentCatalog>(
 			preparation_handle,
 			preparation_attempt,
 			pending: true,
-			..RequestedModule::new(locale)
+			..localization.new_request()
 		},
 	);
 	RequestStep::Poll
@@ -285,7 +284,7 @@ fn poll_asset<C: FluentCatalog>(
 	updates: &mut MessageWriter<CatalogUpdate<C>>,
 ) {
 	let locale = localization.locale();
-	let Some(entry) = localization.entries.get(path) else {
+	let Some(entry) = localization.entries.get_mut(path) else {
 		return;
 	};
 	let staged_entry = entry.preparation_handle.is_some();
@@ -310,8 +309,7 @@ fn poll_asset<C: FluentCatalog>(
 				.as_ref()
 				.is_some_and(|attempt| attempt.finished_without_loader())
 		{
-			localization.finish_request(path);
-			publish(localization, path, Err("locale preparation completed without the expected catalog loader; check source acquisition and asset metadata".into()), updates);
+			entry.awaiting_failure_event = true;
 		}
 
 		return;
@@ -396,7 +394,7 @@ pub(crate) fn publish<C: FluentCatalog>(
 				.store
 				.set_status(path, ModuleStatus::Failed(error.clone()));
 
-			if localization.staged && !localization.switch_when_ready {
+			if !localization.entries[path].notify_rejection {
 				return;
 			}
 
@@ -435,7 +433,11 @@ pub(crate) fn report_failures<C: FluentCatalog, M: LoadingMode>(
 				entry
 					.preparation_handle
 					.as_ref()
-					.filter(|handle| desired.contains(path) && handle.id() == event.id)
+					.filter(|handle| {
+						(entry.pending || entry.accepted.is_some())
+							&& desired.contains(path)
+							&& handle.id() == event.id
+					})
 					.map(|_| *path)
 			});
 			let Some(path) = path else {
@@ -445,6 +447,34 @@ pub(crate) fn report_failures<C: FluentCatalog, M: LoadingMode>(
 			publish(state, path, Err(event.error.to_string()), &mut updates);
 		});
 	}
+
+	// The task guard can finish between Bevy's event drain and either poll.
+	// A genuine read failure is sent before the guard drops. Only synthesize
+	// a loader mismatch after the next drain has handled those failures.
+	if !localization.acquisition_needed(false) {
+		return;
+	}
+
+	localization.visit_acquisitions(|state| {
+		if *state.pending == 0 {
+			return;
+		}
+
+		for &path in state.desired().iter() {
+			let Some(entry) = state.entries.get(path) else {
+				continue;
+			};
+
+			if !entry.pending || !entry.awaiting_failure_event {
+				continue;
+			}
+
+			state.finish_request(path);
+			let message = "locale preparation completed without the expected catalog loader; \
+				check source acquisition and asset metadata";
+			publish(state, path, Err(message.into()), &mut updates);
+		}
+	});
 }
 
 #[cfg(feature = "manifest")]

@@ -4,7 +4,7 @@ use crate::bevy::prelude::*;
 use crate::{Localization, Localized, Manual, PreparationStatus};
 
 #[test]
-fn new_lease_revokes_a_queued_commit_and_existing_owners_survive_publication() {
+fn new_lease_delays_a_queued_commit_and_existing_owners_survive_publication() {
 	let (mut app, source) = controlled();
 	let (first, second) = {
 		let mut state = app.world_mut().resource_mut::<Localization<Root, Manual>>();
@@ -40,10 +40,9 @@ fn new_lease_revokes_a_queued_commit_and_existing_owners_survive_publication() {
 	let panel = {
 		let mut state = app.world_mut().resource_mut::<Localization<Root, Manual>>();
 		state.commit_locale().unwrap();
-		assert!(state.commit_requested);
+		assert_eq!(state.preparation_status(), PreparationStatus::CommitPending);
 		let panel = state.hold::<Panel>();
-		assert!(!state.commit_requested);
-		assert_eq!(state.preparation_status(), PreparationStatus::Preparing);
+		assert_eq!(state.preparation_status(), PreparationStatus::CommitPending);
 		panel
 	};
 	pump(&mut app, |_| source.count() == 4);
@@ -57,16 +56,9 @@ fn new_lease_revokes_a_queued_commit_and_existing_owners_survive_publication() {
 	source.release::<Panel>("en", 0);
 	source.release::<Panel>("es", 0);
 	pump(&mut app, |world| {
-		world
-			.resource::<Localization<Root, Manual>>()
-			.preparation_status()
-			== PreparationStatus::Ready
+		world.resource::<Localization<Root, Manual>>().locale() == "es"
 	});
 
-	app.world_mut()
-		.resource_mut::<Localization<Root, Manual>>()
-		.commit_locale()
-		.unwrap();
 	drop(first);
 	app.update();
 	assert_eq!(
@@ -142,4 +134,85 @@ fn dropping_a_target_owner_releases_its_pending_work_before_commit() {
 	drop(hud);
 	app.update();
 	assert!(!app.world().contains_resource::<Hud>());
+}
+
+#[test]
+fn reload_after_scheduling_rechecks_all_following_modules_before_publication() {
+	type State = Localization<Root, Manual>;
+
+	for automatic in [true, false] {
+		let (mut app, source) = controlled();
+		app.world_mut().resource_mut::<State>().load::<Hud>();
+		pump(&mut app, |_| source.count() == 1);
+		source.release::<Hud>("en", 0);
+		pump(&mut app, |world| world.contains_resource::<Hud>());
+		app.world_mut().resource_mut::<State>().prepare_locale("es");
+		pump(&mut app, |_| source.count() == 2);
+		source.release::<Hud>("es", 0);
+		pump(&mut app, |world| {
+			world.resource::<State>().preparation_status() == PreparationStatus::Ready
+		});
+
+		{
+			let mut state = app.world_mut().resource_mut::<State>();
+
+			if automatic {
+				state.set_locale("es");
+			} else {
+				state.commit_locale().unwrap();
+			}
+		}
+
+		reload(&mut app);
+		pump(&mut app, |_| source.count() == 4);
+		let state = app.world().resource::<State>();
+		assert_eq!(state.preparation_status(), PreparationStatus::CommitPending);
+		assert_eq!(state.preparation_progress::<Hud>().unwrap().loading, 1);
+		assert_eq!(state.locale(), "en");
+
+		source.release::<Hud>("en", 1);
+		let latest = source.release::<Hud>("es", 1);
+		pump(&mut app, |world| world.resource::<State>().locale() == "es");
+		assert_eq!(app.world().resource::<Hud>().0.as_str(), latest);
+	}
+}
+
+fn reload(app: &mut App) {
+	#[cfg(feature = "bevy-0-16")]
+	app.world_mut()
+		.send_event(crate::ReloadCatalogs::<Root>::default());
+	#[cfg(not(feature = "bevy-0-16"))]
+	app.world_mut()
+		.write_message(crate::ReloadCatalogs::<Root>::default());
+}
+
+#[test]
+fn queued_reload_does_not_hide_the_failure_that_revoked_confirmation() {
+	type State = Localization<Root, Manual>;
+
+	let (mut app, source) = controlled();
+	app.update();
+	{
+		let mut state = app.world_mut().resource_mut::<State>();
+		state.prepare_locale("es");
+		state.commit_locale().unwrap();
+		state.load::<Hud>();
+	}
+
+	pump(&mut app, |_| source.count() == 2);
+	reload(&mut app);
+	app.update();
+	source.fail::<Hud>("es", 0);
+	pump(&mut app, |_| source.count() == 3);
+	source.release::<Hud>("es", 1);
+	pump(&mut app, |world| {
+		world.resource::<State>().preparation_status() == PreparationStatus::Ready
+	});
+	assert_eq!(app.world().resource::<State>().locale(), "en");
+	app.world_mut()
+		.resource_mut::<State>()
+		.commit_locale()
+		.unwrap();
+	app.update();
+	assert_eq!(app.world().resource::<State>().locale(), "es");
 }

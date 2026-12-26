@@ -2,12 +2,13 @@
 use super::{Gate, pump};
 use crate::bevy::{ecs as bevy_ecs, prelude::*};
 use crate::{
-	FluentCatalog, FluentScope, Localization, LocalizationPlugin, Manual, Module, ModuleStatus,
-	ModuleStore, ScopeRegistration,
+	CatalogUpdate, CatalogUpdateReader, CommitLocaleError, FluentCatalog, FluentScope,
+	Localization, LocalizationPlugin, Manual, Module, ModuleStatus, ModuleStore, PreparationStatus,
+	ScopeRegistration,
 };
 use std::sync::{
 	Arc, Mutex,
-	atomic::{AtomicUsize, Ordering},
+	atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 
 #[path = "tree/automatic.rs"]
@@ -168,6 +169,7 @@ struct Attempt {
 	path: &'static str,
 	gate: Arc<Gate>,
 	payload: String,
+	failed: Arc<AtomicBool>,
 }
 
 #[derive(Clone, Default)]
@@ -178,13 +180,27 @@ impl Source {
 		self.0.lock().unwrap().len()
 	}
 
+	fn fail<S: FluentScope<Catalog = Root>>(&self, locale: &str, attempt: usize) {
+		self.complete::<S>(locale, attempt, true);
+	}
+
 	fn release<S: FluentScope<Catalog = Root>>(&self, locale: &str, attempt: usize) -> String {
+		self.complete::<S>(locale, attempt, false)
+	}
+
+	fn complete<S: FluentScope<Catalog = Root>>(
+		&self,
+		locale: &str,
+		attempt: usize,
+		failed: bool,
+	) -> String {
 		let requests = self.0.lock().unwrap();
 		let request = requests
 			.iter()
 			.filter(|request| request.locale == locale && request.path == S::module_paths()[0])
 			.nth(attempt)
 			.expect("requested leaf attempt");
+		request.failed.store(failed, Ordering::Release);
 		request.gate.release();
 		request.payload.clone()
 	}
@@ -201,7 +217,10 @@ fn configured_mode<M: crate::LoadingMode>() -> (App, Source) {
 		let gate = Arc::new(Gate::default());
 		let mut requests = observed.0.lock().unwrap();
 		let payload = format!("{locale}:{path}:{}", requests.len());
+		let failed = Arc::new(AtomicBool::new(false));
+
 		requests.push(Attempt {
+			failed: failed.clone(),
 			locale,
 			path,
 			gate: gate.clone(),
@@ -210,6 +229,11 @@ fn configured_mode<M: crate::LoadingMode>() -> (App, Source) {
 
 		async move {
 			gate.wait().await;
+
+			if failed.load(Ordering::Acquire) {
+				return Err("offline".to_owned());
+			}
+
 			Ok::<_, String>(payload.into_bytes())
 		}
 	});
@@ -546,7 +570,7 @@ fn preparation_keeps_active_tree_and_commits_all_target_leaves_together() {
 }
 
 #[test]
-fn changing_demand_releases_staged_siblings_and_revokes_a_queued_commit() {
+fn changing_demand_releases_staged_siblings_and_preserves_a_queued_commit() {
 	let (mut app, source) = controlled();
 	{
 		let mut localization = app.world_mut().resource_mut::<Localization<Root, Manual>>();
@@ -588,10 +612,13 @@ fn changing_demand_releases_staged_siblings_and_revokes_a_queued_commit() {
 		let mut localization = app.world_mut().resource_mut::<Localization<Root, Manual>>();
 		localization.commit_locale().unwrap();
 		localization.load::<Other>();
-		assert!(!localization.commit_requested);
 		assert_eq!(
 			localization.preparation_status(),
-			crate::PreparationStatus::Preparing
+			PreparationStatus::CommitPending
+		);
+		assert_eq!(
+			localization.commit_locale(),
+			Err(CommitLocaleError::AlreadyScheduled)
 		);
 	}
 	pump(&mut app, |_| source.count() == 6);
@@ -604,16 +631,8 @@ fn changing_demand_releases_staged_siblings_and_revokes_a_queued_commit() {
 	source.release::<Other>("en", 0);
 	source.release::<Other>("es", 0);
 	pump(&mut app, |world| {
-		world
-			.resource::<Localization<Root, Manual>>()
-			.preparation_status()
-			== crate::PreparationStatus::Ready
+		world.resource::<Localization<Root, Manual>>().locale() == "es"
 	});
-	app.world_mut()
-		.resource_mut::<Localization<Root, Manual>>()
-		.commit_locale()
-		.unwrap();
-	app.update();
 	assert_eq!(app.world().resource::<Hud>().0.as_str(), target_hud);
 	assert!(!app.world().contains_resource::<Panel>());
 	assert!(!app.world().contains_resource::<Presentation>());
@@ -736,30 +755,9 @@ fn physical_demand_changes_synchronize_target_without_changing_scope_ownership()
 	}
 	app.update();
 	let state = app.world().resource::<Localization<Root, Manual>>();
-	assert_eq!(state.locale(), "en");
-	assert!(!state.commit_requested);
-	assert!(!app.world().contains_resource::<Panel>());
-	assert!(
-		state
-			.preparation
-			.as_ref()
-			.unwrap()
-			.store
-			.get::<Panel>()
-			.is_err()
-	);
-	assert_eq!(state.preparation_status(), crate::PreparationStatus::Ready);
-	app.world_mut()
-		.resource_mut::<Localization<Root, Manual>>()
-		.commit_locale()
-		.unwrap();
-	app.update();
-	assert_eq!(
-		app.world()
-			.resource::<Localization<Root, Manual>>()
-			.locale(),
-		"es"
-	);
+	assert_eq!(state.locale(), "es");
+	assert_eq!(state.preparation_status(), PreparationStatus::Idle);
+	assert!(state.store.get::<Panel>().is_err());
 	assert!(!app.world().contains_resource::<Panel>());
 }
 
@@ -811,3 +809,183 @@ fn group_and_leaf_leases_share_io_and_discard_released_pending_siblings() {
 
 #[path = "tree/multilocale.rs"]
 mod multilocale;
+
+#[test]
+fn rejected_belongs_to_each_attempt_even_when_a_sibling_has_already_failed() {
+	for automatic in [false, true] {
+		exercise_rejections::<Hud, Panel>(automatic);
+		exercise_rejections::<Panel, Hud>(automatic);
+	}
+}
+
+fn exercise_rejections<A: FluentScope<Catalog = Root>, B: FluentScope<Catalog = Root>>(
+	automatic: bool,
+) {
+	type State = Localization<Root, Manual>;
+
+	let (mut app, source) = controlled();
+	let rejected = Arc::new(Mutex::new(Vec::new()));
+	let journal = rejected.clone();
+
+	app.add_systems(Update, move |mut reader: CatalogUpdateReader<Root>| {
+		for update in reader.read() {
+			if let CatalogUpdate::Rejected {
+				locale: Some("es"),
+				path,
+				..
+			} = update
+			{
+				journal.lock().unwrap().push(path.clone());
+			}
+		}
+	});
+
+	app.update();
+	{
+		let mut state = app.world_mut().resource_mut::<State>();
+
+		if automatic {
+			state.set_locale("es");
+		} else {
+			state.prepare_locale("es");
+			state.commit_locale().unwrap();
+		}
+
+		state.load::<Presentation>();
+		assert_eq!(state.preparation_status(), PreparationStatus::CommitPending);
+		assert_eq!(
+			state.commit_locale(),
+			Err(CommitLocaleError::AlreadyScheduled)
+		);
+	}
+
+	pump(&mut app, |_| source.count() == 4);
+	source.release::<Hud>("en", 0);
+	source.release::<Panel>("en", 0);
+	pump(&mut app, |world| world.contains_resource::<Presentation>());
+	source.fail::<A>("es", 0);
+	pump(&mut app, |world| {
+		matches!(
+			world.resource::<State>().preparation_status(),
+			PreparationStatus::Failed(_)
+		)
+	});
+
+	for _ in 0..3 {
+		app.update();
+	}
+
+	assert_eq!(source.count(), 4);
+	assert_eq!(*rejected.lock().unwrap(), [A::module_paths()[0]]);
+	app.world_mut().resource_mut::<State>().prepare_locale("es");
+	pump(&mut app, |_| source.count() == 5);
+	source.fail::<B>("es", 0);
+	pump(&mut app, |world| {
+		matches!(
+			world.resource::<State>().preparation_status(),
+			PreparationStatus::Failed(_)
+		)
+	});
+	source.fail::<A>("es", 1);
+	pump(&mut app, |world| {
+		world
+			.resource::<State>()
+			.preparation_progress::<Presentation>()
+			.unwrap()
+			.failed
+			== 2
+	});
+
+	app.update();
+	assert_eq!(
+		*rejected.lock().unwrap(),
+		[A::module_paths()[0], B::module_paths()[0]]
+	);
+	assert_eq!(app.world().resource::<State>().locale(), "en");
+	app.world_mut().resource_mut::<State>().prepare_locale("es");
+	pump(&mut app, |_| source.count() == 7);
+	source.release::<A>("es", 2);
+	source.release::<B>("es", 1);
+	pump(&mut app, |world| {
+		world.resource::<State>().preparation_status() == PreparationStatus::Ready
+	});
+	app.update();
+	assert_eq!(app.world().resource::<State>().locale(), "en");
+	app.world_mut()
+		.resource_mut::<State>()
+		.commit_locale()
+		.unwrap();
+	app.update();
+	assert_eq!(app.world().resource::<State>().locale(), "es");
+	assert_eq!(rejected.lock().unwrap().len(), 2);
+}
+
+#[test]
+fn two_providers_publish_independently_and_fixed_text_keeps_its_locale() {
+	use crate::tests::TestCatalog;
+	use crate::{Full, LocalizationSystems, Localized};
+
+	type State = Localization<Root, Manual>;
+	let (mut app, source) = configured();
+	app.add_plugins(
+		LocalizationPlugin::<TestCatalog, Full>::from_bytes([
+			("ja", "ui.ftl", b"ja".as_slice()),
+			("es", "ui.ftl", b"es".as_slice()),
+		])
+		.unwrap(),
+	);
+
+	let label = app
+		.world_mut()
+		.spawn((
+			Text::default(),
+			Localized::<Text, TestCatalog>::new(|value| value.0.clone()).with_locale("ja"),
+		))
+		.id();
+	app.world_mut()
+		.resource_mut::<State>()
+		.load::<Presentation>();
+	pump(&mut app, |world| {
+		source.count() == 2 && world.contains_resource::<TestCatalog>()
+	});
+	source.release::<Hud>("en", 0);
+	source.release::<Panel>("en", 0);
+	pump(&mut app, |world| world.contains_resource::<Presentation>());
+
+	app.add_systems(
+		PreUpdate,
+		(|state: Res<State>, hud: Res<Hud>, panel: Res<Panel>| {
+			assert!(hud.0.starts_with(state.locale()));
+			assert!(panel.0.starts_with(state.locale()));
+		})
+		.after(LocalizationSystems::Publish),
+	);
+	app.add_systems(
+		PostUpdate,
+		(move |world: &World| {
+			assert_eq!(world.get::<Text>(label).unwrap().0, "ja");
+		})
+		.after(LocalizationSystems::Refresh),
+	);
+
+	app.world_mut().resource_mut::<State>().set_locale("es");
+	app.world_mut()
+		.resource_mut::<Localization<TestCatalog, Full>>()
+		.set_locale("es");
+	pump(&mut app, |world| {
+		source.count() == 4 && world.resource::<TestCatalog>().0 == "es"
+	});
+	assert_eq!(app.world().resource::<State>().locale(), "en");
+	source.release::<Hud>("es", 0);
+	pump(&mut app, |world| {
+		world
+			.resource::<State>()
+			.preparation_progress::<Presentation>()
+			.unwrap()
+			.ready
+			== 1
+	});
+	assert_eq!(app.world().resource::<State>().locale(), "en");
+	source.release::<Panel>("es", 0);
+	pump(&mut app, |world| world.resource::<State>().locale() == "es");
+}

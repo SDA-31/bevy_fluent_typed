@@ -1109,3 +1109,73 @@ fn switching_to_a_fixed_file_locale_reuses_its_normal_handle_without_another_rea
 	assert_eq!(app.world().resource::<TestCatalog>().0, "es");
 	drop(lease);
 }
+
+#[test]
+fn automatic_file_switch_reports_a_single_authoritative_rejection() {
+	type State = Localization<TestCatalog, Manual>;
+
+	for bypass_loader in [false, true] {
+		let (mut app, gate, files) = asynchronous_app();
+		gate.pass_new_reads.store(true, Ordering::SeqCst);
+		let errors = Arc::new(Mutex::new(Vec::new()));
+		let observed = errors.clone();
+		app.add_systems(
+			Update,
+			move |mut updates: crate::CatalogUpdateReader<TestCatalog>| {
+				for update in updates.read() {
+					if let crate::CatalogUpdate::Rejected {
+						locale: Some("es"),
+						error,
+						..
+					} = update
+					{
+						observed.lock().unwrap().push(error.to_string());
+					}
+				}
+			},
+		);
+
+		app.world_mut()
+			.resource_mut::<State>()
+			.load::<TestCatalog>();
+		pump(&mut app, |world| world.contains_resource::<TestCatalog>());
+		let path = Path::new("nested/data/es/ui.ftl");
+
+		if bypass_loader {
+			let loader = std::any::type_name::<crate::assets::ModuleLoader<TestCatalog>>();
+			files.insert_meta_text(
+				path,
+				&format!(
+					"(meta_format_version: \"1.0\", asset: Load(loader: \"{loader}\", settings: ()))"
+				),
+			);
+		} else {
+			files.remove_asset(path);
+		}
+
+		app.world_mut().resource_mut::<State>().set_locale("es");
+		pump(&mut app, |_| !errors.lock().unwrap().is_empty());
+
+		for _ in 0..3 {
+			app.update();
+		}
+
+		let errors = errors.lock().unwrap();
+		assert_eq!(errors.len(), 1, "{errors:?}");
+		let state = app.world().resource::<State>();
+		let crate::PreparationStatus::Failed(reason) = state.preparation_status() else {
+			panic!("expected rejected preparation");
+		};
+		let ModuleStatus::Failed(failure) = reason.status else {
+			panic!("failed module missing its cause");
+		};
+
+		assert_eq!(errors[0], failure.to_string());
+
+		if !bypass_loader {
+			assert!(!errors[0].contains("expected catalog loader"));
+		}
+
+		assert_eq!(state.locale(), "ja");
+	}
+}

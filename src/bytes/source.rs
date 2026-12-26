@@ -8,7 +8,6 @@ use crate::catalog::SharedScope;
 use crate::compatibility::MessageWriter;
 use crate::loading::{publish, release_state};
 use crate::state::Acquisition;
-use crate::state::RequestedModule;
 use crate::{CatalogUpdate, FluentCatalog, LoadingMode, Localization, Module, ModuleStatus};
 use std::{collections::HashMap, fmt::Display, future::Future, pin::Pin, sync::Arc};
 
@@ -105,7 +104,7 @@ fn reconcile_state<C: FluentCatalog>(
 		if initial || retry {
 			localization.retry.remove(path);
 			localization.store.set_status(path, ModuleStatus::Loading);
-			let mut entry = RequestedModule::new(locale);
+			let mut entry = localization.new_request();
 			entry.task = Some(IoTaskPool::get().spawn((source.loader.0)(locale, module)));
 			entry.pending = true;
 			localization.entries.insert(path, entry);
