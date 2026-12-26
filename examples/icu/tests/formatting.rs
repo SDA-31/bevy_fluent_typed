@@ -101,7 +101,7 @@ fn arabic_uses_arabic_indic_digits_and_preserves_fluent_isolation() {
 	switch(&mut app, texts::Locale::Ar);
 	let (damage, chance) = labels(&app);
 	assert_eq!(plain(damage), "الضرر: ١٢٬٣٤٥٫٦٠");
-	// ICU4X 0.6's percent data uses ASCII % plus LRM for this locale, even with arab digits.
+	// The pinned ICU data uses ASCII % with left-to-right marks for this locale.
 	assert_eq!(plain(chance), "الاحتمال: ١٢٫٥\u{200e}%\u{200e}");
 	assert!(!chance.contains("0.125"));
 

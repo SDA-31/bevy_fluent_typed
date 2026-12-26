@@ -1,5 +1,5 @@
 Typed Fluent messages for Bevy, built on
-[fluent-typed](https://github.com/human-solutions/fluent-typed).
+[fluent-typed](https://github.com/akesson/fluent-typed).
 The optional [fluent_typed_codegen](https://github.com/SDA-31/fluent_typed_codegen)
 dependency generates typed accessors in `build.rs`. Load translations through
 Bevy's asset system or explicitly embed them.

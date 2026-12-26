@@ -5,8 +5,8 @@ catalog locale, shares them through a Bevy resource, and injects them into
 deferred `Localized<Text, texts::presentation::Hud>` bindings. English documentation and source-language FTL;
 English, Spanish, Russian and Arabic translations. No window, fonts or GPU needed.
 
-This example uses the existing `bevy_fluent_typed` API. ICU is an **application
-dependency here only**, not a direct dependency or feature of the runtime or generator. There is no custom formatter trait to implement.
+The example adds ICU4X formatters as application dependencies. It uses the
+standard `bevy_fluent_typed` API to pass formatted strings to Fluent.
 
 ## Run
 
@@ -66,8 +66,8 @@ formats exact `icu_decimal::input::Decimal` values, preserving visible precision
 This input is not `rust_decimal::Decimal` and the example never routes it through
 `f64`. Apply any rounding explicitly at the application boundary.
 
-[PercentFormatter](https://docs.rs/icu_experimental/0.6.0/icu_experimental/dimension/percent/formatter/struct.PercentFormatter.html)
-is currently experimental. Only this example pins `icu_experimental = "=0.6.0"`;
+[PercentFormatter](https://docs.rs/icu_experimental/0.7.0/icu_experimental/dimension/percent/formatter/struct.PercentFormatter.html)
+is currently experimental. Only this example pins `icu_experimental = "=0.7.0"`;
 applications should assess that stability separately. Its input is already in
 percent units: `12.5` formats as `12.5%` in English. This application stores a
 ratio, so it scales `0.125` by 100 exactly once with `Decimal::multiply_pow10(2)`

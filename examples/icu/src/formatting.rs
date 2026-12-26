@@ -82,7 +82,7 @@ pub(crate) fn damage_text(amount: Decimal, formats: &NumberFormats) -> Localized
 	})
 }
 
-/// The application stores a ratio; ICU4X 0.6's percent API takes percent units.
+/// Convert the stored ratio to the percent units expected by PercentFormatter.
 pub(crate) fn chance_text(ratio: Decimal, formats: &NumberFormats) -> Localized<Text2d, Hud> {
 	let formats = Arc::clone(&formats.0);
 

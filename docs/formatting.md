@@ -3,7 +3,8 @@
 Number formatting is application work. Use dedicated
 [ICU4X](https://docs.rs/icu/) or
 [ICU](https://unicode-org.github.io/icu/userguide/format_parse/) services for
-numbers, percentages, currencies and dates. Neither this runtime nor its generator adds an ICU dependency or a formatting feature.
+numbers, percentages, currencies and dates. The application chooses the
+formatters and passes the formatted strings to Fluent.
 
 The [ICU example's formatting module](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/icu/src/formatting.rs)
 creates reusable services per catalog locale and captures a shared map in
@@ -12,14 +13,14 @@ select a formatter from the current catalog, preserving language changes without
 rebuilding the UI. The complete [runnable example](https://github.com/SDA-31/bevy_fluent_typed/tree/main/examples/icu)
 owns the implementation and tests existing Bevy UI/world text.
 
-The example's dependencies, in addition to the standard generated consumer setup:
+Add these dependencies to the application that owns the formatters.
 
 ```toml
 [dependencies]
-icu_decimal = { version = "2.3", features = ["alloc"] }
-icu_experimental = "=0.6.0"
-icu_locale_core = "2.3"
-icu_provider = { version = "2.3", features = ["sync"] }
+icu_decimal = { version = "2.4", features = ["alloc"] }
+icu_experimental = "=0.7.0"
+icu_locale_core = "2.4"
+icu_provider = { version = "2.4", features = ["sync"] }
 writeable = "0.6"
 ```
 

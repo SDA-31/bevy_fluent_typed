@@ -7,7 +7,7 @@
 [![License](https://img.shields.io/crates/l/bevy_fluent_typed)](LICENSE)
 
 Typed Fluent messages for Bevy, built on
-[fluent-typed](https://github.com/human-solutions/fluent-typed).
+[fluent-typed](https://github.com/akesson/fluent-typed).
 The optional [fluent_typed_codegen](https://github.com/SDA-31/fluent_typed_codegen)
 dependency generates typed accessors in `build.rs`. Load translations through
 Bevy's asset system or explicitly embed them.
@@ -17,7 +17,7 @@ Bevy's asset system or explicitly embed them.
 - [Setup](#setup)
 - [Add the translations](#add-the-translations)
 - [Run a complete application](#run-a-complete-application)
-- [Comparison with bevy_fluent](#comparison-with-bevy_fluent)
+- [Fluent integrations for Bevy](#fluent-integrations-for-bevy)
 - [Explicit embedding](#explicit-embedding)
 - [Supported engines](#supported-engines)
 - [Automatic loading and manual recipes](GUIDE.md)
@@ -162,26 +162,31 @@ keeps the active resources and text until the requested language is ready, then
 switches automatically. A failed target leaves the active language usable.
 See the [loading guide](GUIDE.md) for automatic module lifetime and optional manual loading.
 
-## Comparison with bevy_fluent
+<a name="comparison-with-bevy_fluent"></a>
 
-This compares [bevy_fluent 0.15.0](https://github.com/kgv/bevy_fluent)
-with this crate's 0.6.0 API. Both use Fluent. The table shows how each
-approach connects translations to Bevy data.
+## Fluent integrations for Bevy
 
-| Concern | `bevy_fluent` 0.15.0 | `bevy_fluent_typed` 0.6.0 |
-| --- | --- | --- |
-| Messages and arguments | Runtime identifiers and `FluentArgs`. | Generated typed scope accessors and arguments; explicit `build.rs` generation checks the shared translation contract. |
-| Loading and lifetime | Application code builds a `Localization` from loaded asset bundles. | In default Lazy mode, inserted bindings retain their scope. Native `Res<Scope>` discovery on Bevy 0.18–0.20, with Full/Manual modes also available. |
-| Updating components | Application code formats content and applies the resulting strings. | `Localized<Target, Scope>` updates native text, explicit accessibility labels, custom components through one public adapter trait. Targets are supplied explicitly; `Default` is optional. |
-| Language selection | Locale negotiation and fallback chains. | Keeps active catalogs until requested target scopes validate and publish together; no automatic locale fallback. |
-| Formatted output | Content lookup returns a formatted string. | Provider-wide retained-output caching or on-demand formatting; target components own their strings in both policies. |
-| Bevy support | Bevy 0.19. | One selected backend from Bevy 0.16.1 through 0.20; see [supported engines](#supported-engines). |
+All three integrations use Fluent files. For the title above, the main
+difference is how you refer to the message and keep the UI up to date.
 
-Asset reloads in `bevy_fluent` require the application to refresh its stored
-bundle snapshots and component output.
-This crate validates module reloads and retains the last good values;
-compatible translation text can reload, while generated schema changes require
-a rebuild.
+| Integration | How you request a message | What updates the UI | Bevy |
+| --- | --- | --- | --- |
+| [bevy_fluent 0.16.0](https://docs.rs/crate/bevy_fluent/0.16.0) | Look up a key at runtime with `localization.content("title")`. Pass `FluentArgs` for variables. | Your system assigns the formatted string to a component. | 0.20 |
+| [es-fluent-manager-bevy 0.23.0](https://docs.rs/crate/es-fluent-manager-bevy/0.23.0) | Derive `EsFluent` on a Rust message type. Call `i18n.localize_message(&message)` with `BevyI18n`. | Register the type with `BevyFluentText`. Then `FluentText<T>` updates `Text` on the entity and its direct children. | 0.20.1 and compatible patches |
+| [bevy_fluent_typed 0.6.0](#setup) | Write `title` in the source FTL. The build checks translations and generates typed methods such as `hud.msg_title()`. | `Localized<Target, Scope>` updates an existing [text or custom component](docs/bindings.md#supported-targets). | [0.16.1 through 0.20](#supported-engines) |
+
+### Language changes and reloads
+
+- **bevy_fluent** builds a fallback chain from loaded bundles. When assets
+  change, refresh the stored bundles and update the displayed strings.
+- **es-fluent-manager-bevy** resolves the requested locale against available
+  translations. A ready fallback can serve the request. Registered bindings
+  refresh on message changes, locale changes and bundle reloads.
+- **bevy_fluent_typed** keeps each bound scope loaded in Lazy mode. A language
+  switch waits for all requested scopes to validate before publishing them
+  together. A failed reload preserves the previous translation. There is no
+  automatic runtime fallback to another language. You can [pin a binding to a locale](docs/multilocale.md)
+  or [choose when to switch](GUIDE.md#confirm-after-an-animation).
 
 ## Explicit embedding
 

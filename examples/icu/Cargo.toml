@@ -9,11 +9,11 @@ publish = false
 
 [dependencies]
 bevy_fluent_typed = { path = "../..", features = ["codegen"] }
-icu_decimal = { version = "2.3", features = ["alloc"] }
+icu_decimal = { version = "2.4", features = ["alloc"] }
 # Percentage formatting is experimental; pin the demonstrated API explicitly.
-icu_experimental = "=0.6.0"
-icu_locale_core = "2.3"
-icu_provider = { version = "2.3", features = ["sync"] }
+icu_experimental = "=0.7.0"
+icu_locale_core = "2.4"
+icu_provider = { version = "2.4", features = ["sync"] }
 writeable = "0.6"
 
 [build-dependencies]
