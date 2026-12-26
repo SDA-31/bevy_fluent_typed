@@ -60,6 +60,10 @@ pub(crate) fn check(source: &Path, options: &Options, version: &str, host: &str)
 
 	validate_engine_versions(&graph, &active, version)?;
 
+	if options.regional {
+		crate::regional::verify_generator(&graph, &options.generator)?;
+	}
+
 	crate::legacy::check(&fixture, &backend)?;
 	crate::consumer::check(
 		&fixture,

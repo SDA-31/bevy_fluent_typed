@@ -53,7 +53,10 @@ fn named_source_publishes_generated_resources_and_existing_text_without_watching
 	let mut app = app(files.clone());
 	assert!(!app.world().contains_resource::<texts::ui::Hud>());
 	application::wait_for_load(&mut app);
-	assert_eq!(app.world().resource::<Outcomes>().loaded.len(), 2);
+	assert_eq!(
+		app.world().resource::<Outcomes>().loaded.len(),
+		texts::Translations::module_paths().len()
+	);
 	assert!(app.world().resource::<Outcomes>().rejected.is_empty());
 	assert_eq!(
 		app.world().resource::<texts::ui::Hud>().msg_title(),
@@ -160,7 +163,10 @@ fn missing_source_data_at_start_can_be_installed_and_explicitly_retried() {
 	let files = Dir::default();
 	let mut app = app(files.clone());
 	application::wait_for_load(&mut app);
-	assert_eq!(app.world().resource::<Outcomes>().rejected.len(), 2);
+	assert_eq!(
+		app.world().resource::<Outcomes>().rejected.len(),
+		texts::Translations::module_paths().len()
+	);
 	assert!(!app.world().contains_resource::<texts::ui::Hud>());
 	files.insert_asset_text(
 		Path::new("localizations/localization.toml"),

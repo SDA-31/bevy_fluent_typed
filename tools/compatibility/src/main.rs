@@ -4,6 +4,7 @@ mod fixture;
 mod incremental;
 mod legacy;
 mod matrix;
+mod regional;
 
 use std::{env, error::Error, path::PathBuf, process::Command};
 
@@ -13,6 +14,7 @@ struct Options {
 	generator: PathBuf,
 	target: Option<PathBuf>,
 	offline: bool,
+	regional: bool,
 	versions: Vec<String>,
 }
 
@@ -22,6 +24,7 @@ impl Options {
 		let mut generator = None;
 		let mut target = None;
 		let mut offline = false;
+		let mut regional = false;
 		let mut versions = Vec::new();
 
 		while let Some(argument) = arguments.next() {
@@ -37,9 +40,10 @@ impl Options {
 					target = Some(env::current_dir()?.join(path));
 				}
 				"--offline" => offline = true,
+				"--regional" => regional = true,
 				"--help" | "-h" => {
 					println!(
-						"Usage: cargo run -p bevy-fluent-compatibility -- --generator PATH [--offline] [--target-dir PATH] 0.16.1 0.17.0 0.18.0 0.19.0 0.20.0"
+						"Usage: cargo run -p bevy-fluent-compatibility -- --generator PATH [--regional] [--offline] [--target-dir PATH] 0.16.1 0.17.0 0.18.0 0.19.0 0.20.0"
 					);
 					std::process::exit(0);
 				}
@@ -63,6 +67,7 @@ impl Options {
 				.ok_or("--generator PATH is required to verify an explicit generator checkout")?,
 			target,
 			offline,
+			regional,
 			versions,
 		})
 	}

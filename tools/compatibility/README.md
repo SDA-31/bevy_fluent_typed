@@ -65,17 +65,22 @@ cargo run -p bevy-fluent-compatibility -- \
   0.16.1 0.17.0 0.18.0 0.19.0 0.20.0
 ```
 
+With `--regional`, pass a 0.4.0 checkout. Only the disposable workspace changes
+its version requirement. The tool checks the resolved manifest path and exercises
+a partial regional menu through the file loader, embedded data and Bevy's
+`AssetServer`. The package quality job uses the regular 0.3.0 dependency.
+
 The generator path is explicit; no sibling checkout convention is assumed.
 Supply a generator checkout matching the runtime's generated API, including
 constant manifests; the package version alone does not identify development
 revisions. See the [local checkout setup](../../docs/build.md#work-on-local-checkouts).
 The matrix verifies ordinary native-resource discovery and Deferred startup on
-0.19/0.20. Public resource examples use native `add_systems`; copied 0.16–0.18
+0.18–0.20. Public resource examples use native `add_systems`. Copied 0.16/0.17
 fixtures adapt four resource registrations to `LocalizationAppExt`, which is
 compiled only on those older backends. One-time readers run once in Update;
 they do not defer startup phases. The adapter validates each expected
 registration before writing the copy. Original examples
-and host/build feature isolation are unchanged. Native 0.19/0.20 fixtures never
+and host/build feature isolation are unchanged. Native 0.18–0.20 fixtures never
 import legacy helpers. The separate compile-fail probe verifies their absence.
 The 0.16 backend starts at 0.16.1. The earlier 0.16.0 `bevy_color` package is
 yanked and cannot be selected by a fresh exact-release fixture.
@@ -111,16 +116,14 @@ on 0.19/0.20; create a fresh fixture through this command when repeating the sui
 The runtime is tested both with manifest support and as a backend-only byte
 loader. The latter graph must contain no generator, TOML parser or bridge package.
 
-CI runs the complete matrix on pull requests, main/release-preparation pushes,
+CI runs the complete matrix on pull requests, pushes to main,
 tags and manual dispatches. A feature-branch push without a PR does not run it.
 Changes confined to the root changelog and commits marked `[skip ci]` still skip
 push/PR checks. The matrix allows six concurrent jobs.
 
 Downloaded crates and compiled dependencies use separate caches. Compiler identity,
-engine family and dependency inputs distinguish build caches; a source-only commit
-does not create another large copy. Main and release-preparation jobs remove
-workspace artifacts with `cargo clean --workspace` before saving dependencies.
-PRs and tags only restore build caches; PRs can reuse their base branch's cache.
-The first run with this configuration or new compiler/dependencies can still be
-cold. A successful base-branch push or manual run seeds subsequent PRs. No
-additional action, external cache service or application dependency is required.
+engine version, platform, generator revision and dependency inputs distinguish
+builds. After successful checks the workflow removes workspace artifacts with
+`cargo clean --workspace` before saving dependencies. Updates to a PR can reuse
+its cache. A new PR can restore caches from its base or default branch.
+Tag builds only restore compiled dependencies. A cold run still compiles them.

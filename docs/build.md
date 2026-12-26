@@ -121,6 +121,26 @@ explicitly invokes `embed_manifest!`, including a declaration such as
 The Bevy facade re-exports the same `LocalizationManifest` type used by the
 generator; declared constants require no additional import, adapter or conversion.
 
+## Verify a language pack
+
+Ship each locale with a complete FTL file for every module the game may request.
+For example, a request for `es/ui/hud.ftl` reads that file alone. An installed
+`en/ui/hud.ftl` cannot repair a missing Spanish module. Use the typed failure
+stage to tell an unavailable file (`Load`) from invalid text (`Parse`).
+
+From the [asset source example](https://github.com/SDA-31/bevy_fluent_typed/tree/main/examples/asset_source)
+directory, run this headless test to exercise both failures.
+
+```sh
+cargo test --locked --test loading asset_server_requests_only
+```
+
+The test loads the Spanish title, removes the Spanish file and then supplies
+a replacement with an unexpected argument. Changing the required arguments
+of a message requires a matching build of the application. See the
+[asset source guide](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/asset-sources.md)
+for switching revisions and reloading a pack.
+
 ## Work on local checkouts
 
 Local paths are for editing and testing the libraries together.

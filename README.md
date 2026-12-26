@@ -305,7 +305,8 @@ transports, fonts and shaping remain application responsibilities.
 - [Custom asset sources](docs/asset-sources.md): archives, network-backed readers
   and named Bevy sources.
 - [Number formatting](docs/formatting.md): application-owned ICU4X formatters.
-- [Build API](docs/build.md): explicit generation and dependency feature isolation.
+- [Build API](docs/build.md) covers explicit generation, feature isolation and
+  [checking a language pack](docs/build.md#verify-a-language-pack).
 - [Migration Guide](docs/migrations/README.md): choose the upgrade path from your current version.
 - [Custom bindings](docs/bindings.md): custom components, semantic names and provider cache policies.
 - [Performance](docs/performance.md): skipped work, cache tradeoffs and measured costs.
