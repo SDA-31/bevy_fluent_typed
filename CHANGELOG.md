@@ -5,6 +5,64 @@ Notable changes to the runtime (and its former companion bridge) are recorded he
 Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html);
 before 1.0, a minor release can introduce incompatible API changes.
 
+## [0.6.0]
+
+See the [migration from 0.5.0](docs/migrations/migration-0.5.0.md) for the
+0.6.0 checkout. The supported Bevy versions, Rust minimum and generator
+dependency are unchanged.
+
+### Added
+
+- `PassiveCatalog` now supports Bevy 0.16.1–0.18. Use
+  `Option<PassiveCatalog<Scope>>` to observe a catalog without retaining
+  it on any supported backend.
+- `Module::new_with_error` preserves a handwritten parser's original error.
+  `ModuleFailure::stage` and `as_error` identify where and why loading failed.
+- `LocalizationPlugin`, `CatalogUpdate`, `Localized` and
+  `LocalizationProgress` support compact `Debug` output without loading
+  or rendering messages.
+
+### Changed
+
+- **Breaking** On Bevy 0.18 ordinary systems discover catalog reads.
+  Both `Res<Scope>` and `Option<Res<Scope>>` retain their scopes in `Lazy`.
+  Default `Deferred` startup delays dependent steps and `PostStartup` while
+  independent steps and frame schedules continue.
+- **Breaking** `PreparationStatus::Ready` now means manual confirmation is
+  required. Automatic switches skip it. `CommitPending` survives demand
+  changes and reloads. Calling `commit_locale()` again in that phase returns
+  `AlreadyScheduled`. A required target failure revokes manual confirmation.
+- **Breaking** `ModuleStatus::Failed` and `CatalogUpdate::Rejected.error`
+  carry `ModuleFailure`. Equality distinguishes attempts with identical
+  messages. `ModuleError` and `CommitLocaleError` display their own context
+  and expose the cause through `Error::source`.
+- **Breaking** `from_loader` requires errors convertible to
+  `Box<dyn Error + Send + Sync + 'static>`. `from_bytes` returns a typed
+  `ByteSourceError` for unknown locales, unknown paths and duplicate entries.
+- **Breaking** `PreparationStatus`, `CommitLocaleError`, `LocalizationSystems`
+  and `CatalogUpdate` are now non-exhaustive.
+- **Breaking** Builds that deny warnings must use the results of
+  `with_locale` on bindings and BSN templates, `with_cache_policy` on
+  plugins and `with_parent` on scope registrations.
+- **Breaking** On Bevy 0.16.1–0.18, `AfterLayout` targets now update
+  after both text refresh and UI `PostLayout`.
+- Switching between automatic and manual selection now updates
+  `LocalizationProgress` even when the counters and phase stay the same.
+
+### Removed
+
+- **Breaking** Bevy 0.18 no longer exports `LocalizationAppExt`,
+  `IntoLocalizedSystems` or `localized`. Use ordinary `add_systems`.
+  Bevy 0.16.1 and 0.17 retain the explicit helpers.
+
+### Fixed
+
+- **Breaking** Confirmed manual transitions now report one `Rejected`
+  per failed module attempt, including later failures from the same
+  transition. Unconfirmed manual preparation reports failures through status.
+- A failed file request during locale preparation no longer reports a
+  second rejection when Bevy supplies the underlying asset error.
+
 ## [0.5.0] - 2026-11-08
 
 See the [migration from 0.4.0](docs/migrations/migration-0.4.0.md).
@@ -416,6 +474,7 @@ This documentation release changes no public runtime API or behavior.
 Bridge 0.1.3 changes only dependency minimums and documentation.
 Earlier releases predate this changelog; their source is retained in Git tags.
 
+[0.6.0]: docs/migrations/migration-0.5.0.md
 [0.5.0]: https://github.com/SDA-31/bevy_fluent_typed/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/SDA-31/bevy_fluent_typed/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/SDA-31/bevy_fluent_typed/compare/v0.3.0...v0.3.1

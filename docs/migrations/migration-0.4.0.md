@@ -1,18 +1,18 @@
-# Migrate from bevy_fluent_typed 0.4.0 to 0.5.0
+# Migrate from bevy_fluent_typed 0.4.0 to 0.6.0
 
-This release uses fluent-typed 0.10.1 and fluent_typed_codegen 0.3.0. The Rust
+The 0.6.0 checkout uses fluent-typed 0.10.1 and fluent_typed_codegen 0.3.0. The Rust
 minimum remains 1.97.1; the same Bevy 0.16.1–0.20 backends remain supported.
 
-[Migration Guide](README.md)
+[Migration Guide](README.md) · [Review the 0.6.0 behavior and API changes](migration-0.5.0.md)
 
 ## Update both facade dependencies
 
 ```toml
 [dependencies]
-bevy_fluent_typed = { version = "0.5.0", features = ["codegen"] }
+bevy_fluent_typed = { version = "0.6.0", features = ["codegen"] }
 
 [build-dependencies]
-bevy_fluent_typed = { version = "0.5.0", default-features = false, features = ["build"] }
+bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["build"] }
 ```
 
 Keep build.rs, translations! and the existing manifest setup. Select a different
@@ -86,24 +86,23 @@ LocalizationPlugin::<texts::Translations>::from_loader(|locale, path| async move
 Do not add that copy when the source already returns `Vec<u8>` or `String`:
 return the owned value as-is. `&[u8]` is also accepted, with a copy into a Vec.
 
-`Module::new` now passes `Vec<u8>` to handwritten checked parsers. If a parser
-has an explicitly annotated `bytes: &[u8]` parameter, change it to `Vec<u8>`:
+Handwritten checked parsers now receive `Vec<u8>`. Change explicit
+`bytes: &[u8]` parameters to `bytes: Vec<u8>`. To keep the original error,
+register a typed parser.
 
 ```rust,ignore
-Module::new::<Hud>("ui/hud.ftl", |locale, bytes| {
-    Hud::new(locale, bytes).map_err(|error| error.to_string())
-})
+Module::new_with_error::<Hud, _>("ui/hud.ftl", Hud::new)
 ```
 
 Pass the Vec into an ownership-aware parser, or borrow it locally, for example
 `std::str::from_utf8(&bytes)`. The constructor still only registers the parser;
 source acquisition and parsing happen when the module is requested.
-Generated providers already use this contract. See
+The typed constructor preserves the parser error. For parsers returning
+`String`, keep `Module::new::<Hud>`. Generated providers use the typed constructor. See
 [custom byte sources](../runtime.md#custom-byte-sources) for source configuration
 and error handling.
 
-Async scheduling, cancellation, retries and publication retain their contracts.
-Callback futures must be nonblocking. from_bytes keeps shared input for reuse,
+Callback futures must be nonblocking. `from_bytes` keeps shared input for reuse,
 and embedded input remains static; each supplies an owned copy for parsing.
 This removes a temporary full-source copy for fresh buffers and does not change
 rendered-output cache policy.
@@ -112,9 +111,9 @@ rendered-output cache policy.
 
 `Localized` still requires an application-supplied target; no initialization hook
 or `Default` requirement was added. If the target is missing, the runtime warns
-and removes the orphaned binding; it does not create the target. Loading modes,
-provider registration, startup,
-locale preparation/commit and the binding lifecycle keep their existing contracts.
+and removes the orphaned binding.
+Check [startup, locale publication and typed failures](migration-0.5.0.md)
+even if the application compiles after updating the parsers.
 
 Run cargo test --locked in the application, then test one language change,
 structured text, a compatible reload and rejection/recovery of invalid input.

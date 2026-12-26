@@ -1,14 +1,14 @@
-# Migrate from bevy_fluent_typed 0.2.1 to 0.5.0
+# Migrate from bevy_fluent_typed 0.2.1 to 0.6.0
 
-[Migration Guide](README.md)
+[Migration Guide](README.md) · [Review the 0.6.0 behavior and API changes](migration-0.5.0.md)
 
-Also apply the [0.4.0 → 0.5.0 changes](migration-0.4.0.md): structured
-message names, owned parser inputs and stricter translation validation.
+Apply the [structured message, parser and validation changes](migration-0.4.0.md)
+alongside the steps below.
 
 Also apply the [explicit target and Msg migration](migration-0.3.1.md) when replacing older text bindings.
 
 This guide covers generation paths and selective embedding. The current runtime
-0.5.0 defaults to Lazy; explicit Full/Manual loading remains available. See
+0.6.0 defaults to Lazy. Explicit Full and Manual loading remain available. See
 [automatic loading](migration-0.2.2.md#adopt-automatic-module-loading) for the default
 change and [resource registration](migration-0.3.0.md#register-required-catalog-consumers-normally)
 for native systems and older-backend registration helpers.
@@ -17,13 +17,13 @@ for native systems and older-backend registration helpers.
 
 ```toml
 [dependencies]
-bevy_fluent_typed = { version = "0.5.0", features = ["codegen"] }
+bevy_fluent_typed = { version = "0.6.0", features = ["codegen"] }
 
 [build-dependencies]
-bevy_fluent_typed = { version = "0.5.0", default-features = false, features = ["build"] }
+bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["build"] }
 ```
 
-These dependency snippets target runtime 0.5.0. Follow the
+These dependency snippets target runtime 0.6.0. Follow the
 [loading and backend migration](migration-0.2.2.md) to select Bevy 0.20 or retain an older backend.
 The facade requires generator 0.3.0; no separate bridge package is needed.
 Keep `bevy_fluent_typed::build()` in
@@ -90,8 +90,9 @@ Leaf-name helper macros and selector expression arguments are removed.
 
 Embedding includes only selected source bytes, including in debug builds.
 Lazy consumers or explicit Full/Manual govern parsing and module lifetime; selected static bytes remain
-for the executable's lifetime. Byte inputs and native resource waiting retain
-their APIs; follow [language switching](migration-0.2.2.md#let-language-changes-finish-automatically)
+for the executable's lifetime.
+Check the [new byte source and error contracts](migration-0.5.0.md#update-loaders-and-error-handlers).
+Follow [language switching](migration-0.2.2.md#let-language-changes-finish-automatically)
 for the active-until-ready `set_locale` contract. Test file/ZIP origins and locale
 switches after migration. See the [changelog](../../CHANGELOG.md).
 

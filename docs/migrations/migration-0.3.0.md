@@ -1,18 +1,18 @@
-# Migrate from bevy_fluent_typed 0.3.0 to 0.5.0
+# Migrate from bevy_fluent_typed 0.3.0 to 0.6.0
 
-[Migration Guide](README.md)
+[Migration Guide](README.md) · [Review the 0.6.0 behavior and API changes](migration-0.5.0.md)
 
-Also apply the [0.4.0 → 0.5.0 changes](migration-0.4.0.md): structured
-message names, owned parser inputs and stricter translation validation.
+Apply the [structured message, parser and validation changes](migration-0.4.0.md)
+alongside the steps below.
 
 Also apply the [explicit target and Msg migration](migration-0.3.1.md) when replacing older text bindings.
 
-Runtime 0.5.0 retains the loading modes and uses generator 0.3.0. Handwritten
+Runtime 0.6.0 retains the loading modes and uses generator 0.3.0. Handwritten
 module parsers now receive owned buffers; structured message names also change,
 as described in the linked 0.4.0 migration.
-On Bevy 0.19/0.20, catalog consumers now use ordinary native system registration.
-Rust 1.97.1 remains the minimum. Bevy 0.16–0.18 remain supported, with
-their existing registration helpers for direct catalog demand and readiness.
+On Bevy 0.18–0.20, catalog consumers now use ordinary native system registration.
+Rust 1.97.1 remains the minimum. Bevy 0.16.1 and 0.17 retain
+their registration helpers for direct catalog demand and readiness.
 
 ## Register required catalog consumers normally
 
@@ -26,7 +26,7 @@ app.add_systems(Update, localized(update_buttons).run_if(screen_is_open));
 app.add_localized_startup_systems(setup_hud);
 ```
 
-After, on Bevy 0.19/0.20:
+Use ordinary Bevy registration on 0.18–0.20.
 
 ```rust,ignore
 app.add_systems(Update, update_hud);
@@ -43,8 +43,8 @@ already initialized systems retain their previous behavior. Custom schedules nee
 an App update to discover them before their first manual run.
 
 `LocalizationAppExt`, `localized` and `IntoLocalizedSystems` are removed on
-Bevy 0.19/0.20, including their independent Update-based startup helper. Replace
-their imports and registrations on those backends. On Bevy 0.16–0.18 the helpers
+Bevy 0.18–0.20, including their independent Update-based startup helper. Replace
+their imports and registrations on those backends. On Bevy 0.16.1 and 0.17 the helpers
 remain available: direct required `Res<Scope>` parameters request catalogs in Lazy
 and wait for readiness. `add_localized_startup_systems` runs once in Update; it
 does not preserve native startup phases or original function ordering. See the
@@ -53,7 +53,7 @@ does not preserve native startup phases or original function ordering. See the
 
 ## Account for deferred startup
 
-The default startup policy changes to **Deferred** on Bevy 0.19/0.20.
+The default startup policy changes to **Deferred** on Bevy 0.18–0.20.
 Independent steps execute once; catalog consumers and their declared dependents
 wait. `PostStartup` follows completed Startup. Original function ordering, sets
 and deferred commands remain available. Completed steps do not rerun after locale
@@ -90,9 +90,9 @@ are accepted; contradictory choices and changes after startup begins are rejecte
 
 Bevy exposes identical scheduler read metadata for `Res<Scope>` and
 `Option<Res<Scope>>`; ordinary optional reads are therefore conservatively treated
-as consumers on Bevy 0.19/0.20. An observer that must run while absent can use
+as consumers on Bevy 0.18–0.20. An observer that must run while absent can use
 `Option<PassiveCatalog<Scope>>`, which immediately receives `None` without requesting
-or retaining the module. Broad World inspection stays passive. On Bevy 0.16–0.18,
+or retaining the module. Broad World inspection stays passive. On Bevy 0.16.1 and 0.17,
 native `Option<Res<Scope>>` remains passive because there is no resource-read discovery.
 
 ## Update both dependency entries
@@ -100,12 +100,12 @@ native `Option<Res<Scope>>` remains passive because there is no resource-read di
 ```toml
 [dependencies]
 bevy = "0.20"
-bevy_fluent_typed = { version = "0.5.0", features = ["codegen"] }
+bevy_fluent_typed = { version = "0.6.0", features = ["codegen"] }
 
 [build-dependencies]
-bevy_fluent_typed = { version = "0.5.0", default-features = false, features = ["build"] }
+bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["build"] }
 ```
 
-To retain Bevy 0.19, disable normal-dependency defaults and enable `bevy-0-19`
-alongside `codegen`. Leave the build-only dependency unchanged. The default
-Deferred policy needs no explicit startup plugin or new generator dependency.
+For Bevy 0.18 or 0.19, disable normal-dependency defaults and enable
+`bevy-0-18` or `bevy-0-19` alongside `codegen`. Leave the build-only dependency
+unchanged. The default Deferred policy needs no explicit startup plugin or new generator dependency.

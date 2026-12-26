@@ -1,15 +1,13 @@
-# Migrate from bevy_fluent_typed 0.3.1 to 0.5.0
+# Migrate from bevy_fluent_typed 0.3.1 to 0.6.0
 
-[Migration Guide](README.md)
+[Migration Guide](README.md) · [Review the 0.6.0 behavior and API changes](migration-0.5.0.md)
 
-Also apply the [0.4.0 → 0.5.0 changes](migration-0.4.0.md): structured
-message names, owned parser inputs and stricter translation validation.
+Apply the [structured message, parser and validation changes](migration-0.4.0.md)
+alongside the steps below.
 
-This migration replaces implicit text targets with explicit bindings. Loading
-modes and startup strategies retain their behavior. Rust 1.97.1 remains the
-minimum; select one supported Bevy backend (0.16.1–0.20). The generator is now
-0.3.0; apply the linked changes to generated calls and handwritten parsers.
-Startup configuration now belongs exclusively to `LocalizationStartupPlugin`.
+This migration replaces implicit text targets with explicit bindings.
+Rust 1.97.1 remains the minimum. Select one supported Bevy backend
+(0.16.1–0.20). The generator is now 0.3.0.
 The [changelog](../../CHANGELOG.md) records the changes in each release.
 
 ## Update both dependency entries
@@ -17,10 +15,10 @@ The [changelog](../../CHANGELOG.md) records the changes in each release.
 ```toml
 [dependencies]
 bevy = "0.20"
-bevy_fluent_typed = { version = "0.5.0", features = ["codegen"] }
+bevy_fluent_typed = { version = "0.6.0", features = ["codegen"] }
 
 [build-dependencies]
-bevy_fluent_typed = { version = "0.5.0", default-features = false, features = ["build"] }
+bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["build"] }
 ```
 
 Select another Bevy backend on the normal dependency with defaults disabled,
@@ -30,8 +28,9 @@ generation call and `translations!` declaration do not change.
 
 ## Configure startup through the application plugin
 
-On Bevy 0.19/0.20, replace the removed startup builders on `LocalizationPlugin`
-with the App-wide `LocalizationStartupPlugin`. Source plugins inherit its policy.
+On Bevy 0.19 and 0.20, replace the removed startup builders on
+`LocalizationPlugin` with the App-wide `LocalizationStartupPlugin`.
+The same App-wide policy now applies on Bevy 0.18. Source plugins inherit it.
 
 Before:
 
@@ -58,8 +57,8 @@ Keep the selected systems in `.in_set(AppStartup)`.
 The startup plugin can precede or follow source plugins, before the first App
 update. With no explicit startup plugin, the existing Deferred fallback remains.
 All roots share one coordinator. Matching explicit startup plugins are accepted;
-contradictory choices and changes after startup begins are rejected. Loading modes
-and execution policies are unchanged. See [startup strategies](../runtime.md#startup-strategies).
+contradictory choices and changes after startup begins are rejected.
+See [startup strategies](../runtime.md#startup-strategies).
 
 ## Check duplicate catalog registration during setup
 
@@ -206,5 +205,5 @@ iteration order; structural `apply` callbacks remain sequential. See the
 Run `cargo check` and the application's tests after changing imports and target
 types. Exercise a locale switch, changed message arguments, ordinary target edits
 and target removal/reinsertion. Check visible text and accessibility bindings
-independently. The [runnable binding example](../../examples/bindings) covers the
+independently. The [runnable binding example](../../examples/bindings/README.md) covers the
 shared target API; its README states the scenarios and verification limits.

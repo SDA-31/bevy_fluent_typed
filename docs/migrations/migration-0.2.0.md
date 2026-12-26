@@ -1,13 +1,13 @@
-# Migrate from bevy_fluent_typed 0.2.0 to 0.5.0
+# Migrate from bevy_fluent_typed 0.2.0 to 0.6.0
 
-[Migration Guide](README.md)
+[Migration Guide](README.md) · [Review the 0.6.0 behavior and API changes](migration-0.5.0.md)
 
-Also apply the [0.4.0 → 0.5.0 changes](migration-0.4.0.md): structured
-message names, owned parser inputs and stricter translation validation.
+Apply the [structured message, parser and validation changes](migration-0.4.0.md)
+alongside the steps below.
 
 Also apply the [explicit target and Msg migration](migration-0.3.1.md) when replacing older text bindings.
 
-Use runtime 0.5.0 with matching normal and build dependencies. On Bevy 0.19/0.20,
+Use runtime 0.6.0 with matching normal and build dependencies. On Bevy 0.18–0.20,
 ordinary registrations discover catalog demand and wait for native `Res<Scope>`:
 
 ```rust,ignore
@@ -36,11 +36,11 @@ discovery boundaries, passive observers and older-backend registration helpers.
 
 ## Older Bevy backends
 
-Bevy 0.16–0.18 retain `LocalizationAppExt` and `localized` for direct required
+Bevy 0.16.1 and 0.17 retain `LocalizationAppExt` and `localized` for direct required
 catalog reads, including automatic Lazy demand and readiness. Their one-time
 helper runs in Update; native one-shot startup does not retry an absent catalog. See the [older-backend recipe](../../GUIDE.md#older-bevy-backends).
 `Localized` still loads and retains its scope automatically in Lazy on all
-backends. The scheduling helpers are absent on Bevy 0.19/0.20.
+backends. The scheduling helpers are absent on Bevy 0.18–0.20.
 
 ## Keep explicit loading when intended
 
