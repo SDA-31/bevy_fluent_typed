@@ -9,15 +9,16 @@ Read the behavior changes first, even if the application still compiles.
 
 ### Check regional catalogs
 
-The generator now resolves missing regional translations during the build.
-To require a complete translation for a locale, set `inheritance = "root"`
-in its `[locales.<tag>]` table. Check existing locale tables and any exhaustive
-matches on the generated `Locale` enum. A table can now add a locale even
-without its own directory.
+The generator can now fill gaps in regional translations at build time.
+If a missing translation should fail the build, review the generator's
+[locale inheritance settings](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/locale-inheritance.md#choose-a-parent).
+Check exhaustive matches on the generated `Locale` enum. A locale declared
+in the manifest can now appear in the enum without its own directory.
 
 Set `translations-directory` explicitly in `localization.toml`. Use `"."` if
-your language folders sit beside that file. Set `default-language` to the
-desired startup language. Keep typed annotations in `source-language`.
+your language folders sit beside that file. Check that `default-language` selects the
+[intended startup language](../build.md#manifest-configuration).
+Keep typed annotations in `source-language`.
 
 For partial catalogs, [package complete files](../build.md#verify-a-language-pack)
 for Bevy's asset loader or use `embed_manifest!`. The runtime loads the selected

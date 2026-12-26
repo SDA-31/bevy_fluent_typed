@@ -29,10 +29,8 @@ For directory `translations`, a request for the quickstart's English
 The TOML need not exist in that source: parsing has already supplied the contract.
 Runtime directory/origin may differ from build inputs. Source/default language
 metadata must be compatible with the compiled schema. Paths are validated and
-mapped exactly. The loader reads each requested locale's complete file.
-If you prepare a regional translation from parent locales before distribution,
-the runtime needs only the resulting module for that locale. A missing requested
-file fails the load. It never triggers a search for a parent language.
+mapped exactly. Each request reads one complete module for the selected locale.
+If the file is missing, the load fails even if a parent locale is available.
 
 The source owns transport, decompression, caching and change notifications.
 Archive support requires an appropriate reader; a source name is not a built-in

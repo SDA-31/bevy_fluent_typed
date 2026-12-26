@@ -6,11 +6,14 @@
 [![MSRV](https://img.shields.io/crates/msrv/bevy_fluent_typed)](https://crates.io/crates/bevy_fluent_typed)
 [![License](https://img.shields.io/crates/l/bevy_fluent_typed)](LICENSE)
 
-Typed Fluent messages for Bevy, built on
-[fluent-typed](https://github.com/akesson/fluent-typed).
-The optional [fluent_typed_codegen](https://github.com/SDA-31/fluent_typed_codegen)
-dependency generates typed accessors in `build.rs`. Load translations through
-Bevy's asset system or explicitly embed them.
+`bevy_fluent_typed` brings [fluent-typed](https://github.com/akesson/fluent-typed)
+catalogs into Bevy ECS. Read a catalog in a system with `Res<T>` or attach
+`Localized` to a text entity to update it when the language changes.
+
+This quickstart uses [fluent_typed_codegen](https://github.com/SDA-31/fluent_typed_codegen)
+to generate typed message accessors in `build.rs`. You can also
+[provide your own catalogs](GUIDE.md#without-code-generation)
+and use the same ECS integration without the generator.
 
 ## Contents
 
@@ -79,8 +82,8 @@ title = Ready
 ```
 
 This generates `texts::presentation::Hud` with a typed `msg_title()` accessor.
-Set `default-language` to choose the startup language. For regional overrides,
-see [manifest configuration](docs/build.md#manifest-configuration).
+To change the startup language, set `default-language` in
+[`localization.toml`](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/configuration.md#catalog-settings).
 
 ## Run a complete application
 
@@ -301,29 +304,36 @@ transports, fonts and shaping remain application responsibilities.
 
 ## Where to go next
 
+- [Typed accessors](examples/codegen/README.md) let you call `greeting.msg_hello()`
+  from a Bevy system or a text binding.
 - [Loading guide](GUIDE.md): automatic lifetime, manual modes, typed resources, deferred text,
   language switching, hot reload and migration.
 - [Change language](GUIDE.md#change-language-and-reload-files) automatically or
   [wait for an animation](GUIDE.md#confirm-after-an-animation).
 - [Preload a future screen](GUIDE.md#preload-a-future-screen) before its first binding exists.
 - [Loading progress](GUIDE.md#observe-loading-progress) covers optional progress subtrees and module details.
+- [Number formatting](docs/formatting.md) shows how to pass localized numbers to Fluent.
+  Run the [ICU4X example](examples/icu/README.md) to see decimals and percentages
+  update when the language changes.
 - [BSN scenes](docs/bsn.md): typed bindings and text spans in Bevy 0.19 and 0.20 scenes.
 - [Custom asset sources](docs/asset-sources.md): archives, network-backed readers
   and named Bevy sources.
-- [Number formatting](docs/formatting.md): application-owned ICU4X formatters.
 - [Build API](docs/build.md) covers explicit generation, feature isolation and
   [checking a language pack](docs/build.md#verify-a-language-pack).
+- [Generated catalog API](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/catalogs.md) explains how
+  `fluent_typed_codegen` names modules and accessors. See its
+  [Rust API reference](https://docs.rs/fluent_typed_codegen/) for details.
 - [Migration Guide](docs/migrations/README.md): choose the upgrade path from your current version.
 - [Custom bindings](docs/bindings.md): custom components, semantic names and provider cache policies.
 - [Performance](docs/performance.md): skipped work, cache tradeoffs and measured costs.
 - [Changelog](CHANGELOG.md): notable changes grouped by release.
 
-Runnable headless examples live in [examples/codegen](examples/codegen),
-[examples/no_codegen](examples/no_codegen), [examples/minimal](examples/minimal),
-[examples/icu](examples/icu), [examples/asset_source](examples/asset_source),
-[examples/bsn](examples/bsn) and [examples/bindings](examples/bindings).
-Their README commands start from a checkout of this repository. Their local path
-dependencies test that checkout; use the registry setup above for your application.
+Other runnable examples cover [handwritten catalogs](examples/no_codegen),
+[live edits](examples/minimal), [custom asset sources](examples/asset_source),
+[BSN scenes](examples/bsn) and [component bindings](examples/bindings).
+Run each example's README commands from a checkout of this repository.
+Use the [registry setup](#setup) for your own application.
+
 The [compatibility runner](tools/compatibility/README.md) is for maintainers.
 CI checks PRs and pushes to `main`, skipping
 changes confined to `CHANGELOG.md`. Tag pushes and manual runs still execute checks.

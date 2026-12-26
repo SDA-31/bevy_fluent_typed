@@ -1,8 +1,11 @@
-Typed Fluent messages for Bevy, built on
-[fluent-typed](https://github.com/akesson/fluent-typed).
-The optional [fluent_typed_codegen](https://github.com/SDA-31/fluent_typed_codegen)
-dependency generates typed accessors in `build.rs`. Load translations through
-Bevy's asset system or explicitly embed them.
+`bevy_fluent_typed` brings [fluent-typed](https://github.com/akesson/fluent-typed)
+catalogs into Bevy ECS. Read a catalog in a system with `Res<T>` or attach
+`Localized` to a text entity to update it when the language changes.
+
+This quickstart uses [fluent_typed_codegen](https://github.com/SDA-31/fluent_typed_codegen)
+to generate typed message accessors in `build.rs`. You can also
+[provide your own catalogs](https://github.com/SDA-31/bevy_fluent_typed/blob/main/GUIDE.md#without-code-generation)
+and use the same ECS integration without the generator.
 
 ## Setup
 
@@ -58,8 +61,8 @@ title = Ready
 ```
 
 This generates `texts::presentation::Hud` with a typed `msg_title()` accessor.
-Set `default-language` to choose the startup language. For regional overrides,
-see [manifest configuration](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/build.md#manifest-configuration).
+To change the startup language, set `default-language` in
+[`localization.toml`](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/configuration.md#catalog-settings).
 
 ## Run a complete application
 
@@ -222,12 +225,20 @@ the plugin retains those buffers. See
 [without code generation](https://github.com/SDA-31/bevy_fluent_typed/blob/main/GUIDE.md#without-code-generation)
 for a minimal runtime and a handwritten provider.
 
-## Further reading
+## Where to go next
 
+- [Typed accessors](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/codegen/README.md) let you call `greeting.msg_hello()`
+  from a Bevy system or a text binding.
 - [Loading guide](https://github.com/SDA-31/bevy_fluent_typed/blob/main/GUIDE.md): automatic module lifetime, manual modes and headless applications.
+- [Number formatting](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/formatting.md) shows how to pass localized numbers to Fluent.
+  Run the [ICU4X example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/icu/README.md) to see decimals and percentages
+  update when the language changes.
 - [BSN and text spans](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/bsn.md): use the same binding on scene text and child spans.
 - [Loading progress](https://github.com/SDA-31/bevy_fluent_typed/blob/main/GUIDE.md#observe-loading-progress): optional native progress subtrees and module details.
 - [Custom bindings](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/bindings.md): custom components, semantic labels and provider cache policies.
 - [Performance](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/performance.md): skipped work, cache tradeoffs and measured costs.
+- [Generated catalog API](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/catalogs.md) explains how
+  `fluent_typed_codegen` names modules and accessors. See its
+  [Rust API reference](https://docs.rs/fluent_typed_codegen/) for details.
 - [Migration Guide](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/migrations/README.md): choose the upgrade path from your current version.
 - [Changelog](https://github.com/SDA-31/bevy_fluent_typed/blob/main/CHANGELOG.md).

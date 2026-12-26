@@ -1,54 +1,53 @@
 # ICU4X formatters as Bevy resources
 
-A headless application that creates Decimal and percentage formatters once per
-catalog locale, shares them through a Bevy resource, and injects them into
-deferred `Localized<Text, texts::presentation::Hud>` bindings. English documentation and source-language FTL;
-English, Spanish, Russian and Arabic translations. No window, fonts or GPU needed.
+Switch languages and watch the same two Bevy entities display a damage
+amount and a percentage. The application uses ICU4X to format each value.
+Fluent supplies the surrounding words.
 
-The example adds ICU4X formatters as application dependencies. It uses the
-standard `bevy_fluent_typed` API to pass formatted strings to Fluent.
+| Language | UI text (`Text`) | World text (`Text2d`) |
+| --- | --- | --- |
+| English | Damage: 12,345.60 | Chance: 12.5% |
+| Spanish | Daño: 12.345,60 | Probabilidad: 12,5 % |
 
 ## Run
 
-From a checkout of this repository:
-
-When editing both libraries, configure the [local generator override](../../docs/build.md#work-on-local-checkouts).
-For a new application using this API, follow the [root quickstart](../../README.md#setup).
+Run these commands from the repository root. The program prints the labels
+in Arabic, English, Spanish and Russian without opening a window.
 
 ```sh
 cargo run --manifest-path examples/icu/Cargo.toml
 cargo test --manifest-path examples/icu/Cargo.toml
 ```
 
-Use `--locked --offline` after the initial dependency resolution. In the enclosing
-development workspace the package is named `localization-icu-example`.
-Repository-local paths in Cargo.toml test this checkout; external applications
-use the runtime's [application setup](../../README.md#setup).
-The build script explicitly calls `bevy_fluent_typed::build()`.
-
-Assets are ordinary modular FTL under
-`assets/localizations/translations/{en,es,ru,ar}/presentation/hud.ftl`.
-The generated tree exposes `texts::presentation::Hud` and
-`catalog.presentation().hud().msg_damage(text)`. Both displayed arguments are
-annotated `(String)` in English. The percent argument contains its own ICU-owned
-symbol and spacing; the FTL adds only the surrounding translated label.
-
 ## Follow the source
 
-- [main.rs](src/main.rs) registers the plugin and resource once, then changes
-  locales and reads the existing UI/world entities.
-- [formatting.rs](src/formatting.rs) owns the resource and binding implementation;
-  the library's Rustdoc links here instead of embedding the example's source.
-- [tests/formatting.rs](tests/formatting.rs) checks real `Text` / `Text2d` output, exact large
-  decimals, visible zeros, ratio scaling, Arabic digits and formatter replacement.
+1. Open [hud.ftl](assets/localizations/translations/en/presentation/hud.ftl).
+   Both messages declare `$value` as a `String`. The percentage includes the
+   sign and any spaces, so the translator only places `{ $value }` in the label.
+2. In [main.rs](src/main.rs), the app creates `NumberFormats` once and inserts
+   it as a Bevy resource. `spawn_labels` receives it through `Res<NumberFormats>`.
+3. In [formatting.rs](src/formatting.rs), `damage_text` captures the original
+   decimal and an `Arc` shared by the bindings. Each time the binding runs,
+   it selects the formatter for `catalog.locale()` and passes the resulting
+   string to `catalog.msg_damage(text)`.
+4. In the same file, `chance_text` converts the ratio `0.125` to `12.5`
+   percent and calls `catalog.msg_chance(text)` with the formatted percentage.
+   [tests/formatting.rs](tests/formatting.rs) checks both labels after a
+   language switch and verifies that the entity IDs stay the same.
 
-`Res<NumberFormats>` is injected into the spawning system. Bindings capture an
-`Arc` of the full locale map and their original numeric values, not a borrowed
-`Res`, a preformatted string, or one formatter for the old language. On language
-changes or accepted catalog reloads the runtime rerenders using the current
-catalog. Default Lazy requests and retains the HUD while its bound entities
-exist; it does not require manual loading calls. The closure selects the matching
-formatter by `catalog.locale()`.
+[build.rs](build.rs) generates the typed `texts::presentation::Hud` catalog
+through `bevy_fluent_typed::build()`. See the [first example](../codegen/README.md)
+for the steps from a message key to a Rust method. [Cargo.toml](Cargo.toml)
+lists the ICU4X dependencies the application uses. For your own project,
+follow the [registry setup](../../README.md#setup). When working on both
+libraries, see the [local generator override](../../docs/build.md#work-on-local-checkouts).
+
+## Language and value changes
+
+In the default Lazy mode, the bindings keep the HUD loaded while the labels
+exist. Language changes and accepted catalog reloads rerun the bindings
+with the current catalog.
+
 For Arabic the application explicitly selects `ar-EG-u-nu-arab`; the catalog
 language remains `ar`. Real applications can configure their own regional and
 numbering-system preferences without deriving currency or units from a language.

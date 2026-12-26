@@ -1,49 +1,55 @@
 # Minimal example: codegen
 
-One Fluent module, three languages, typed `texts::ui::Greeting` resources.
-The program prints English, Spanish and Russian greetings, then exits. No window,
-GPU, watcher loop or extra test catalogs are needed.
+Follow one message from `hello = Hello!` to `greeting.msg_hello()`.
+The example binds it to a Bevy `Text` entity, switches languages and prints
+the greeting from the same catalog resource. It runs without a window or GPU.
 
-When editing both libraries, configure the [local generator override](../../docs/build.md#work-on-local-checkouts).
-For a new application using this API, follow the [root quickstart](../../README.md#setup).
+## Run
+
+Run these commands from the repository root.
 
 ```sh
 cargo run --manifest-path examples/codegen/Cargo.toml --bin localization-codegen-example
 cargo test --manifest-path examples/codegen/Cargo.toml
 ```
 
-Run these from the runtime repository. In an enclosing workspace you can also use
-`cargo run -p localization-codegen-example --bin localization-codegen-example`. For Bevy 0.16.1–0.19,
-disable defaults and add the matching `bevy-0-16` / `bevy-0-17` / `bevy-0-18` /
-`bevy-0-19` to the **normal dependency** features in Cargo.toml.
-Leave the build-dependency unchanged. The required-resource byte validation test
-uses native registration on 0.18–0.20. Bevy 0.16.1 and 0.17 need the
-[registration helpers](../../GUIDE.md#older-bevy-backends), which the maintainer
-runner applies only in copied fixtures.
+The program prints the English, Spanish and Russian greetings, then exits.
+[tests/output.rs](tests/output.rs) checks all three lines.
 
-The complete setup is [Cargo.toml](Cargo.toml), the explicit generation call in
-[build.rs](build.rs), [src/main.rs](src/main.rs), and
-[assets/localizations](assets/localizations). It needs only the runtime's `codegen`
-feature and the **same crate** as an explicit build-dependency, with defaults
-disabled and feature `build`. Generation runs only when
-build.rs calls `bevy_fluent_typed::build()`. The `translations!` macro
-only includes that generated output; it does not scan or write files. The example
-uses the public build facade. The local path tests this checkout.
+## Follow a message from Fluent to Bevy
 
-`assets/localizations/translations/en/ui/greeting.ftl` becomes
-`texts::ui::Greeting`. Asset paths and discovery come from the manifest and TOML,
-not from a language list in build.rs. The build facade validates sources and explicitly
-registers file/directory changes with Cargo. Its generator runs in the host build
-graph, not inside the application. See [the guide](../../README.md#setup).
+1. Open [greeting.ftl](assets/localizations/translations/en/ui/greeting.ftl).
+   The path `ui/greeting.ftl` gives the catalog its type, `texts::ui::Greeting`.
+   The message key `hello` gives it the method `msg_hello()`.
+2. [Cargo.toml](Cargo.toml) points to [localization.toml](assets/localizations/localization.toml).
+   [build.rs](build.rs) calls `bevy_fluent_typed::build()`, which runs
+   [fluent_typed_codegen](https://github.com/SDA-31/fluent_typed_codegen)
+   to generate the Rust API. The example uses `bevy_fluent_typed` for both
+   dependencies. Enable `build` alone on the build dependency and `codegen`
+   on the normal dependency.
+3. In [main.rs](src/main.rs), `translations!` includes the generated code
+   and `embed_manifest!` bundles the translation files. The plugin loads
+   `Greeting` when the `Localized` binding requests it.
+4. On each language change, the binding calls `greeting.msg_hello()` again
+   to update the existing text. The program also reads `Greeting` directly
+   from the ECS world to print the translation.
 
-For a generator-free provider see [no_codegen](../no_codegen). For deferred
-messages, typed arguments and live edits see the larger [integration suite](../minimal).
+For naming rules, see the generator's
+[Generated catalog API](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/catalogs.md#naming-and-references).
+For a message that takes an argument, follow the [ICU4X example](../icu/README.md).
+You can also [write your own catalog](../no_codegen) or try [live edits](../minimal).
 
-The application declares `const EMBEDDED = Translations;` inside
-`texts::embed_manifest!`, passes that manifest to the plugin and parses the
-selected language when its inserted `Localized<Text, Greeting>` needs it during an update. [tests/output.rs](tests/output.rs) checks the executable's three greetings; there is no test collection wrapper in main.
+## Use this setup in your project
 
-[MIT](LICENSE).
+The local dependency in this example tests the current checkout. For a new
+application, follow the [registry setup](../../README.md#setup). When editing
+both libraries, configure the [local generator override](../../docs/build.md#work-on-local-checkouts).
+
+For Bevy 0.16.1–0.19, disable defaults and select the matching backend on the
+normal dependency. Leave the build dependency unchanged. The required-resource
+byte validation test uses native registration on 0.18–0.20. Bevy 0.16.1 and
+0.17 need [registration helpers](../../GUIDE.md#older-bevy-backends), which
+the maintainer runner applies only to its copies of the example.
 
 ## Supply your own bytes
 
@@ -137,3 +143,5 @@ The [owned-source integration test](tests/owned_source.rs) demonstrates passing
 application-acquired buffers through generated checked parsers without AssetServer,
 including live language changes. `from_loader` transfers fresh buffers;
 retained shared input remains the purpose of the separate `bytes` example.
+
+[MIT](LICENSE).
