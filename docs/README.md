@@ -58,19 +58,24 @@ With [bevy_fluent 0.16.0](https://docs.rs/crate/bevy_fluent/0.16.0), a system ca
 look up the same key at runtime with `localization.content("title")`. The lookup
 follows the configured fallback chain. Your system writes the result to the UI.
 
-### ES Fluent
+## ES Fluent
 
-[ES Fluent 0.23.0](https://docs.rs/crate/es-fluent/0.23.0) starts with a Rust
-message type. For example, derive `EsFluent` on `WelcomeMessage` with fields
-`name` and `count`. The CLI generates a `welcome_message` entry with `$name`
-and `$count` in the fallback FTL file. Translators edit the wording there.
+Where do you define a greeting and its arguments?
 
-The same message types can serve apps with different managers for Bevy,
-Dioxus or embedded translations.
-With [es-fluent-manager-bevy 0.23.0](https://docs.rs/crate/es-fluent-manager-bevy/0.23.0),
-a system can call `i18n.localize_message(&message)` through `BevyI18n`.
-For a label that follows language changes, derive `BevyFluentText` on the
-message type and attach `FluentText<WelcomeMessage>` alongside `Text`.
+**Fluent → Rust** with `bevy_fluent_typed` and `codegen`. Write
+`hello = Hello, { $name }!` in [hud.ftl](../examples/bsn/assets/localizations/translations/en/presentation/hud.ftl).
+The build script uses `fluent_typed_codegen` to generate the `Hud` catalog
+and its typed `msg_hello` method. Your system calls `hud.msg_hello("Ada")`.
+
+**Rust → Fluent** with [ES Fluent 0.23.0](https://docs.rs/crate/es-fluent/0.23.0).
+Define a Rust struct `Hello` with a `name: String` field and derive `EsFluent`.
+The CLI generates the `hello` entry and its `$name` placeholder in the fallback
+FTL file. Translators supply the wording.
+
+The Rust message type can be used with different managers. In Bevy,
+[es-fluent-manager-bevy](https://docs.rs/crate/es-fluent-manager-bevy/0.23.0)
+can update a `Text` component from `FluentText<Hello>` when the language changes.
+Derive `BevyFluentText` on `Hello` to register it.
 
 ## Reference
 

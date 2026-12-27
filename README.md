@@ -212,7 +212,7 @@ can panic during formatting. Keep them at the top level in the same order across
   See [number formatting](docs/formatting.md) and the [runnable example](examples/icu/README.md).
 - [Custom bindings](docs/bindings.md) update your own components.
 - [Handwritten catalogs](GUIDE.md#without-code-generation) use the ECS integration without the generator.
-- Compare [Fluent integrations for Bevy](docs/README.md#fluent-integrations-for-bevy) by how you author messages.
+- See how [bevy_fluent and bevy_fluent_typed](docs/README.md#fluent-integrations-for-bevy) read the same Fluent message.
 
 ## License
 
