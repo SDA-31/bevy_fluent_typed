@@ -7,6 +7,8 @@ pins the consumer's selected official Bevy packages to the requested release, th
   reload and missing-module recovery, and actual text-detector ordering.
 - [Generated consumer tests](../../tests/consumer), including multi-file filesystem watcher reloads.
 - The [minimal application](../../examples/minimal) and both [live reload binaries](../../examples/live_reload).
+  The fixture sets `default-language = "es"` to verify that `typed_resources`
+  still starts in English and switches to Spanish.
 - Generated and handwritten catalogs, including generator-free byte input and actual resource/Text
   values after switching through all three languages.
 - The standalone ICU resource example: Decimal and percentage formatters,

@@ -110,11 +110,14 @@ enum Source<C: FluentCatalog> {
 /// for direct catalog parameters. With native registration on these
 /// versions, the application manages loading and readiness.
 ///
+/// On Bevy 0.18–0.20, `Option<Res<Hud>>` normally waits for the HUD just like
+/// `Res<Hud>`. In [`Lazy`] both request the HUD. In [`crate::Manual`] the
+/// application must request it first. With `StartupStrategy::Native`, startup
+/// systems neither request nor wait for catalogs. An optional read can return
+/// `None` on its only run. Recurring systems keep their usual behavior.
+///
 /// To observe a catalog without loading it, use `Option<PassiveCatalog<Hud>>`
-/// or inspect the world. On Bevy 0.18–0.20, plain `Option<Res<Hud>>`
-/// waits for the HUD just like `Res<Hud>`. In [`Lazy`] both request the HUD.
-/// In [`crate::Manual`] the application must request it first.
-/// See [`crate::PassiveCatalog`] for details.
+/// or inspect the world. See [`crate::PassiveCatalog`] for details.
 pub struct LocalizationPlugin<C: FluentCatalog, M: LoadingMode = Lazy> {
 	source: Source<C>,
 	cache_policy: CachePolicy,

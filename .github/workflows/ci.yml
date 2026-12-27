@@ -268,7 +268,7 @@ jobs:
       - name: Read the generator revision from Cargo.lock
         id: generator
         run: |
-          revision=$(sed -n 's|^source = "git+https://github\.com/SDA-31/fluent_typed_codegen\.git?.*#\([0-9a-f]*\)"$|\1|p' Cargo.lock)
+          revision=$(sed -n 's|^source = "git+https://github\.com/SDA-31/fluent_typed_codegen\.git?.*#\([0-9a-f]*\)"[[:space:]]*$|\1|p' Cargo.lock)
           [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
       - name: Check out the pinned generator

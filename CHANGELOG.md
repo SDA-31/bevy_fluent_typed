@@ -23,6 +23,9 @@ See the [migration from 0.5.0](docs/migrations/migration-0.5.0.md) for the
 
 ### Changed
 
+- **Breaking** Generated `Locale::default()` now selects the build-time
+  `default-language` instead of `source-language`. This also affects
+  locale fields initialized through `#[derive(Default)]`.
 - **Breaking** The build facade uses `fluent_typed_codegen` 0.4.0.
   `localization.toml` requires `translations-directory`. Rename the old
   `languages-directory` key if present. Regional catalogs can inherit

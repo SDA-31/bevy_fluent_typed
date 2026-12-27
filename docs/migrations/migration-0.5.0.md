@@ -7,6 +7,18 @@ Read the behavior changes first, even if the application still compiles.
 
 ## Breaking changes
 
+### Check the default locale
+
+With `source-language = "en"` and `default-language = "es"`,
+`texts::Locale::default()` now returns `Locale::Es`. In 0.5.0 it returned
+`Locale::En`. Check locale fields initialized through `#[derive(Default)]` too.
+If you omit `default-language`, the generator uses `source-language`.
+
+Keep typed annotations in `source-language`. To get that language in Rust,
+import `bevy_fluent_typed::FluentCatalog` and call
+`texts::Translations::source_locale()`. The plugin's
+[startup language selection](../build.md#manifest-configuration) is unchanged.
+
 ### Check regional catalogs
 
 The generator can now fill gaps in regional translations at build time.
@@ -18,10 +30,6 @@ in the manifest can now appear in the enum without its own directory.
 Set `translations-directory` explicitly in `localization.toml`. If you used
 `languages-directory`, rename the key and keep the same path. Use `"."` if
 your language folders sit beside that file.
-
-Check that `default-language` selects the
-[intended startup language](../build.md#manifest-configuration).
-Keep typed annotations in `source-language`.
 
 For partial catalogs, [package complete files](../build.md#verify-a-language-pack)
 for Bevy's asset loader or use `embed_manifest!`. The runtime loads the selected
@@ -36,7 +44,9 @@ nested system parameters and run conditions as well as direct reads.
 - In `Lazy`, both `Res<Hud>` and `Option<Res<Hud>>` request the catalog
   and wait for it. A recurring system retains its request while its system
   state exists, even when `run_if` is false. A menu can therefore keep its
-  translations loaded after it closes.
+  translations loaded after it closes. With `StartupStrategy::Native`, startup
+  systems skip this automatic loading and waiting. An optional read can
+  receive `None` on its only run.
 - Use `Option<PassiveCatalog<Hud>>` for a system that must see `None` while
   the HUD is absent. This works on **all five backends**. An active read
   of the same scope still owns its request. Both borrow the same resource

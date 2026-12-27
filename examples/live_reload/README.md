@@ -37,10 +37,13 @@ To watch a different language, set `default-language` in
 cargo run --locked --manifest-path examples/live_reload/Cargo.toml --bin typed_resources
 ```
 
-[typed_resources.rs](src/bin/typed_resources.rs) embeds the same files. It reads
-`Translations → Presentation → Hud` at startup, then switches to Spanish. The
-HUD resource and the existing label both change. Rebuild to pick up file edits
-in this binary. For Bevy 0.16.1 or 0.17, use the
+[typed_resources.rs](src/bin/typed_resources.rs) embeds the same files. It
+inserts `Localization` before registering the plugin, so it starts in English
+even if you changed `default-language` for `--watch`. It reads
+`Translations → Presentation → Hud` at startup, then switches to Spanish.
+The HUD resource and the existing label both change.
+
+Rebuild to pick up file edits in this binary. For Bevy 0.16.1 or 0.17, use the
 [startup helper](../../GUIDE.md#older-bevy-backends) to register `show_hud`.
 
 For a single startup message, see the [minimal example](../minimal).

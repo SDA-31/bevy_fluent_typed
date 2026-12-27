@@ -88,6 +88,15 @@ impl<'a> Fixture<'a> {
 			)?;
 		}
 
+		// The typed_resources example must still demonstrate English → Spanish
+		// when the watcher starts in Spanish.
+		let config = path.join("examples/live_reload/assets/localizations/localization.toml");
+		let settings = fs::read_to_string(&config)?;
+		fs::write(
+			config,
+			settings.replace("default-language = \"en\"", "default-language = \"es\""),
+		)?;
+
 		if matches!(backend.as_str(), "bevy-0-16" | "bevy-0-17") {
 			adapt_asset_source(&path, &backend)?;
 
@@ -378,6 +387,14 @@ mod tests {
 			assert_eq!(
 				minimal.contains("EventWriter<AppExit>"),
 				version == "0.16.1"
+			);
+			let config = fixture
+				.path
+				.join("examples/live_reload/assets/localizations/localization.toml");
+			assert!(
+				fs::read_to_string(config)
+					.unwrap()
+					.contains("default-language = \"es\"")
 			);
 			let registration = fs::read_to_string(
 				fixture

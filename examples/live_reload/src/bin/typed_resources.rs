@@ -12,12 +12,16 @@ texts::embed_manifest! {
 
 fn main() {
 	let mut app = App::new();
+	let initial = texts::Locale::En;
+
+	// Start in English even if the file watcher uses a different default.
 	app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+		.insert_resource(Localization::<texts::Translations>::new(initial))
 		.add_plugins(LocalizationPlugin::<texts::Translations>::new(EMBEDDED))
 		.add_systems(Startup, show_hud);
 	app.finish();
 	app.cleanup();
-	wait_for_hud(&mut app, texts::Locale::En);
+	wait_for_hud(&mut app, initial);
 
 	app.world_mut()
 		.resource_mut::<Localization<texts::Translations>>()

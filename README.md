@@ -78,8 +78,8 @@ title = Ready
 ```
 
 This generates `texts::presentation::Hud` with a typed `msg_title()` accessor.
-To change the startup language, set `default-language` in
-[`localization.toml`](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/configuration.md#catalog-settings).
+The [startup language](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/configuration.md#catalog-settings)
+must have a translation directory or a locale table in `localization.toml`.
 
 ## Run a complete application
 
@@ -157,8 +157,10 @@ fn spawn_title(mut commands: Commands) {
 }
 ```
 
-After adding matching Spanish translations and rebuilding, use
-`localization.set_locale(texts::Locale::Es)` to change language. The plugin
+To add Spanish, create `assets/localizations/translations/es/presentation/hud.ftl`
+with `title = Listo`. Set `default-language = "es"` to start in Spanish,
+or keep English and call `localization.set_locale(texts::Locale::Es)`
+at runtime after rebuilding. The plugin
 keeps the active resources and text until the requested language is ready, then
 switches automatically. A failed target leaves the active language usable.
 See the [loading guide](GUIDE.md) for automatic module lifetime and optional manual loading.

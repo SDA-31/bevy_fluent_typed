@@ -401,7 +401,9 @@ app.add_systems(Update, observe);
 
 `PassiveCatalog` accepts only a `FluentScope`. It borrows the same resource as
 `Res` and preserves Bevy's conflicts with writes. On Bevy 0.18–0.20 an ordinary
-`Option<Res<Scope>>` still requests the catalog in Lazy and waits for readiness.
+`Option<Res<Scope>>` requests the catalog in Lazy and waits for readiness.
+With [Native startup](#startup-strategies), a startup system can receive
+`None` without triggering a load. Recurring systems still request the catalog.
 Adding a passive borrow of the same scope leaves that request in place.
 On Bevy 0.16.1 and 0.17 optional `Res` stays passive.
 

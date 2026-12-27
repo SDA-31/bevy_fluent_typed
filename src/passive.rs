@@ -37,6 +37,8 @@ pub type PassiveCatalog<'w, T> = Res<'w, <T as ScopeResource>::Scope>;
 /// invocation. On Bevy 0.18–0.20, a plain `Option<Res<Scope>>` has the same
 /// scheduler metadata as required `Res`. Both request the scope in [`crate::Lazy`].
 /// In [`crate::Manual`] both wait for the application to load it.
+/// With `StartupStrategy::Native`, startup systems skip automatic requests
+/// and waits, so `Option<Res<Scope>>` can return `None` at startup.
 /// On Bevy 0.16.1 and 0.17 an optional resource parameter is passive.
 /// Only localization scopes implementing [`FluentScope`] can be borrowed.
 /// After matching `Some(catalog)`, dereferencing exposes the scope's own methods.
