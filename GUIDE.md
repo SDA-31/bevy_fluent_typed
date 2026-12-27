@@ -27,7 +27,7 @@ generated types and Bevy 0.20.
 - [Log individual attempts](#log-individual-attempts)
 - [Scheduling and guarantees](#scheduling-and-reload-guarantees)
 - [Upgrade an application](#upgrade-an-application)
-- [Troubleshooting](README.md#troubleshooting)
+- [Troubleshooting](docs/troubleshooting.md)
 
 ## Choose what stays loaded
 
