@@ -16,7 +16,7 @@ formats such as currencies and dates.
 
 ### Pass a formatted value to a message
 
-In the [example's English HUD](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/icu/assets/localizations/translations/en/presentation/hud.ftl),
+In the [example's English HUD](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/icu/assets/localizations/en/presentation/hud.ftl),
 both messages accept the formatted value as a string.
 
 ```ftl

@@ -43,8 +43,8 @@ fn regional_menu() {
 		"Урожай: шелковица"
 	);
 
-	let path = Path::new("localizations/translations/ru-KZ/menu.ftl");
-	let parent = Path::new("localizations/translations/ru/menu.ftl");
+	let path = Path::new("localizations/ru-KZ/menu.ftl");
+	let parent = Path::new("localizations/ru/menu.ftl");
 	let root = Path::new(env!("OUT_DIR")).join(format!("regional-install-{}", std::process::id()));
 	let installed = root.join(path);
 	std::fs::create_dir_all(installed.parent().unwrap()).unwrap();

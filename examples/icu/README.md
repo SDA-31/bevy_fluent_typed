@@ -21,7 +21,7 @@ cargo test --manifest-path examples/icu/Cargo.toml
 
 ## Follow the source
 
-1. Open [hud.ftl](assets/localizations/translations/en/presentation/hud.ftl).
+1. Open [hud.ftl](assets/localizations/en/presentation/hud.ftl).
    Both messages declare `$value` as a `String`. The percentage includes the
    sign and any spaces, so the translator only places `{ $value }` in the label.
 2. In [main.rs](src/main.rs), the app creates `NumberFormats` once and inserts

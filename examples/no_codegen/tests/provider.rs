@@ -8,7 +8,7 @@ use texts::Texts;
 fn every_language_supplies_our_api() {
 	for (locale, expected) in [("en", "Hello!"), ("es", "¡Hola!"), ("ru", "Привет!")] {
 		let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-			.join("assets/localizations/translations")
+			.join("assets/localizations")
 			.join(locale)
 			.join("ui/greeting.ftl");
 		assert_eq!(

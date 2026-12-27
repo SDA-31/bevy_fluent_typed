@@ -92,10 +92,7 @@ impl<'a> Fixture<'a> {
 		// when the watcher starts in Spanish.
 		let config = path.join("examples/live_reload/assets/localizations/localization.toml");
 		let settings = fs::read_to_string(&config)?;
-		fs::write(
-			config,
-			settings.replace("default-language = \"en\"", "default-language = \"es\""),
-		)?;
+		fs::write(config, format!("default-language = \"es\"\n{settings}"))?;
 
 		if matches!(backend.as_str(), "bevy-0-16" | "bevy-0-17") {
 			adapt_asset_source(&path, &backend)?;
@@ -371,6 +368,14 @@ mod tests {
 					.join("examples/asset_source/tests/support/regional.rs")
 					.is_file()
 			);
+			let catalog = fixture
+				.path
+				.join("examples/asset_source/assets/localizations");
+
+			for locale in ["en", "es", "ru", "ru-KZ"] {
+				assert!(catalog.join(locale).join("menu.ftl").is_file());
+			}
+
 			assert!(fixture.path.join("tests/consumer/src/bin").is_dir());
 			assert!(
 				fixture

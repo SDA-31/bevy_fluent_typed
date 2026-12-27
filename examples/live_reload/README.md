@@ -7,7 +7,7 @@ cargo run --locked --manifest-path examples/live_reload/Cargo.toml -- --watch
 ```
 
 The terminal prints `Pilot Ada`. Open
-[hud.ftl](assets/localizations/translations/en/presentation/hud.ftl), change
+[hud.ftl](assets/localizations/en/presentation/hud.ftl), change
 `detail = Pilot { $name }` to `detail = Captain { $name }` and save. You should
 see `Captain Ada` without restarting. Restore the original line and press Ctrl+C
 to stop watching.
@@ -28,8 +28,10 @@ cargo run --locked --manifest-path examples/live_reload/Cargo.toml
 
 [Cargo.toml](Cargo.toml) enables `watch` on the runtime dependency.
 The file-backed plugin reads translations relative to this example's directory.
-To watch a different language, set `default-language` in
-[localization.toml](assets/localizations/localization.toml) and rebuild.
+The watcher starts in English, the source language. To watch the
+[Spanish HUD](assets/localizations/es/presentation/hud.ftl), add
+`default-language = "es"` to [localization.toml](assets/localizations/localization.toml)
+and run the command again with `--watch`.
 
 ## Read the same catalog as a resource
 

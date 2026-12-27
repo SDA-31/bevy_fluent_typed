@@ -19,7 +19,7 @@ The program prints the English, Spanish and Russian greetings, then exits.
 
 ## Follow a message from Fluent to Bevy
 
-1. Open [greeting.ftl](assets/localizations/translations/en/ui/greeting.ftl).
+1. Open [greeting.ftl](assets/localizations/en/ui/greeting.ftl).
    The path `ui/greeting.ftl` gives the catalog its type, `texts::ui::Greeting`.
    The message key `hello` gives it the method `msg_hello()`.
 2. [Cargo.toml](Cargo.toml) points to [localization.toml](assets/localizations/localization.toml).

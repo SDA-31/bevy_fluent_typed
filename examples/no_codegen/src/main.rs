@@ -10,17 +10,17 @@ fn main() {
 		(
 			"en",
 			"ui/greeting.ftl",
-			include_bytes!("../assets/localizations/translations/en/ui/greeting.ftl").as_slice(),
+			include_bytes!("../assets/localizations/en/ui/greeting.ftl").as_slice(),
 		),
 		(
 			"es",
 			"ui/greeting.ftl",
-			include_bytes!("../assets/localizations/translations/es/ui/greeting.ftl").as_slice(),
+			include_bytes!("../assets/localizations/es/ui/greeting.ftl").as_slice(),
 		),
 		(
 			"ru",
 			"ui/greeting.ftl",
-			include_bytes!("../assets/localizations/translations/ru/ui/greeting.ftl").as_slice(),
+			include_bytes!("../assets/localizations/ru/ui/greeting.ftl").as_slice(),
 		),
 	])
 	.expect("known locale/module keys");

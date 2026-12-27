@@ -20,7 +20,7 @@ pub(crate) fn prepare(root: &Path) -> Result<()> {
 		("ru", include_str!("../fixtures/regional/ru.ftl")),
 		("ru-KZ", include_str!("../fixtures/regional/ru-KZ.ftl")),
 	] {
-		let directory = catalog.join("translations").join(tag);
+		let directory = catalog.join(tag);
 		fs::create_dir_all(&directory)?;
 		fs::write(directory.join("menu.ftl"), text)?;
 	}

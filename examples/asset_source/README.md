@@ -30,9 +30,11 @@ cargo test --manifest-path examples/asset_source/Cargo.toml
 The application registers `"translations"` **before** `AssetPlugin`, then passes
 `LocalizationManifest::parse(texts::CATALOG_CONFIG,
 "translations://localizations/localization.toml")?` to the localization plugin.
-This is Bevy's ordinary `source://path` syntax; `translations` is a name chosen by
-the application, not a built-in protocol or archive format. Only the requested FTL modules are read through that source. `parse` already
-supplied the TOML contract; the plugin does not fetch or watch the TOML.
+In Bevy's `source://path` syntax, `translations` names the asset source.
+With `translations-directory = "."`, the English HUD lives at
+`translations://localizations/en/ui/hud.ftl`. The plugin reads only the
+requested FTL modules. It uses the configuration passed to `parse` without
+fetching or watching the TOML file.
 
 In default Lazy on Bevy 0.18–0.20, `add_systems(Startup, show_title)` requests
 the HUD. Default Deferred startup waits for its resource, then prints the typed

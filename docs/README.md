@@ -64,7 +64,7 @@ follows the configured fallback chain. Your system writes the result to the UI.
 Where do you define a greeting and its arguments?
 
 **Fluent → Rust** with `bevy_fluent_typed` and `codegen`. Write
-`hello = Hello, { $name }!` in [hud.ftl](../examples/bsn/assets/localizations/translations/en/presentation/hud.ftl).
+`hello = Hello, { $name }!` in [hud.ftl](../examples/bsn/assets/localizations/en/presentation/hud.ftl).
 The build script uses `fluent_typed_codegen` to generate the `Hud` catalog
 and its typed `msg_hello` method. Your system calls `hud.msg_hello("Ada")`.
 
