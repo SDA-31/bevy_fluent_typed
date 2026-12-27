@@ -8,7 +8,13 @@ use std::fmt;
 #[cfg(feature = "manifest")]
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// Availability of the target locale, independent of active catalog readiness.
+/// Current phase of a language change. Read it with [`Localization::preparation_status`].
+///
+/// [`Localization::set_locale`] switches automatically and skips [`Self::Ready`].
+/// After [`Localization::prepare_locale`], the status becomes [`Self::Ready`]
+/// when the requested modules are ready. Call [`Localization::commit_locale`]
+/// to confirm. Several phases can pass between observations.
+/// The active language stays available while the target loads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum PreparationStatus {
@@ -134,10 +140,38 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 			.map(|preparation| preparation.locale())
 	}
 
-	/// Inspect the target without waiting. Only a manual selection waits in `Ready`.
-	/// An automatic selection goes directly from loading to `CommitPending`.
-	/// Empty Lazy/Manual demand needs no I/O. Publication and cancellation both
-	/// return to `Idle`, so check `locale()` to distinguish them.
+	/// Inspect the pending language change without waiting for I/O.
+	///
+	/// Call [`prepare_locale()`](Self::prepare_locale) once when the user selects a language.
+	/// On each subsequent `Update`, check both the status and your own readiness.
+	/// This helper confirms once the menu has closed and the language is ready.
+	///
+	/// ```
+	/// use bevy_fluent_typed::{CommitLocaleError, FluentCatalog};
+	/// use bevy_fluent_typed::{Localization, PreparationStatus};
+	///
+	/// fn confirm_when_closed<C: FluentCatalog>(
+	///     state: &mut Localization<C>,
+	///     closed: bool,
+	/// ) -> Result<(), CommitLocaleError> {
+	///     match state.preparation_status() {
+	///         PreparationStatus::Ready if closed => state.commit_locale(),
+	///         PreparationStatus::Failed(error) => {
+	///             Err(CommitLocaleError::Failed(error))
+	///         }
+	///         _ => Ok(()),
+	///     }
+	/// }
+	/// ```
+	///
+	/// Stop calling the helper on failure and offer a retry. With no requested modules,
+	/// preparation can finish immediately. A successful confirmation schedules
+	/// publication. Both publication and cancellation return to
+	/// [`PreparationStatus::Idle`], so check [`Self::locale`] for the outcome.
+	///
+	/// For an automatic switch use [`Self::set_locale`] alone. It skips
+	/// [`PreparationStatus::Ready`]. To observe progress through a Bevy
+	/// resource, install [`crate::LocalizationProgressPlugin`].
 	pub fn preparation_status(&self) -> PreparationStatus {
 		let Some(preparation) = self.preparation.as_ref() else {
 			return PreparationStatus::Idle;

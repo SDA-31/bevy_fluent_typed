@@ -8,23 +8,29 @@ use std::{
 	sync::{Arc, Weak},
 };
 
-/// Cloneable deferred formatting for a leaf, group or complete catalog.
+/// Store a formatter and its arguments for a catalog scope.
 ///
-/// Capture owned argument values, not an already translated string. This allows
-/// stored notices to follow later language switches and hot reloads. Creating a
-/// message does not load its scope; render it only after that scope is available.
-/// For Decimal displays, capture the raw value and reusable per-locale formatters,
-/// then select the formatter using the catalog passed to the closure. A captured
-/// preformatted number would keep the old language's digits and plural category.
-/// Use dedicated [ICU4X](https://docs.rs/icu/) or
-/// [ICU](https://unicode-org.github.io/icu/userguide/format_parse/) formatters;
-/// pass their output as ordinary String arguments. The
-/// [ICU resource example](https://github.com/SDA-31/bevy_fluent_typed/tree/main/examples/icu)
-/// shares application-owned formatters through a resource and `Arc`.
-/// Changing another resource does not invalidate captured values automatically;
-/// replace the binding when its value or formatter settings change.
-/// Automatic bindings may invoke formatters concurrently on Bevy's compute
-/// pool. Do not rely on entity iteration order or invocation on the main thread.
+/// A [`crate::Localized`] binding can render the same message again after a
+/// language switch or reload. Capture owned arguments so the closure can use
+/// the current catalog on each call. See the [binding example](crate::Localized)
+/// for a title shared with a text entity.
+///
+/// Creating a message never loads its scope. For manual use, call
+/// [`Self::render`] with an available catalog. Automatic bindings can invoke
+/// formatters concurrently on Bevy workers in any order.
+///
+/// # Numbers
+///
+/// Keep the original value and reusable formatters in the closure. Choose
+/// a formatter for the catalog's current language before passing a string
+/// to Fluent. Capturing a formatted number would preserve the previous
+/// language's digits on a switch.
+///
+/// The [ICU4X example](https://github.com/SDA-31/bevy_fluent_typed/tree/main/examples/icu)
+/// shares formatters through a Bevy resource and `Arc`. Other formatters and
+/// [numeric arguments](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/formatting.md)
+/// also work. Changing an external resource does not invalidate a captured
+/// value. Replace the binding when the value or formatting options change.
 pub struct Msg<C: FluentScope>(Arc<dyn Fn(&C) -> String + Send + Sync>);
 
 /// Deprecated name for [`Msg`]; constructors and binding conversions are unchanged.

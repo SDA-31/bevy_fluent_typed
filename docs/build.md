@@ -175,3 +175,17 @@ Run `cargo tree --manifest-path examples/codegen/Cargo.toml --edges normal,build
 from the runtime checkout to verify that the example uses your local copy.
 Switching sources changes the lockfile. Keep local paths and any resulting
 lockfile changes out of commits.
+
+## Local API reference
+
+From the repository root, build the API reference with the same features
+as docs.rs. This includes the runtime, `translations!`, build functions,
+file watching and module diagnostics for Bevy 0.20.
+
+```sh
+cargo doc --locked --no-deps --features codegen,watch,build,diagnostics --open
+```
+
+To browse it again, open `target/doc/bevy_fluent_typed/index.html`.
+To see only the functions available to a build script, run
+`cargo doc --locked --no-deps --no-default-features --features build --open`.

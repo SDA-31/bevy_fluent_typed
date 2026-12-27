@@ -316,6 +316,8 @@ transports, fonts and shaping remain application responsibilities.
 - [BSN scenes](docs/bsn.md): typed bindings and text spans in Bevy 0.19 and 0.20 scenes.
 - [Custom asset sources](docs/asset-sources.md): archives, network-backed readers
   and named Bevy sources.
+- Browse the [Rust API reference](https://docs.rs/bevy_fluent_typed/) or
+  [build it locally](docs/build.md#local-api-reference).
 - [Build API](docs/build.md) covers explicit generation, feature isolation and
   [checking a language pack](docs/build.md#verify-a-language-pack).
 - [Generated catalog API](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/catalogs.md) explains how

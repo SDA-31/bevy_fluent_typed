@@ -1,10 +1,50 @@
 #![cfg_attr(feature = "runtime", doc = include_str!("../docs/quickstart.md"))]
-#![cfg_attr(feature = "runtime", doc = include_str!("../docs/runtime.md"))]
-#![cfg_attr(feature = "runtime", doc = include_str!("../docs/asset-sources.md"))]
-#![cfg_attr(feature = "runtime", doc = include_str!("../docs/formatting.md"))]
-#![cfg_attr(feature = "runtime", doc = include_str!("../docs/bsn.md"))]
-#![cfg_attr(feature = "runtime", doc = include_str!("../docs/bindings.md"))]
-#![cfg_attr(feature = "build", doc = include_str!("../docs/build.md"))]
+#![cfg_attr(
+	feature = "runtime",
+	doc = r#"
+# Runtime API
+
+- Start with [`LocalizationPlugin`]. Choose [`Lazy`] for automatic loading,
+  [`Full`] to retain the whole catalog or [`Manual`] for explicit requests.
+- Attach [`Localized`] to a text entity or reuse a [`Msg`] across bindings.
+  [`Localized::with_locale`] pins one binding to a specific language.
+- Call [`Localization::set_locale`] to switch automatically. To wait for an
+  animation, [prepare the language](Localization::prepare_locale) and
+  [confirm the switch](Localization::commit_locale) when both are ready.
+- Track loading with [`LocalizationProgressPlugin`] or inspect a failed
+  request with [`ModuleFailure`].
+"#
+)]
+#![cfg_attr(
+	feature = "codegen",
+	doc = "- See [`translations!`] for the generated module and embedding options."
+)]
+#![cfg_attr(
+	feature = "build",
+	doc = r#"
+# Build API
+
+Generate Bevy resources and typed accessors from Fluent files. In
+`[build-dependencies]`, disable defaults and enable only `build`.
+Cargo can then run the generator without compiling Bevy for the build script.
+
+| In your build script | Use |
+| --- | --- |
+| Report errors to Cargo | Return [`build()`] from `main`. |
+| Handle errors yourself | Call [`from_cargo()`] and inspect [`BuildError`]. |
+| Specify the package and output directories | Read [`Settings::from_manifest`] and call [`generate()`]. |
+
+See the [application setup](https://github.com/SDA-31/bevy_fluent_typed/blob/main/README.md#setup)
+and the [build guide](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/build.md).
+"#
+)]
+// Keep the guide examples in doctests without appending entire guides to the crate page.
+#![cfg_attr(all(feature = "runtime", doctest), doc = include_str!("../docs/runtime.md"))]
+#![cfg_attr(all(feature = "runtime", doctest), doc = include_str!("../docs/asset-sources.md"))]
+#![cfg_attr(all(feature = "runtime", doctest), doc = include_str!("../docs/formatting.md"))]
+#![cfg_attr(all(feature = "runtime", doctest), doc = include_str!("../docs/bsn.md"))]
+#![cfg_attr(all(feature = "runtime", doctest), doc = include_str!("../docs/bindings.md"))]
+#![cfg_attr(all(feature = "build", doctest), doc = include_str!("../docs/build.md"))]
 #![warn(missing_docs)]
 
 #[cfg(all(

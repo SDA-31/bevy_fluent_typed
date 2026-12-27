@@ -207,41 +207,60 @@ pub type TargetReadItem<'w, 's, T> = crate::bevy::ecs::query::QueryItem<
 
 #[derive(Component)]
 #[component(on_add = crate::bindings::added::<Localized<T, S>>, on_remove = crate::bindings::removed::<Localized<T, S>>)]
-/// Bind a deferred message to a Bevy text component or an application-defined target.
+/// Update a component when its message, language or catalog changes.
 ///
-/// Target adapters implement [trait@LocalizationTarget]. No registration or user
-/// refresh system is needed. In Lazy, insertion retains the message's scope until
-/// the last consumer disappears; creating/cloning an unattached binding is passive.
-/// Full and Manual retain their loading policy. An unavailable catalog supplies
-/// an empty string; locale preparation keeps the active translation until commit.
-/// By default, formatting runs when the catalog, message or eligibility changes.
-/// The provider's [`crate::CachePolicy`] can disable output retention; native
-/// target repair then formats again, and custom adapters request text lazily.
-/// It follows the provider's active language by default; [`Self::with_locale`]
-/// selects a fixed language. For message reuse or later binding replacements,
-/// consider keeping a separate [`Msg`] and constructing bindings where they are
-/// attached. A retained message can be reused when only the selected language
-/// changes; new captured arguments require a new message.
-/// Each target should have exactly one localization writer.
-/// Built-in text targets update their selected component only. Custom adapters
-/// can synchronize neighbors declared in Data. AccessibleLabel uses Bevy hooks;
-/// the runtime does not independently manage its AccessibilityNode.
-/// The target comes first: `Localized::<Text, Scope>` or
-/// `Localized::<Text, _>::from(message)` when the scope can be inferred.
-/// Spawn the target alongside this binding; Default is not required and no
-/// component is created automatically. If the target is missing when the deferred
-/// add callback runs, the binding is removed with a warning naming the entity,
-/// target type and scope. Later target removal is respected, including across
-/// catalog or Msg changes. Reinsert the target to resume updates. Removing and
-/// adding the binding checks target presence again. Applications own neighboring
-/// components. Non-component field markers are not supported.
-/// A `TextSpan` binding requires an application-owned parent text hierarchy; it
-/// never creates a root `Text`. Each clone owns its own demand and refreshes
-/// independently, sharing the formatter and owned arguments through `Arc`.
-/// On Bevy 0.19/0.20, native BSN accepts the typed `new`/`from` constructors.
-/// Bound content is replaced; keep editable drafts in application-owned targets.
-/// Number formatting belongs to the closure (see [`crate::Msg`]); shaping, visual
-/// bidi ordering and font coverage remain the renderer's responsibility.
+/// # Bind a title
+///
+/// Spawn the target and its binding on the same entity. The first type
+/// parameter names the component to update. The second selects the catalog.
+/// With the [quickstart HUD](https://github.com/SDA-31/bevy_fluent_typed/blob/main/README.md#add-the-translations),
+/// a system can reuse a [`Msg`] or pass a closure to [`Self::new`].
+///
+/// ```ignore
+/// use bevy::prelude::*;
+/// use bevy_fluent_typed::{Localized, Msg};
+/// use texts::presentation::Hud;
+///
+/// fn spawn_title(mut commands: Commands) {
+///     let title = Msg::<Hud>::new(|hud| hud.msg_title());
+///     let binding = Localized::<Text, _>::from(title);
+///     commands.spawn((Text::default(), binding));
+/// }
+/// ```
+///
+/// The binding follows the active language. Use [`Self::with_locale`] for a
+/// [fixed language](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/multilocale.md).
+/// A clone shares the formatter and captured values through `Arc` but updates
+/// independently. Replace the message when those values change.
+///
+/// # Lifetime
+///
+/// In [`crate::Lazy`], an attached binding retains its scope. Constructing or
+/// cloning a detached binding requests nothing. Full and Manual keep their
+/// own loading policies. Until the catalog is available, the binding supplies
+/// an empty string. A pending language switch keeps the active translation.
+///
+/// The plugin never creates the target. If it is missing when the deferred
+/// add hook runs, the plugin warns with the entity, target type and scope,
+/// then removes the binding. Removing the target later pauses updates until
+/// you reinsert it. Reattaching the binding checks the target again.
+///
+/// # Refresh
+///
+/// Give each target one localization writer. Bound text replaces edits, so
+/// keep editable drafts separate. By default, a change to the message, catalog
+/// or eligibility triggers formatting. With [`crate::CachePolicy::None`], a
+/// repair can format again. Custom adapters can request text lazily.
+///
+/// - Built-in text bindings write only their own component. A `TextSpan`
+///   needs a parent text hierarchy supplied by the application.
+/// - Implement [`LocalizationTarget`] on a component to update it or neighbors
+///   declared in its query. No `Default` implementation or separate registration
+///   is required. The application creates those components.
+/// - Bevy 0.19 and 0.20 accept these constructors in [BSN scenes](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/bsn.md).
+///   `AccessibleLabel` relies on Bevy's hooks for its accessibility node.
+/// - The closure handles [number formatting](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/formatting.md).
+///   The renderer handles fonts, shaping and bidirectional layout.
 pub struct Localized<T: LocalizationTarget, S: FluentScope> {
 	pub(crate) message: Msg<S>,
 	pub(crate) locale: Option<<S::Catalog as crate::FluentCatalog>::Locale>,
