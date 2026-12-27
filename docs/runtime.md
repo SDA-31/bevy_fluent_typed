@@ -120,22 +120,22 @@ adds independent owners in Lazy or Manual when needed; see the
 [manual ownership recipe](#load-and-release-a-screen). Explicit Manual uses these
 manual APIs without automatic consumers; Full always requests the complete language.
 
-The following examples add a pause screen and Spanish. Keep the quickstart's
-manifest and English HUD; add these files:
+To add a pause screen and Spanish, keep the quickstart's manifest and
+English HUD. Create the following three files.
 
-`assets/localizations/translations/en/screens/pause.ftl`:
+**`assets/localizations/en/screens/pause.ftl`**
 
 ```ftl
 title = Paused
 ```
 
-`assets/localizations/translations/es/presentation/hud.ftl`:
+**`assets/localizations/es/presentation/hud.ftl`**
 
 ```ftl
 title = Listo
 ```
 
-`assets/localizations/translations/es/screens/pause.ftl`:
+**`assets/localizations/es/screens/pause.ftl`**
 
 ```ftl
 title = En pausa
@@ -963,8 +963,8 @@ these buffers too; only the plugin constructor changes. This path needs
 For the guide's two English modules, read both files and keep the default Lazy:
 
 ```rust,ignore
-let hud = std::fs::read("assets/localizations/translations/en/presentation/hud.ftl")?;
-let pause = std::fs::read("assets/localizations/translations/en/screens/pause.ftl")?;
+let hud = std::fs::read("assets/localizations/en/presentation/hud.ftl")?;
+let pause = std::fs::read("assets/localizations/en/screens/pause.ftl")?;
 let plugin = LocalizationPlugin::<texts::Translations>::from_bytes([
     (texts::Locale::En, texts::presentation::Hud::PATH, hud),
     (texts::Locale::En, texts::screens::Pause::PATH, pause),

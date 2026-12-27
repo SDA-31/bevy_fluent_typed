@@ -83,12 +83,15 @@ Create two files relative to `Cargo.toml`.
 **`assets/localizations/localization.toml`**
 
 ```toml
+translations-directory = "."
 source-language = "en"
-default-language = "en"
-translations-directory = "translations"
 ```
 
-**`assets/localizations/translations/en/presentation/hud.ftl`**
+With `"."`, the generator looks for `en/` beside `localization.toml`.
+The [startup language](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/configuration.md#catalog-settings)
+defaults to `source-language`.
+
+**`assets/localizations/en/presentation/hud.ftl`**
 
 ```ftl
 title = Ready
@@ -156,15 +159,10 @@ fn spawn_title(mut commands: Commands) {
 }
 ```
 
-To add Spanish, create `assets/localizations/translations/es/presentation/hud.ftl`
-with `title = Listo` and rebuild. You can now switch languages in two ways.
-
-- **At startup**, set `default-language = "es"` in `localization.toml` and run again.
-  The [startup language](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/configuration.md#catalog-settings)
-  needs a translation directory or a locale table.
-- **At runtime**, keep English as the default. Request Spanish from a system with
-  `mut localization: ResMut<bevy_fluent_typed::Localization<texts::Translations>>`
-  by calling `localization.set_locale(texts::Locale::Es)`.
+To add Spanish, create `assets/localizations/es/presentation/hud.ftl`
+with `title = Listo` and rebuild. To switch at runtime, call
+`localization.set_locale(texts::Locale::Es)` from a system that takes
+`mut localization: ResMut<bevy_fluent_typed::Localization<texts::Translations>>`.
 
 The current language stays active until the requested catalogs are ready.
 If loading fails, the old text stays visible.

@@ -105,6 +105,11 @@ can use `..` to reach shared sources. See the generator guides for
 [locale inheritance](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/locale-inheritance.md)
 and [translation rules](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/translation-rules.md).
 
+The app starts in `source-language` by default. To launch it in Spanish,
+add `assets/localizations/es/presentation/hud.ftl` with
+`title = Listo`, set `default-language = "es"` in `localization.toml` and rebuild.
+The startup locale must have a translation directory or a locale table.
+
 `LocalizationPlugin::new` reads the startup language from the supplied
 manifest. A custom manifest can select another compiled language.
 `from_bytes` and `from_loader` use the provider's `default_locale()`.

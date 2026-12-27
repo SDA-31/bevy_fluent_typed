@@ -48,12 +48,15 @@ Create both files relative to the application directory.
 **`assets/localizations/localization.toml`**
 
 ```toml
+translations-directory = "."
 source-language = "en"
-default-language = "en"
-translations-directory = "translations"
 ```
 
-**`assets/localizations/translations/en/presentation/hud.ftl`**
+With `"."`, the generator looks for `en/` beside `localization.toml`.
+The [startup language](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/configuration.md#catalog-settings)
+defaults to `source-language`.
+
+**`assets/localizations/en/presentation/hud.ftl`**
 
 ```ftl
 title = Ready

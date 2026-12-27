@@ -23,9 +23,9 @@ let manifest = LocalizationManifest::parse(
 app.add_plugins(LocalizationPlugin::<texts::Translations>::new(manifest));
 ```
 
-For directory `translations`, a request for the quickstart's English
-`presentation/hud.ftl` reads exactly
-`translations://localizations/translations/en/presentation/hud.ftl` through AssetServer.
+With the quickstart's `translations-directory = "."`, Bevy reads the English HUD
+from `translations://localizations/en/presentation/hud.ftl`. Here `translations`
+is the name of the Bevy asset source.
 The TOML need not exist in that source: parsing has already supplied the contract.
 Runtime directory/origin may differ from build inputs. Source/default language
 metadata must be compatible with the compiled schema. Paths are validated and
