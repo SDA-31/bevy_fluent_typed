@@ -6,17 +6,22 @@
 [![MSRV](https://img.shields.io/crates/msrv/bevy_fluent_typed)](https://crates.io/crates/bevy_fluent_typed)
 [![License](https://img.shields.io/crates/l/bevy_fluent_typed)](LICENSE)
 
-Use [Fluent](https://projectfluent.org/) catalogs as typed Bevy resources.
-Attach a binding to a `Text` entity to keep its title in the current language.
+`bevy_fluent_typed` brings [fluent-typed](https://github.com/akesson/fluent-typed)
+catalogs to Bevy ECS. Read a catalog in a system with `Res<Hud>` or bind
+a message to a `Text` entity.
 
 ```rust
 Localized::<Text, Hud>::new(|hud| hud.msg_title())
 ```
 
-In the default `Lazy` mode, the binding keeps the HUD catalog loaded
-until you remove the binding or despawn the entity.
+In the default `Lazy` mode, the binding keeps the HUD catalog loaded while attached.
 When the language changes, the plugin updates the same `Text` component.
-Systems can read the catalog directly with `Res<Hud>`.
+
+In the quickstart, `build.rs` uses the optional
+[fluent_typed_codegen](https://github.com/SDA-31/fluent_typed_codegen) dependency
+to generate `Hud` and `msg_title()` from [Fluent](https://projectfluent.org/) files.
+For [handwritten catalogs](examples/no_codegen/README.md) without this dependency,
+disable default features and enable only your Bevy backend.
 
 [Documentation](docs/README.md) · [API reference](https://docs.rs/bevy_fluent_typed/) ·
 [Minimal example](examples/minimal/README.md) · [More examples](docs/README.md#run-an-example) ·
