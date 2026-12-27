@@ -3,9 +3,11 @@ use crate::{Result, fixture::Fixture};
 use serde_json::Value;
 use std::fs;
 
+pub(crate) const CATALOG_DIR: &str = "assets/localizations";
+
 pub(crate) fn check(fixture: &Fixture<'_>) -> Result<()> {
 	let consumer = fixture.path.join("examples/codegen");
-	let translations = consumer.join("assets/localizations/translations");
+	let translations = consumer.join(CATALOG_DIR);
 	let arguments = [
 		"check",
 		"--locked",

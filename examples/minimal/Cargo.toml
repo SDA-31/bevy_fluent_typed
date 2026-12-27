@@ -15,3 +15,6 @@ bevy_fluent_typed = { path = "../..", features = ["codegen"] }
 
 [build-dependencies]
 bevy_fluent_typed = { path = "../..", default-features = false, features = ["build"] }
+
+[dev-dependencies]
+tempfile = "3"

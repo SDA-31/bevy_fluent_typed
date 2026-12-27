@@ -376,6 +376,15 @@ mod tests {
 				assert!(catalog.join(locale).join("menu.ftl").is_file());
 			}
 
+			let codegen = fixture
+				.path
+				.join("examples/codegen")
+				.join(crate::incremental::CATALOG_DIR);
+
+			for locale in ["en", "es", "ru"] {
+				assert!(codegen.join(locale).join("ui/greeting.ftl").is_file());
+			}
+
 			assert!(fixture.path.join("tests/consumer/src/bin").is_dir());
 			assert!(
 				fixture

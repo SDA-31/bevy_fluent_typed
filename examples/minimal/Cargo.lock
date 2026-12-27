@@ -2472,6 +2472,7 @@ name = "localization-example"
 version = "0.1.0"
 dependencies = [
  "bevy_fluent_typed",
+ "tempfile",
 ]
 
 [[package]]

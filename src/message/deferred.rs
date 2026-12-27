@@ -28,7 +28,7 @@ use std::{
 ///
 /// The [ICU4X example](https://github.com/SDA-31/bevy_fluent_typed/tree/main/examples/icu)
 /// shares formatters through a Bevy resource and `Arc`. Other formatters and
-/// [numeric arguments](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/formatting.md)
+/// [numeric arguments](https://github.com/SDA-31/fluent_typed_codegen/blob/3ee2e7aad1109a8267ad1656cf8c4aa961382f5a/docs/formatting.md#choose-a-selector)
 /// also work. Changing an external resource does not invalidate a captured
 /// value. Replace the binding when the value or formatting options change.
 pub struct Msg<C: FluentScope>(Arc<dyn Fn(&C) -> String + Send + Sync>);
