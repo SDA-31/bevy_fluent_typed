@@ -116,9 +116,9 @@ localization.unload::<texts::presentation::Hud>();
 unload remove that pin; automatic consumers and other overlapping pins still
 retain their leaves. `unload` cannot evict a scope used by a binding or localized
 system or held lease. Pins persist across language changes. `hold::<Scope>()`
-adds independent owners in Lazy or Manual when needed; see the [manual ownership
-recipe](#load-and-release-a-screen). Explicit Manual uses these manual APIs without
-automatic consumers; Full always requests the complete language.
+adds independent owners in Lazy or Manual when needed; see the
+[manual ownership recipe](#load-and-release-a-screen). Explicit Manual uses these
+manual APIs without automatic consumers; Full always requests the complete language.
 
 The following examples add a pause screen and Spanish. Keep the quickstart's
 manifest and English HUD; add these files:
