@@ -7,9 +7,10 @@ exits without opening a window.
 cargo run --locked --manifest-path examples/minimal/Cargo.toml
 ```
 
-1. [hud.ftl](assets/localizations/translations/en/presentation/hud.ftl)
+1. [hud.ftl](assets/localizations/en/presentation/hud.ftl)
    contains one message, `title = Ready`.
 2. [Cargo.toml](Cargo.toml) points to [localization.toml](assets/localizations/localization.toml).
+   With `translations-directory = "."`, the generator finds `en/` beside that file.
    [build.rs](build.rs) generates the `presentation::Hud` catalog from the file
    path and the `msg_title()` method from the message key.
 3. In [main.rs](src/main.rs), `translations!` includes the generated code.

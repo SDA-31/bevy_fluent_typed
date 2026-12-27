@@ -31,10 +31,9 @@ disable default features and enable only your Bevy backend.
 
 - [Get Started](#get-started)
 - [Live text](#live-text)
+- [Number formatting](#number-formatting)
 - [Explicit embedding](#explicit-embedding)
 - [Supported engines](#supported-engines)
-- [Troubleshooting](#troubleshooting)
-- [Known limits](#known-limits)
 - [Where to go next](#where-to-go-next)
 - [License](#license)
 
@@ -168,11 +167,39 @@ The current language stays active until the requested catalogs are ready.
 If loading fails, the old text stays visible.
 [Follow one entity through three languages](examples/codegen/README.md).
 
+In `Lazy` mode, despawning a menu releases its labels' requests. Hiding
+the menu keeps them active. In a language picker, use
+[`with_locale` on each row](docs/multilocale.md#keep-each-language-name-in-its-own-language)
+to keep “English” and “Español” visible in their own languages.
+
+## Number formatting
+
+For localized numbers, it's recommended to use [ICU4X](https://docs.rs/icu/) or
+[ICU](https://unicode-org.github.io/icu/userguide/format_parse/).
+Keep the original value in the binding and share formatters through a Bevy
+resource. When the binding runs, choose the formatter for `catalog.locale()`
+and pass the formatted string to Fluent.
+
+In the [ICU4X example](examples/icu/README.md#run), switching from English to
+Spanish changes `Damage: 12,345.60` to `Daño: 12.345,60` on the same entity.
+The [formatting guide](docs/formatting.md) explains how to reuse formatters
+and handle percentages.
+
 ## Explicit embedding
 
 To ship translations inside the executable, replace `texts::manifest()`
-with `texts::embed_manifest!()`. Keep `AssetPlugin` installed. You can also
-[embed just the HUD](GUIDE.md#export-an-embedded-source-from-a-private-module).
+with `texts::embed_manifest!()`. Keep `AssetPlugin` installed.
+The macro includes the prepared files for every locale. In `Lazy` mode,
+the plugin still waits for a consumer before parsing a module.
+
+To [embed just the HUD](GUIDE.md#export-an-embedded-source-from-a-private-module),
+declare a constant next to `translations!` and pass `HUD` in place of `texts::manifest()`.
+
+```rust,ignore
+texts::embed_manifest! {
+    pub const HUD = presentation::Hud;
+}
+```
 
 ## Supported engines
 
@@ -191,31 +218,54 @@ On 0.16.1 and 0.17, import `bevy_fluent_typed::LocalizationAppExt` for the
 [startup helper](GUIDE.md#older-bevy-backends). The `spawn_title` binding
 uses ordinary `Startup` on every backend.
 
-## Troubleshooting
-
-If a label stays empty, check the asset root and the catalog's
-[loading status](GUIDE.md#handle-a-failed-load). The
-[troubleshooting guide](docs/troubleshooting.md) covers build errors and missing files.
-
-## Known limits
-
-With `fluent-typed` 0.10.1, [nested element markers](docs/build.md#element-markers-in-translations)
-can panic during formatting. Keep them at the top level in the same order across locales.
-[File reloads](GUIDE.md#scheduling-and-reload-guarantees) publish each module independently.
+## Where to go next
 
 <a name="language-changes-and-reloads"></a>
+
+### Run an example
+
+- [Read one message at startup](examples/minimal/README.md) with `Res<Hud>` or
+  [follow the same resource through a language change](examples/live_reload/README.md#read-the-same-catalog-as-a-resource).
+- [Switch languages](examples/codegen/README.md) on an existing label or
+  [edit a translation while the app runs](examples/live_reload/README.md).
+- [Track loading progress](examples/codegen/README.md#observe-native-loading-progress) or
+  [wait for a menu to close](examples/codegen/README.md#wait-for-a-menu-to-close) before switching.
+- [Share an item name](examples/bindings/README.md#one-item-in-the-world-and-inventory)
+  between a world label and an inventory row with one `Msg`.
+- [Build a BSN scene](examples/bsn/README.md) with localized text and buttons on Bevy 0.19 or 0.20.
+- [Format damage and percentages](examples/icu/README.md) with a shared ICU4X resource.
+- [Load a catalog from a named asset source](examples/asset_source/README.md) or
+  [supply your own bytes](examples/codegen/README.md#supply-your-own-bytes) with generated accessors.
+- [Write a catalog by hand](examples/no_codegen/README.md) and use the same ECS bindings without code generation.
+
 <a name="advanced-integrations"></a>
+
+### Explore the guides
+
+- The [loading guide](GUIDE.md) covers automatic module lifetime, manual requests and
+  [preloading a screen](GUIDE.md#preload-a-future-screen).
+- [Bind your own components](docs/bindings.md), add accessible labels and choose a cache policy.
+- [Bind text spans and button captions](docs/bsn.md) in BSN scenes.
+- [Custom asset sources](docs/asset-sources.md) let you read from archives and network storage.
+- The [build API](docs/build.md) covers feature selection and [checking a language pack](docs/build.md#verify-a-language-pack).
+  The [generated catalog API](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/catalogs.md)
+  explains how file paths and keys become Rust types and methods.
+- [Performance](docs/performance.md) describes skipped work, cache tradeoffs and measured refresh costs.
+
+<a name="troubleshooting"></a>
+<a name="known-limits"></a>
+
+For build errors or missing labels, see [Troubleshooting](docs/troubleshooting.md)
+and [Known limits](docs/troubleshooting.md#known-limits).
+
+Browse the [Rust API](https://docs.rs/bevy_fluent_typed/) or
+[build it locally](docs/build.md#local-api-reference). For an existing app,
+check the [changelog](CHANGELOG.md) and the [Migration Guide](docs/migrations/README.md).
+
 <a name="comparison-with-bevy_fluent"></a>
 <a name="fluent-integrations-for-bevy"></a>
 
-## Where to go next
-
-- The [loading guide](GUIDE.md) covers automatic loading, manual requests and hot reload.
-- For localized numbers, it's recommended to use [ICU4X](https://docs.rs/icu/).
-  See [number formatting](docs/formatting.md) and the [runnable example](examples/icu/README.md).
-- [Custom bindings](docs/bindings.md) update your own components.
-- [Handwritten catalogs](GUIDE.md#without-code-generation) use the ECS integration without the generator.
-- See how [bevy_fluent and bevy_fluent_typed](docs/README.md#fluent-integrations-for-bevy) read the same Fluent message.
+See how [bevy_fluent and bevy_fluent_typed](docs/README.md#fluent-integrations-for-bevy) read the same Fluent message.
 
 ## License
 

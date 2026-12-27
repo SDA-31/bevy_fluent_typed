@@ -62,13 +62,33 @@ A missing file cannot be supplied by another installed language.
   The plugin keeps the configuration it received during setup.
 - For **FTL files**, enable `watch` for filesystem notifications or
   [request a reload](../GUIDE.md#change-language-and-reload-files).
-  A failed reload keeps the previous translation. Files in the current language
-  reload independently. A language switch waits for all requested modules.
+  [Try editing a label](../examples/live_reload/README.md) and check the log
+  for rejected changes.
 - If you **embed translations**, rebuild the executable to include the changed bytes.
 
-## Formatting panics inside a generated method
+## Known limits
+
+### A reload updates only part of a screen
+
+The plugin reloads each file in the active language independently. If one
+file fails validation, its previous translation stays visible while changes
+to other files can appear. Keep messages that must change together in the
+same module. A language switch waits for all requested modules to validate.
+See [scheduling and reload guarantees](../GUIDE.md#scheduling-and-reload-guarantees)
+for overlapping requests.
+
+### Loading one message loads the whole file
+
+Each leaf catalog holds one complete FTL file. Split a large catalog into
+modules by screen or feature and request the smallest scope you need.
+In `Lazy` mode, [removing the last consumer](../GUIDE.md#automatic-module-lifetime)
+allows the plugin to release the parsed module. Embedded source bytes stay
+in the executable.
+
+### Formatting panics inside a generated method
 
 With `fluent-typed` 0.10.1, a translation can pass validation with an
 `(Element)` marker nested inside a select expression. Keep markers at the top
 level in the same order in every locale, including updates delivered after the
-build. See [element markers in translations](build.md#element-markers-in-translations).
+build. The generator guide shows
+[a working translation and one that panics](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/errors.md#a-structured-message-panics-after-successful-validation).

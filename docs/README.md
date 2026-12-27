@@ -19,6 +19,7 @@ your version in the [Migration Guide](migrations/README.md).
 | Update my own component | [Custom bindings](bindings.md) |
 | Format decimals and percentages | [Number formatting](formatting.md) |
 | Track down an empty label or a build error | [Troubleshooting](troubleshooting.md) |
+| Check the limits of reloading, module size and formatting | [Known limits](troubleshooting.md#known-limits) |
 
 ## Configure and ship translations
 
