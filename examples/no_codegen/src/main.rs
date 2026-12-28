@@ -1,65 +1,77 @@
 mod texts;
 
-use bevy_fluent_typed::bevy::prelude::*;
-use bevy_fluent_typed::{Localization, LocalizationPlugin, Localized};
+#[cfg(feature = "bevy-0-16")]
+use bevy_fluent_typed::bevy::prelude::EventWriter as MessageWriter;
+use bevy_fluent_typed::bevy::{
+	ecs::schedule::common_conditions::resource_exists_and_changed, prelude::*,
+};
+use bevy_fluent_typed::{
+	CatalogUpdate, CatalogUpdateReader, Localization, LocalizationPlugin, Localized,
+};
 use texts::Texts;
 
-fn main() {
-	// This example explicitly embeds its own readable bytes; no TOML or generator.
-	let plugin = LocalizationPlugin::<Texts>::from_bytes([
+fn main() -> AppExit {
+	App::new()
+		.add_plugins((MinimalPlugins, embedded_catalog()))
+		.add_systems(Startup, spawn_greeting)
+		.add_systems(Update, report_failure)
+		.add_systems(
+			Last,
+			show_greeting.run_if(resource_exists_and_changed::<Texts>),
+		)
+		.run()
+}
+
+fn spawn_greeting(mut commands: Commands) {
+	commands.spawn((
+		Text::default(),
+		Localized::<Text, Texts>::new(|texts| texts.hello.clone()),
+	));
+}
+
+// Last runs after the plugin updates the label in PostUpdate.
+fn show_greeting(
+	label: Single<&Text>,
+	mut localization: ResMut<Localization<Texts>>,
+	mut exit: MessageWriter<AppExit>,
+) {
+	println!("{}", label.0);
+
+	match localization.locale() {
+		"en" => localization.set_locale("es"),
+		"es" => localization.set_locale("ru"),
+		_ => {
+			exit.write(AppExit::Success);
+		}
+	}
+}
+
+fn report_failure(mut updates: CatalogUpdateReader<Texts>, mut exit: MessageWriter<AppExit>) {
+	for update in updates.read() {
+		if let CatalogUpdate::Rejected { path, error, .. } = update {
+			eprintln!("{path}: {error}");
+			exit.write(AppExit::error());
+		}
+	}
+}
+
+fn embedded_catalog() -> LocalizationPlugin<Texts> {
+	LocalizationPlugin::from_bytes([
 		(
 			"en",
-			"ui/greeting.ftl",
+			Texts::PATH,
 			include_bytes!("../assets/localizations/en/ui/greeting.ftl").as_slice(),
 		),
 		(
 			"es",
-			"ui/greeting.ftl",
+			Texts::PATH,
 			include_bytes!("../assets/localizations/es/ui/greeting.ftl").as_slice(),
 		),
 		(
 			"ru",
-			"ui/greeting.ftl",
+			Texts::PATH,
 			include_bytes!("../assets/localizations/ru/ui/greeting.ftl").as_slice(),
 		),
 	])
-	.expect("known locale/module keys");
-	let mut app = App::new();
-	app.add_plugins((MinimalPlugins, plugin));
-	let label = app
-		.world_mut()
-		.spawn((
-			Text::default(),
-			Localized::<Text, Texts>::new(|texts| texts.hello.clone()),
-		))
-		.id();
-	app.finish();
-	app.cleanup();
-
-	// The plugin parses requested bytes and publishes checked resources.
-	for locale in ["en", "es", "ru"] {
-		app.world_mut()
-			.resource_mut::<Localization<Texts>>()
-			.set_locale(locale);
-		let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-
-		// This headless demo drives Bevy frames manually; normal apps use App::run().
-		// Each update lets Bevy publish completed loads and refresh localized text.
-		loop {
-			app.update();
-			let localization = app.world().resource::<Localization<Texts>>();
-
-			if localization.locale() == locale && localization.catalog().is_some() {
-				break;
-			}
-
-			assert!(
-				std::time::Instant::now() < deadline,
-				"example translation load timed out"
-			);
-			std::thread::sleep(std::time::Duration::from_millis(5));
-		}
-
-		println!("{}", app.world().get::<Text>(label).unwrap().0);
-	}
+	.expect("embedded files match the catalog")
 }

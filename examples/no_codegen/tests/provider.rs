@@ -11,6 +11,7 @@ fn every_language_supplies_our_api() {
 			.join("assets/localizations")
 			.join(locale)
 			.join("ui/greeting.ftl");
+
 		assert_eq!(
 			Texts::parse(locale, std::fs::read(path).unwrap())
 				.unwrap()
@@ -18,6 +19,7 @@ fn every_language_supplies_our_api() {
 			expected
 		);
 	}
+
 	assert_eq!(Texts::locales(), &["en", "es", "ru"]);
 	assert_eq!(Texts::module_paths(), &["ui/greeting.ftl"]);
 }

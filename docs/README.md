@@ -39,14 +39,14 @@ your version in the [Migration Guide](migrations/README.md).
 
 Open an example for its code and commands.
 
-- [Minimal](../examples/minimal/README.md) prints one message at startup.
+- [Minimal](../examples/minimal/README.md) binds a HUD title to `Text` and prints it at startup.
 - [Language switching](../examples/codegen/README.md) updates the same entity in three languages.
 - [Live reload](../examples/live_reload/README.md) picks up edits to FTL files with the `watch` feature.
 - [ICU4X](../examples/icu/README.md) formats decimals and percentages as the language changes.
 - [Component bindings](../examples/bindings/README.md) update text and a custom component.
 - [BSN scenes](../examples/bsn/README.md) bind text before the catalog is ready.
 - [Asset source](../examples/asset_source/README.md) reads translations from memory.
-- [Handwritten provider](../examples/no_codegen/README.md) supplies its own typed catalog.
+- [Handwritten catalog](../examples/no_codegen/README.md) updates a label in three languages without a build script.
 
 ## Fluent integrations for Bevy
 

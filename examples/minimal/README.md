@@ -1,27 +1,28 @@
-# Read one message at startup
+# Bind a HUD title to a text entity
 
-Run this command from the repository root. The program prints `Ready` once and
-exits without opening a window.
+[main.rs](src/main.rs) uses the same message in two startup systems.
+
+- `spawn_title` creates a `Text` entity. Its `Localized<Text, Hud>` binding
+  requests the HUD and fills the text when the translation is ready.
+- `show_title` waits for `Res<Hud>`, prints `hud.msg_title()` once and requests exit.
+
+Run the example from the repository root. It prints `Ready` and exits without
+opening a window. The [test](src/tests.rs) checks the title on the entity itself.
 
 ```sh
 cargo run --locked --manifest-path examples/minimal/Cargo.toml
 ```
 
-1. [hud.ftl](assets/localizations/en/presentation/hud.ftl)
-   contains one message, `title = Ready`.
-2. [Cargo.toml](Cargo.toml) points to [localization.toml](assets/localizations/localization.toml).
-   With `translations-directory = "."`, the generator finds `en/` beside that file.
-   [build.rs](build.rs) generates the `presentation::Hud` catalog from the file
-   path and the `msg_title()` method from the message key.
-3. In [main.rs](src/main.rs), `translations!` includes the generated code.
-   The plugin loads the HUD because `show_title` requests it through `Res`.
-   Once the catalog is ready, Bevy runs the system and the example exits.
-   If loading or validation fails, `report_failure` runs in `Update`, prints
-   the error and exits with a nonzero status.
+## Where do `Hud` and `msg_title()` come from?
 
-For a windowed application and earlier Bevy versions, follow the
-[quickstart](../../README.md#setup). On Bevy 0.16.1, the console exit parameter
-also uses `EventWriter<AppExit>` in place of `MessageWriter<AppExit>`.
+[Cargo.toml](Cargo.toml) points to [localization.toml](assets/localizations/localization.toml).
+With `translations-directory = "."`, the generator finds `en/` beside that file.
+[build.rs](build.rs) turns the path [presentation/hud.ftl](assets/localizations/en/presentation/hud.ftl)
+into `presentation::Hud` and the key `title` into `msg_title()`.
+The `translations!` macro includes those types and methods in `mod texts`.
 
-Next, [switch languages on a text entity](../codegen) or
-[edit a translation while the app runs](../live_reload).
+If loading or validation fails, `report_failure` prints the error and exits
+with a nonzero status. On Bevy 0.16.1 use `EventWriter<AppExit>` for exit requests.
+
+Next, [display the title in a window](../../README.md#live-text),
+[switch languages](../codegen) or [check registration for older Bevy versions](../../README.md#supported-engines).

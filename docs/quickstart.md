@@ -6,8 +6,9 @@ to a Bevy entity to keep its text in sync with the selected language.
 # Get Started
 
 This Bevy 0.20 application prints `Ready` when the English HUD is loaded.
-It uses Rust 1.97.1 or newer. To try it without a window, run the
-[minimal example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/minimal/README.md).
+It uses Rust 1.97.1 or newer. The
+[minimal example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/minimal/README.md)
+also binds the title to a `Text` entity and runs without a window.
 
 ## 1. Cargo.toml
 
@@ -112,9 +113,9 @@ The system releases its request after it runs.
 
 # Live text
 
-To display the title in the window, replace `show_title` with `spawn_title`
-in the `add_systems` call. Replace the function itself with the block below.
-The camera displays the UI. The binding updates the text on its own entity.
+To display the title in the window, add `.add_systems(Startup, spawn_title)`
+before `.run()` and append this code to `src/main.rs`. You can keep `show_title`
+for the terminal or remove its registration.
 
 ```rust,ignore
 use bevy_fluent_typed::Localized;

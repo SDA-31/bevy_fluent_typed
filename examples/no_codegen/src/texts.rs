@@ -1,4 +1,4 @@
-//! Handwritten checked provider for one argument-free Fluent leaf/root.
+//! One file per language supplies the entire catalog in this example.
 use bevy_fluent_typed::bevy::{ecs as bevy_ecs, prelude::Resource};
 use bevy_fluent_typed::fluent_typed::prelude::L10nBundle;
 use bevy_fluent_typed::{FluentCatalog, FluentScope, Module, ModuleStore, ScopeRegistration};
@@ -8,11 +8,26 @@ pub(super) struct Texts {
 	pub(super) hello: String,
 }
 
+impl Texts {
+	pub(super) const PATH: &str = "ui/greeting.ftl";
+
+	// Resolve the one argument-free message before Bevy publishes this resource.
+	pub(super) fn parse(locale: &str, bytes: Vec<u8>) -> Result<Self, String> {
+		let bundle = L10nBundle::new(locale, bytes).map_err(|error| error.to_string())?;
+		let hello = bundle
+			.msg("hello", None)
+			.map_err(|error| error.to_string())?;
+
+		Ok(Self { hello })
+	}
+}
+
+// The binding requests Texts. Its only file already parses into that exact type.
 impl FluentScope for Texts {
 	type Catalog = Self;
 
 	fn module_paths() -> &'static [&'static str] {
-		&["ui/greeting.ftl"]
+		&[Self::PATH]
 	}
 
 	fn assemble(modules: &ModuleStore<Self>) -> Option<Self> {
@@ -20,6 +35,7 @@ impl FluentScope for Texts {
 	}
 }
 
+// Tell the plugin which languages exist and which parser handles each file.
 impl FluentCatalog for Texts {
 	type Locale = &'static str;
 	type Modules<'a> = &'a ModuleStore<Self>;
@@ -33,7 +49,7 @@ impl FluentCatalog for Texts {
 	}
 
 	fn modules() -> Vec<Module<Self>> {
-		vec![Module::new::<Self>("ui/greeting.ftl", Self::parse)]
+		vec![Module::new::<Self>(Self::PATH, Self::parse)]
 	}
 
 	fn scopes() -> Vec<ScopeRegistration<Self>> {
@@ -42,15 +58,5 @@ impl FluentCatalog for Texts {
 
 	fn view(modules: &ModuleStore<Self>) -> Self::Modules<'_> {
 		modules
-	}
-}
-
-impl Texts {
-	pub(super) fn parse(locale: &str, bytes: Vec<u8>) -> Result<Self, String> {
-		let bundle = L10nBundle::new(locale, bytes).map_err(|error| error.to_string())?;
-		let hello = bundle
-			.msg("hello", None)
-			.map_err(|error| error.to_string())?;
-		Ok(Self { hello })
 	}
 }

@@ -1,6 +1,6 @@
 # Switch languages on a text entity
 
-Start with the [minimal example](../minimal) to read a message once at startup.
+Start with the [minimal example](../minimal) to bind a title and print it at startup.
 This example binds a greeting to a Bevy `Text` entity, switches languages and
 prints the greeting from the same catalog resource. It runs without a window
 or GPU.

@@ -1087,7 +1087,7 @@ hierarchy. The one-file handwritten example needs no parent boilerplate.
 ## Headless application
 
 The [minimal example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/minimal/README.md)
-prints `Ready` once the HUD loads and exits without a window.
+binds the HUD title to `Text`, prints `Ready` and exits without a window.
 The following recipe adds a repeating runner and exits with an error
 if loading fails. Build `src/main.rs` from these three blocks.
 

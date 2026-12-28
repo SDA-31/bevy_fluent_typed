@@ -138,12 +138,14 @@ fn show_title(hud: Res<texts::presentation::Hud>) {
 
 Run `cargo run`. A window opens and the terminal prints `Ready` once.
 The startup system waits for the HUD and releases its request after it runs.
-The [minimal example](examples/minimal/README.md) runs without a window.
+The [minimal example](examples/minimal/README.md) also binds the title to a
+`Text` entity and runs without a window.
 
 ## Live text
 
-To show the title in the window, replace `show_title` with `spawn_title`
-in the registration and replace the function with this code.
+To show the title in the window, add `.add_systems(Startup, spawn_title)`
+before `.run()` and append this code to `src/main.rs`. You can keep `show_title`
+for the terminal or remove its registration.
 
 ```rust,ignore
 use bevy_fluent_typed::Localized;
@@ -224,7 +226,7 @@ uses ordinary `Startup` on every backend.
 
 ### Run an example
 
-- [Read one message at startup](examples/minimal/README.md) with `Res<Hud>` or
+- [Bind a title and print it at startup](examples/minimal/README.md) or
   [follow the same resource through a language change](examples/live_reload/README.md#read-the-same-catalog-as-a-resource).
 - [Switch languages](examples/codegen/README.md) on an existing label or
   [edit a translation while the app runs](examples/live_reload/README.md).
