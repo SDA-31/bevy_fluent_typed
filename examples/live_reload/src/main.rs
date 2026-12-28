@@ -1,16 +1,17 @@
 //! Run once without a GPU, or use --watch and edit this example's FTL files.
-bevy_fluent_typed::translations!(mod texts);
-
 mod console;
 
-use bevy_fluent_typed::bevy::{asset::AssetPlugin, prelude::*};
-use bevy_fluent_typed::{
-	FluentCatalog, Localization, LocalizationPlugin, LocalizationSystems, Localized,
+use bevy_fluent_typed::bevy::{
+	app::ScheduleRunnerPlugin, asset::AssetPlugin,
+	ecs::schedule::common_conditions::resource_exists_and_changed, prelude::*,
 };
-use std::path::Path;
-use texts::Translations;
+use bevy_fluent_typed::{FluentCatalog, Localization, LocalizationPlugin, Localized};
+use std::{path::Path, time::Duration};
+use texts::{Translations, presentation::Hud};
 
-fn main() -> Result<(), String> {
+bevy_fluent_typed::translations!(mod texts);
+
+fn main() -> Result<AppExit, String> {
 	let watch = std::env::args().any(|argument| argument == "--watch");
 	let root = Path::new(env!("CARGO_MANIFEST_DIR"));
 	// Unix watcher events can resolve symlinks (notably macOS /var -> /private/var).
@@ -20,45 +21,38 @@ fn main() -> Result<(), String> {
 
 	let mut app = App::new();
 	app.add_plugins((
-		MinimalPlugins,
+		MinimalPlugins.set(ScheduleRunnerPlugin::run_loop(Duration::from_millis(16))),
 		AssetPlugin {
 			file_path: root.to_string_lossy().into_owned(),
 			watch_for_changes_override: Some(watch),
 			..default()
 		},
-	))
-	.init_resource::<console::LoadStatus>()
-	.add_plugins(LocalizationPlugin::<Translations>::new(texts::manifest()))
-	.add_systems(
-		PreUpdate,
-		console::observe.after(LocalizationSystems::Publish),
-	);
-	app.finish();
-	app.cleanup();
-	let label = app
-		.world_mut()
-		.spawn((
-			Text::default(),
-			Localized::<Text, texts::presentation::Hud>::new(|hud| hud.msg_detail("Ada")),
-		))
-		.id();
+	));
 
 	if watch {
-		let locale = app
-			.world()
-			.resource::<Localization<Translations>>()
-			.locale();
-
-		return console::run_until_loaded(&mut app, label, locale, true);
+		app.add_systems(Last, console::print_changes)
+			.add_systems(Update, console::report_edits);
+	} else {
+		// Visit every language in catalog order, even if the watch default changes.
+		app.insert_resource(Localization::<Translations>::new(
+			Translations::locales()[0],
+		))
+		.add_systems(
+			Last,
+			console::next_language.run_if(resource_exists_and_changed::<Hud>),
+		)
+		.add_systems(Update, console::report_failure);
 	}
 
-	// The same entity and deferred argument survive each language switch.
-	for &locale in Translations::locales() {
-		app.world_mut()
-			.resource_mut::<Localization<Translations>>()
-			.set_locale(locale);
-		console::run_until_loaded(&mut app, label, locale, false)?;
-	}
+	app.add_plugins(LocalizationPlugin::<Translations>::new(texts::manifest()))
+		.add_systems(Startup, spawn_label);
 
-	Ok(())
+	Ok(app.run())
+}
+
+fn spawn_label(mut commands: Commands) {
+	commands.spawn((
+		Text::default(),
+		Localized::<Text, Hud>::new(|hud| hud.msg_detail("Ada")),
+	));
 }

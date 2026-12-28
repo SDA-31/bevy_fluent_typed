@@ -43,7 +43,7 @@ current Spanish translation.
 If you hide a row with `Visibility::Hidden`, its binding stays installed. It
 keeps `Items` loaded and continues updating even after the world label is gone.
 Removing the last binding releases its demand. Keeping the `Msg` alone creates
-no demand. The [headless scenario](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/bindings/src/scenario.rs)
+no demand. The [inventory example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/bindings/src/scenario/inventory.rs)
 checks both ways of closing the inventory under both cache policies.
 
 ## Bind a custom component

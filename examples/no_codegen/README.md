@@ -30,16 +30,24 @@ Hello!
 
 ## Why write `texts.rs`?
 
-In `minimal`, [build.rs](../minimal/build.rs) generates the Rust catalog and
-its Bevy integration. Here [texts.rs](src/texts.rs) defines both by hand.
-Each language has one FTL file, also called a module.
+In `minimal`, [build.rs](../minimal/build.rs) calls `bevy_fluent_typed::build()`.
+It uses `fluent-typed` to generate message methods and adds the Bevy resources
+and trait implementations. Here [texts.rs](src/texts.rs) defines the catalog
+and its Bevy integration by hand. This example uses only the runtime API of
+`fluent-typed`.
+
+Rust checks the field `texts.hello`. It cannot check the string key in
+`bundle.msg("hello", None)` against your FTL. Rename `hello` in the file
+and this example still compiles. The [provider tests](tests/provider.rs)
+catch the missing key when `Texts::parse` loads the file.
+
+The plugin needs two traits to use your own catalog.
 
 1. `FluentCatalog` lists the languages and registers `Texts::parse` for
-   `ui/greeting.ftl`.
-2. `Texts::parse` uses `fluent-typed` at runtime. For [English](assets/localizations/en/ui/greeting.ftl)
+   `ui/greeting.ftl`. For [English](assets/localizations/en/ui/greeting.ftl)
    it reads `hello = Hello!` and stores `"Hello!"` in the `hello` field.
    The greeting takes no arguments, so the parser can format it once.
-3. `FluentScope` tells the plugin which files a binding needs. Here one file
+2. `FluentScope` tells the plugin which files a binding needs. Here one file
    supplies the entire resource, so the same `Texts` type represents both
    the file and the complete catalog.
 

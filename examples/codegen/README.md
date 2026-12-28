@@ -2,8 +2,7 @@
 
 Start with the [minimal example](../minimal) to bind a title and print it at startup.
 This example binds a greeting to a Bevy `Text` entity, switches languages and
-prints the greeting from the same catalog resource. It runs without a window
-or GPU.
+prints the text from that same entity. It runs without a window or GPU.
 
 ## Run
 
@@ -31,9 +30,10 @@ The program prints the English, Spanish and Russian greetings, then exits.
 3. In [main.rs](src/main.rs), `translations!` includes the generated code
    and `embed_manifest!` bundles the translation files. The plugin loads
    `Greeting` when the `Localized` binding requests it.
-4. On each language change, the binding calls `greeting.msg_hello()` again
-   to update the existing text. The program also reads `Greeting` directly
-   from the ECS world to print the translation.
+4. In [greeting.rs](src/greeting.rs), `spawn_greeting` binds `msg_hello()`
+   to a label at startup. When Bevy publishes a catalog, the binding updates
+   `Text` in `PostUpdate`. In `Last`, `show_greeting` prints the label and
+   requests the next language.
 
 For naming rules, see the generator's
 [Generated catalog API](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/catalogs.md#naming-and-references).
@@ -51,6 +51,8 @@ normal dependency. Leave the build dependency unchanged. The required-resource
 byte validation test uses native registration on 0.18–0.20. Bevy 0.16.1 and
 0.17 need [registration helpers](../../GUIDE.md#older-bevy-backends), which
 the maintainer runner applies only to its copies of the example.
+On Bevy 0.16.1, use `EventWriter<AppExit>` in place of `MessageWriter<AppExit>`
+and keep `.write(...)`.
 
 ## Supply your own bytes
 
@@ -61,10 +63,10 @@ cargo run --manifest-path examples/codegen/Cargo.toml --bin bytes
 ```
 
 [src/bin/bytes.rs](src/bin/bytes.rs) passes `(Locale, Greeting::PATH, bytes)` tuples
-to `LocalizationPlugin::from_bytes` and prints the same three greetings using
-ordinary generated resources. It deliberately embeds its small input with
-`include_bytes!`; no runtime manifest or AssetPlugin is required. The buffers
-are retained for repeat loads. Default Lazy requests the greeting scope through
+to `LocalizationPlugin::from_bytes` and runs the same [systems](src/greeting.rs).
+It embeds the files with `include_bytes!` and needs no runtime manifest or
+`AssetPlugin`. The plugin retains the buffers for repeat loads.
+Default Lazy requests the greeting scope through
 the inserted `Localized<Text, Greeting>` binding and keeps it ready while that
 binding exists. World inspection alone does not create demand. For on-demand
 file reading and module lifetime, use [Lazy](../../GUIDE.md#automatic-module-lifetime)
@@ -84,7 +86,7 @@ cargo run --manifest-path examples/codegen/Cargo.toml --bin progress
 
 [progress.rs](src/bin/progress.rs) reads native
 `Res<LocalizationProgress<texts::ui::Greeting>>` for its change-gated presentation
-observer, while its runner reads the root view. Both share one provider dispatcher.
+observer. The `switch_language` system reads the root view in `Last`.
 The example orders PostUpdate observation after `LocalizationSystems::Progress`.
 Root counts follow current demand; leaf counts describe its fixed unique schema,
 including unrequested leaves. Preparation readiness is provider-wide in both
@@ -126,8 +128,7 @@ confirms the switch and keeps processing frames. It checks the active locale
 after `Publish` and the same entity's translated text after `Refresh` before
 revealing the HUD. Both commands should print `¡Hola!` and exit successfully.
 The example reports a load failure through its error chain and exits with
-an error if the transition times out. For Bevy 0.16.1, replace each
-`MessageWriter<AppExit>` with `EventWriter<AppExit>` and keep `.write(...)`.
+an error if the transition times out.
 
 Use [automatic selection](../../GUIDE.md#switch-automatically) for a simple
 language picker. If a future screen has no bindings yet, see

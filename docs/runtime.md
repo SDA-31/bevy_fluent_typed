@@ -602,10 +602,10 @@ including unrequested leaves. `localization.preparation_progress::<Scope>()`
 returns target counts when preparation exists. These on-demand queries create
 no demand, enable no recurring tracking and require no optional feature.
 
-See the [generated progress example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/codegen/src/bin/progress.rs) for a bounded headless runner,
-manual and automatic selection and a change-gated observer. The
+The [progress example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/codegen/src/bin/progress.rs)
+observes changes in `PostUpdate` and switches languages in `Last`. The
 [transition example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/codegen/src/bin/transition.rs)
-uses the ordinary `App::run()` loop.
+waits for a menu animation before confirming the switch. Both use `App::run()`.
 
 ### Optional module details
 

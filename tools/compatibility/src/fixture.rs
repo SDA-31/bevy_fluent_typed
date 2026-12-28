@@ -6,6 +6,17 @@ use std::{
 	process::{Command, Output},
 };
 
+// Bevy 0.16 calls the application exit writer EventWriter.
+const EXIT_WRITER_FILES: &[&str] = &[
+	"examples/minimal/src/main.rs",
+	"examples/codegen/src/greeting.rs",
+	"examples/codegen/src/bin/progress.rs",
+	"examples/codegen/src/bin/transition.rs",
+	"examples/live_reload/src/console.rs",
+	"examples/live_reload/src/bin/typed_resources.rs",
+	"examples/icu/src/main.rs",
+];
+
 pub(crate) struct Fixture<'a> {
 	pub(crate) path: PathBuf,
 	options: &'a Options,
@@ -130,10 +141,7 @@ impl<'a> Fixture<'a> {
 		}
 
 		if backend == "bevy-0-16" {
-			for file in [
-				"examples/minimal/src/main.rs",
-				"examples/codegen/src/bin/transition.rs",
-			] {
+			for file in EXIT_WRITER_FILES {
 				let file = path.join(file);
 				let source = fs::read_to_string(&file)?;
 				fs::write(
@@ -336,7 +344,7 @@ fn copy(source: &Path, destination: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-	use super::Fixture;
+	use super::{EXIT_WRITER_FILES, Fixture};
 	use crate::Options;
 	use std::{fs, path::PathBuf};
 
@@ -398,10 +406,18 @@ mod tests {
 				minimal.contains(".add_systems(Startup, show_title)"),
 				native
 			);
-			assert_eq!(
-				minimal.contains("EventWriter<AppExit>"),
-				version == "0.16.1"
-			);
+
+			for file in EXIT_WRITER_FILES {
+				let source = fs::read_to_string(fixture.path.join(file)).unwrap();
+				let (expected, obsolete) = if version == "0.16.1" {
+					("EventWriter<AppExit>", "MessageWriter<AppExit>")
+				} else {
+					("MessageWriter<AppExit>", "EventWriter<AppExit>")
+				};
+				assert!(source.contains(expected), "missing {expected} in {file}");
+				assert!(!source.contains(obsolete), "found {obsolete} in {file}");
+			}
+
 			let config = fixture
 				.path
 				.join("examples/live_reload/assets/localizations/localization.toml");

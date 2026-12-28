@@ -1,78 +1,63 @@
-//! Terminal-only runner for the external-load and live-edit demonstration.
-use crate::texts::{Locale, Translations};
-use bevy_fluent_typed::bevy::{ecs as bevy_ecs, prelude::*};
-use bevy_fluent_typed::{CatalogUpdate, CatalogUpdateReader, Localization};
-use std::time::{Duration, Instant};
+//! Read the label in Last, after Bevy has refreshed it in PostUpdate.
+use crate::texts::Translations;
+use bevy_fluent_typed::bevy::prelude::*;
+use bevy_fluent_typed::{CatalogUpdate, CatalogUpdateReader, FluentCatalog, Localization};
+use std::time::Duration;
 
-// Bound failed external loads in one-shot mode; watch mode runs until interrupted.
-const LOAD_TIMEOUT: Duration = Duration::from_secs(10);
-const POLL_INTERVAL: Duration = Duration::from_millis(16);
-
-#[derive(Resource, Default)]
-pub(super) struct LoadStatus {
-	failed: bool,
+pub(super) fn print_changes(label: Single<&Text, Changed<Text>>, mut previous: Local<String>) {
+	if label.0 != *previous {
+		println!("{}", label.0);
+		previous.clone_from(&label.0);
+	}
 }
 
-pub(super) fn run_until_loaded(
-	app: &mut App,
-	label: Entity,
-	locale: Locale,
-	watch: bool,
-) -> Result<(), String> {
-	app.world_mut().resource_mut::<LoadStatus>().failed = false;
-	let deadline = Instant::now() + LOAD_TIMEOUT;
-	let mut previous = String::new();
-
-	// This console runner drives Bevy frames manually; normal apps use App::run().
-	// Each update lets Bevy publish completed loads and refresh localized text.
-	loop {
-		app.update();
-		let text = &app.world().get::<Text>(label).unwrap().0;
-
-		if watch && *text != previous {
-			println!("{text}");
-			previous.clone_from(text);
-		}
-
-		let status = app.world().resource::<LoadStatus>();
-
-		if !watch {
-			if status.failed {
-				return Err("external catalogs failed; see diagnostic above".into());
-			}
-
-			if app
-				.world()
-				.resource::<Localization<Translations>>()
-				.locale()
-				== locale
-				&& app
-					.world()
-					.contains_resource::<crate::texts::presentation::Hud>()
-			{
-				println!("{locale}: {text}");
-				break;
-			}
-
-			if Instant::now() >= deadline {
-				return Err("timed out waiting for external catalogs".into());
-			}
-		}
-
-		std::thread::sleep(POLL_INTERVAL);
+pub(super) fn next_language(
+	label: Single<&Text>,
+	mut language: ResMut<Localization<Translations>>,
+	mut exit: MessageWriter<AppExit>,
+) {
+	// The previous label remains visible while the next file loads.
+	if language.prepared_locale().is_some() {
+		return;
 	}
 
-	Ok(())
+	let locale = language.locale();
+	println!("{locale}: {}", label.0);
+
+	if let Some(pair) = Translations::locales()
+		.windows(2)
+		.find(|pair| pair[0] == locale)
+	{
+		language.set_locale(pair[1]);
+	} else {
+		exit.write(AppExit::Success);
+	}
 }
 
-pub(super) fn observe(
+// Keep watching after a rejected edit so the next save can fix it.
+pub(super) fn report_edits(mut updates: CatalogUpdateReader<Translations>) {
+	for update in updates.read() {
+		if let CatalogUpdate::Rejected { path, error, .. } = update {
+			eprintln!("{path}: {error}");
+		}
+	}
+}
+
+pub(super) fn report_failure(
 	mut updates: CatalogUpdateReader<Translations>,
-	mut status: ResMut<LoadStatus>,
+	time: Res<Time<Real>>,
+	mut exit: MessageWriter<AppExit>,
 ) {
 	for update in updates.read() {
 		if let CatalogUpdate::Rejected { path, error, .. } = update {
 			eprintln!("{path}: {error}");
-			status.failed = true;
+			exit.write(AppExit::error());
+			return;
 		}
+	}
+
+	if time.elapsed() >= Duration::from_secs(10) {
+		eprintln!("Timed out waiting for translations");
+		exit.write(AppExit::error());
 	}
 }

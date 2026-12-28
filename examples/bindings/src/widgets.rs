@@ -4,7 +4,7 @@ use crate::texts::{Items, Locale, ui::Greeting};
 use bevy_fluent_typed::bevy::{
 	prelude::{
 		AccessibleLabel, Bundle, ChildOf, Color, Commands, Entity, Node, Resource, Text, Text2d,
-		TextColor, TextSpan, Transform, World,
+		TextColor, TextSpan, Transform,
 	},
 	ui_widgets::Button,
 };
@@ -13,6 +13,7 @@ use targets::{Badge, Caption, CaptionMirror, Title};
 
 #[derive(Resource)]
 pub(crate) struct Widgets {
+	pub menu: [Entity; 3],
 	pub ui: Entity,
 	pub world: Entity,
 	pub span: Entity,
@@ -93,7 +94,9 @@ pub(crate) fn spawn_widgets(mut commands: Commands) {
 		))
 		.id();
 
+	let menu = language_menu(&mut commands);
 	commands.insert_resource(Widgets {
+		menu,
 		ui,
 		world,
 		span,
@@ -126,11 +129,11 @@ pub(crate) fn inventory_row(name: Msg<Items>, color: Color) -> impl Bundle {
 	)
 }
 
-pub(crate) fn language_menu(world: &mut World) -> [Entity; 3] {
+fn language_menu(commands: &mut Commands) -> [Entity; 3] {
 	let name = Msg::<Greeting>::new(|greeting| greeting.msg_language_name());
 
 	[Locale::En, Locale::Es, Locale::Ru].map(|locale| {
-		world
+		commands
 			.spawn((
 				Text::default(),
 				Localized::<Text, _>::from(name.clone()).with_locale(locale),

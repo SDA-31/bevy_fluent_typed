@@ -14,7 +14,8 @@ to stop watching.
 
 [main.rs](src/main.rs) attaches `Localized<Text, Hud>` to a single label. The
 binding supplies the pilot name whenever the translation changes.
-[console.rs](src/console.rs) prints changed text and reports rejected edits.
+[console.rs](src/console.rs) prints changes in `Last`, after the binding updates
+`Text` in `PostUpdate`. A separate system reports rejected edits.
 If you misspell `$name`, the last valid text stays visible until you fix the file.
 
 ## Switch languages
@@ -47,6 +48,8 @@ The HUD resource and the existing label both change.
 
 Rebuild to pick up file edits in this binary. For Bevy 0.16.1 or 0.17, use the
 [startup helper](../../GUIDE.md#older-bevy-backends) to register `show_hud`.
+On 0.16.1, use `EventWriter<AppExit>` in place of `MessageWriter<AppExit>`
+in both binaries.
 
 For a single startup message, see the [minimal example](../minimal).
 For file watching and reload guarantees, see the

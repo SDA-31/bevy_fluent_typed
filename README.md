@@ -17,11 +17,10 @@ Localized::<Text, Hud>::new(|hud| hud.msg_title())
 In the default `Lazy` mode, the binding keeps the HUD catalog loaded while attached.
 When the language changes, the plugin updates the same `Text` component.
 
-In the quickstart, `build.rs` uses the optional
-[fluent_typed_codegen](https://github.com/SDA-31/fluent_typed_codegen) dependency
-to generate `Hud` and `msg_title()` from [Fluent](https://projectfluent.org/) files.
-For [handwritten catalogs](examples/no_codegen/README.md) without this dependency,
-disable default features and enable only your Bevy backend.
+The quickstart uses [fluent_typed_codegen](https://github.com/SDA-31/fluent_typed_codegen)
+to generate `Hud` and `msg_title()` from [Fluent](https://projectfluent.org/) files
+at build time. Your editor can suggest the methods, and Rust checks each call.
+This dependency is optional if you already have [your own catalog](examples/no_codegen/README.md).
 
 [Documentation](docs/README.md) · [API reference](https://docs.rs/bevy_fluent_typed/) ·
 [Minimal example](examples/minimal/README.md) · [More examples](docs/README.md#run-an-example) ·
@@ -238,7 +237,7 @@ uses ordinary `Startup` on every backend.
 - [Format damage and percentages](examples/icu/README.md) with a shared ICU4X resource.
 - [Load a catalog from a named asset source](examples/asset_source/README.md) or
   [supply your own bytes](examples/codegen/README.md#supply-your-own-bytes) with generated accessors.
-- [Write a catalog by hand](examples/no_codegen/README.md) and use the same ECS bindings without code generation.
+- [Connect an existing catalog](examples/no_codegen/README.md) to the same ECS bindings without code generation.
 
 <a name="advanced-integrations"></a>
 

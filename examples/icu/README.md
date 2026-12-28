@@ -32,8 +32,9 @@ cargo test --manifest-path examples/icu/Cargo.toml
    string to `catalog.msg_damage(text)`.
 4. In the same file, `chance_text` converts the ratio `0.125` to `12.5`
    percent and calls `catalog.msg_chance(text)` with the formatted percentage.
-   [tests/formatting.rs](tests/formatting.rs) checks both labels after a
-   language switch and verifies that the entity IDs stay the same.
+5. In `Last`, `show_labels` reads the two refreshed components and requests
+   the next language. [tests/formatting.rs](tests/formatting.rs) checks both
+   labels after a language switch and verifies that the entity IDs stay the same.
 
 [build.rs](build.rs) generates the typed `texts::presentation::Hud` catalog
 through `bevy_fluent_typed::build()`. See the [minimal example](../minimal/README.md)
@@ -41,6 +42,7 @@ for the steps from a message key to a Rust method. [Cargo.toml](Cargo.toml)
 lists the ICU4X dependencies the application uses. For your own project,
 follow the [registry setup](../../README.md#setup). When working on both
 libraries, see the [local generator override](../../docs/build.md#work-on-local-checkouts).
+On Bevy 0.16.1, use `EventWriter<AppExit>` in place of `MessageWriter<AppExit>`.
 
 ## Language and value changes
 
