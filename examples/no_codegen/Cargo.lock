@@ -6532,6 +6532,7 @@ name = "localization-no-codegen-example"
 version = "0.1.0"
 dependencies = [
  "bevy_fluent_typed",
+ "fluent-typed",
 ]
 
 [[package]]

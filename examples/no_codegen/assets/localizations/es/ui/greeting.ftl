@@ -1,1 +1,1 @@
-hello = ¡Hola!
+hello = ¡Hola, { $name }!

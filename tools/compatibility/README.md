@@ -9,8 +9,9 @@ pins the consumer's selected official Bevy packages to the requested release, th
 - The [minimal application](../../examples/minimal) and both [live reload binaries](../../examples/live_reload).
   The fixture sets `default-language = "es"` to verify that `typed_resources`
   still starts in English and switches to Spanish.
-- Generated and handwritten catalogs, including generator-free byte input and actual resource/Text
-  values after switching through all three languages.
+- The [direct fluent-typed example](../../examples/no_codegen) generates message
+  methods and supplies its own Bevy provider. The check verifies the label in
+  three languages and excludes `fluent_typed_codegen` from both dependency graphs.
 - The standalone ICU resource example: Decimal and percentage formatters,
   EN/ES/RU/AR UI/world strings, exact ratio scaling and explicit rebinding after
   formatter-policy changes. ICU is an example dependency, not a runtime feature.

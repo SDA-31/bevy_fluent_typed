@@ -33,7 +33,7 @@ your version in the [Migration Guide](migrations/README.md).
   You can also [supply bytes](../GUIDE.md#custom-byte-sources) and keep generated accessors.
 - [Verify a language pack](build.md#verify-a-language-pack) before shipping it.
   The [reload guide](../GUIDE.md#scheduling-and-reload-guarantees) explains when a file change becomes visible.
-- [Handwritten catalogs](../GUIDE.md#without-code-generation) use the ECS integration without a build script.
+- [Custom Bevy providers](../GUIDE.md#custom-bevy-providers) connect your own catalog to ECS bindings.
 
 ## Run an example
 
@@ -46,7 +46,7 @@ Open an example for its code and commands.
 - [Component bindings](../examples/bindings/README.md) update text and a custom component.
 - [BSN scenes](../examples/bsn/README.md) bind text before the catalog is ready.
 - [Asset source](../examples/asset_source/README.md) reads translations from memory.
-- [Handwritten catalog](../examples/no_codegen/README.md) updates a label in three languages without a build script.
+- [Direct fluent-typed integration](../examples/no_codegen/README.md) uses a generated greeting and a handwritten Bevy provider.
 
 ## Fluent integrations for Bevy
 

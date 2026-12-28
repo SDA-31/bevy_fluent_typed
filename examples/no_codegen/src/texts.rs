@@ -1,24 +1,33 @@
-//! One file per language supplies the entire catalog in this example.
-use bevy_fluent_typed::bevy::{ecs as bevy_ecs, prelude::Resource};
-use bevy_fluent_typed::fluent_typed::prelude::L10nBundle;
+//! Give the generated language bundle a Bevy resource and one loadable scope.
+use bevy_fluent_typed::bevy::{
+	ecs as bevy_ecs,
+	prelude::{Deref, Resource},
+};
+use bevy_fluent_typed::fluent_typed::L10nError;
 use bevy_fluent_typed::{FluentCatalog, FluentScope, Module, ModuleStore, ScopeRegistration};
+use std::sync::Arc;
 
-#[derive(Resource, Clone)]
-pub(super) struct Texts {
-	pub(super) hello: String,
+// fluent-typed 0.10.1 emits a manual Default implementation for L10n.
+#[allow(clippy::derivable_impls)]
+mod generated {
+	use bevy_fluent_typed::fluent_typed;
+
+	include!(concat!(env!("OUT_DIR"), "/l10n.rs"));
 }
+
+pub(super) use generated::L10n;
+use generated::L10nLanguage;
+
+// Clones share the parsed bundle. Deref exposes every generated message method.
+#[derive(Resource, Clone, Deref)]
+pub(super) struct Texts(Arc<L10nLanguage>);
 
 impl Texts {
 	pub(super) const PATH: &str = "ui/greeting.ftl";
 
-	// Resolve the one argument-free message before Bevy publishes this resource.
-	pub(super) fn parse(locale: &str, bytes: Vec<u8>) -> Result<Self, String> {
-		let bundle = L10nBundle::new(locale, bytes).map_err(|error| error.to_string())?;
-		let hello = bundle
-			.msg("hello", None)
-			.map_err(|error| error.to_string())?;
-
-		Ok(Self { hello })
+	pub(super) fn parse(locale: L10n, bytes: Vec<u8>) -> Result<Self, L10nError> {
+		let language = L10nLanguage::new_external(locale, bytes)?;
+		Ok(Self(Arc::new(language)))
 	}
 }
 
@@ -37,19 +46,19 @@ impl FluentScope for Texts {
 
 // Tell the plugin which languages exist and which parser handles each file.
 impl FluentCatalog for Texts {
-	type Locale = &'static str;
+	type Locale = L10n;
 	type Modules<'a> = &'a ModuleStore<Self>;
 
 	fn locales() -> &'static [Self::Locale] {
-		&["en", "es", "ru"]
+		L10n::iter().as_slice()
 	}
 
 	fn default_locale() -> Self::Locale {
-		"en"
+		L10n::default()
 	}
 
 	fn modules() -> Vec<Module<Self>> {
-		vec![Module::new::<Self>(Self::PATH, Self::parse)]
+		vec![Module::new_with_error::<Self, _>(Self::PATH, Self::parse)]
 	}
 
 	fn scopes() -> Vec<ScopeRegistration<Self>> {

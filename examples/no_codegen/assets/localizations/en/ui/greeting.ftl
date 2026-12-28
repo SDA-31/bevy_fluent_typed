@@ -1,1 +1,2 @@
-hello = Hello!
+# $name (String) - Player name.
+hello = Hello, { $name }!

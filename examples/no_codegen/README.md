@@ -1,9 +1,11 @@
-# Bind text with a handwritten catalog
+# Generate messages directly with `fluent-typed`
 
-Use this example if your application already defines its own Rust types for
-translations. If you want Rust methods generated from FTL, start with
-[minimal](../minimal). You can also [supply your own bytes](../codegen/src/bin/bytes.rs)
-and keep generated methods.
+Use this example if you already generate messages with [fluent-typed](https://github.com/akesson/fluent-typed)
+and want to bind them to Bevy text. The directory name `no_codegen` refers to
+the disabled `bevy_fluent_typed/codegen` feature. The application still generates
+typed Rust methods for its translations.
+
+For a new project, [minimal](../minimal) also generates the Bevy integration.
 
 ## Run
 
@@ -11,45 +13,55 @@ and keep generated methods.
 cargo run --locked --manifest-path examples/no_codegen/Cargo.toml
 ```
 
-[main.rs](src/main.rs) creates one `Text` entity. Its binding reads the greeting
-from the current `Texts` resource.
-
-```rust
-Localized::<Text, Texts>::new(|texts| texts.hello.clone())
-```
-
-When the plugin publishes a new `Texts` resource, it updates the label in
-`PostUpdate`. In `Last`, `show_greeting` prints the label and requests the next
-language. The app exits after the Russian greeting.
+The same `Text` entity displays three greetings as the language changes.
 
 ```text
-Hello!
-¡Hola!
-Привет!
+Hello, Ada!
+¡Hola, Ada!
+Привет, Ada!
 ```
 
-## Why write `texts.rs`?
+## From FTL to a typed call
 
-In `minimal`, [build.rs](../minimal/build.rs) calls `bevy_fluent_typed::build()`.
-It uses `fluent-typed` to generate message methods and adds the Bevy resources
-and trait implementations. Here [texts.rs](src/texts.rs) defines the catalog
-and its Bevy integration by hand. This example uses only the runtime API of
-`fluent-typed`.
+[English](assets/localizations/en/ui/greeting.ftl) defines the argument type.
 
-Rust checks the field `texts.hello`. It cannot check the string key in
-`bundle.msg("hello", None)` against your FTL. Rename `hello` in the file
-and this example still compiles. The [provider tests](tests/provider.rs)
-catch the missing key when `Texts::parse` loads the file.
+```ftl
+# $name (String) - Player name.
+hello = Hello, { $name }!
+```
 
-The plugin needs two traits to use your own catalog.
+[build.rs](build.rs) calls `fluent_typed::build_from_locales_folder`.
+It writes `l10n.rs` and one FTL file per language to Cargo's `OUT_DIR`.
+The generated `L10n` enum lists the languages. `L10nLanguage` provides
+`msg_hello(name)`, which accepts a string.
 
-1. `FluentCatalog` lists the languages and registers `Texts::parse` for
-   `ui/greeting.ftl`. For [English](assets/localizations/en/ui/greeting.ftl)
-   it reads `hello = Hello!` and stores `"Hello!"` in the `hello` field.
-   The greeting takes no arguments, so the parser can format it once.
-2. `FluentScope` tells the plugin which files a binding needs. Here one file
-   supplies the entire resource, so the same `Texts` type represents both
-   the file and the complete catalog.
+In [main.rs](src/main.rs), the binding supplies the name each time Bevy
+refreshes the label.
 
-See [handwritten catalogs](../../GUIDE.md#without-code-generation) for the
-dependency settings and providers with multiple files.
+```rust
+Localized::<Text, Texts>::new(|texts| texts.msg_hello("Ada"))
+```
+
+Try replacing `"Ada"` with `42`. Rust rejects the call at compile time.
+Add another message to all three languages and its method becomes available
+on `texts` without changing the adapter.
+
+## What the Bevy adapter does
+
+- [texts.rs](src/texts.rs) wraps `L10nLanguage` in a cloneable `Texts`
+  resource. `Arc` shares the parsed bundle and `Deref` exposes its methods.
+- `FluentCatalog` uses `L10n` for the language list and default. It registers
+  one parser. `L10nLanguage::new_external` checks incoming bytes against the
+  generated message contract before Bevy publishes the resource.
+- `FluentScope` tells Bevy that a binding requesting `Texts` needs one module.
+  All source files for a language share that module.
+- `embedded_catalog` in `main.rs` supplies the generated files through
+  `LocalizationPlugin::from_bytes`. If you add a language, include its file
+  and choose when to display it. Rust flags both incomplete matches.
+
+[Cargo.toml](Cargo.toml) enables `build` on `fluent-typed` in the build script.
+The application uses the runtime re-export from `bevy_fluent_typed`. This setup
+needs neither `fluent_typed_codegen` nor `localization.toml`.
+
+See [custom Bevy providers](../../GUIDE.md#custom-bevy-providers) for the
+dependency settings and [provider tests](tests/provider.rs) for invalid FTL.

@@ -76,7 +76,7 @@ translation you distribute, including replacements loaded after compilation.
 | `codegen` on the normal dependency | `translations!`, generated resources and manifest helpers; enables `manifest`, not generation |
 | `build` alone, defaults disabled | Explicit generation in build.rs; generator build dependencies, no Bevy |
 | `manifest` with a backend | Manifest constructors and the generator's runtime manifest API; no generation |
-| One backend alone, defaults disabled | Byte sources and handwritten providers; no generator package, TOML or bridge |
+| One backend alone, defaults disabled | Byte sources and custom providers without `fluent_typed_codegen` |
 | `watch` | Bevy asset-source file watching; does not watch custom byte loaders |
 | `diagnostics` with a backend | Explicit per-module detail queries only; disabled by default, no additional dependencies |
 
@@ -94,7 +94,10 @@ on-demand module details and does not activate tracking.
 Generated providers currently include manifest helpers, so `codegen` enables
 those types even when the application chooses `from_bytes` or `from_loader`.
 Disabling only `codegen` leaves the default `manifest` feature enabled. Use
-`default-features = false` and select a backend for the minimal handwritten path.
+`default-features = false` and select a backend to supply your own Bevy provider.
+The [direct fluent-typed example](https://github.com/SDA-31/bevy_fluent_typed/tree/main/examples/no_codegen)
+keeps typed message generation by calling `fluent-typed` in the application's
+build script. It uses the runtime re-export `bevy_fluent_typed::fluent_typed`.
 
 ## Manifest configuration
 

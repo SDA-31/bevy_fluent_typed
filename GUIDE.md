@@ -10,7 +10,7 @@ generated types and Bevy 0.20.
 - [Automatic module lifetime](#automatic-module-lifetime)
 - [Manual loading](#manual-loading)
 - [Custom byte sources](#custom-byte-sources)
-- [Without code generation](#without-code-generation)
+- [Custom Bevy providers](#custom-bevy-providers)
 - [Headless application](#headless-application)
 - [Load and release a screen](#load-and-release-a-screen)
 - [Read resources](#read-resources-and-handle-readiness)
@@ -633,10 +633,10 @@ including unrequested leaves. `localization.preparation_progress::<Scope>()`
 returns target counts when preparation exists. These on-demand queries create
 no demand, enable no recurring tracking and require no optional feature.
 
-See the [generated progress example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/codegen/src/bin/progress.rs) for a bounded headless runner,
-manual and automatic selection and a change-gated observer. The
+The [progress example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/codegen/src/bin/progress.rs)
+observes changes in `PostUpdate` and switches languages in `Last`. The
 [transition example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/codegen/src/bin/transition.rs)
-uses the ordinary `App::run()` loop.
+waits for a menu animation before confirming the switch. Both use `App::run()`.
 
 ### Optional module details
 
@@ -1044,32 +1044,39 @@ AssetServer file watching; send `ReloadCatalogs` after source changes.
 See `LocalizationPlugin::from_loader` for cancellation, scheduling and reload
 guarantees.
 
-## Without code generation
+<a name="without-code-generation"></a>
 
-This is an advanced integration for applications supplying their own provider.
-Most applications should keep the generated API above, including when they
-provide their own bytes.
+## Custom Bevy providers
 
-For Bevy 0.20, the minimal dependency is:
+If you already generate messages with `fluent-typed`, you can keep the typed
+methods and supply the Bevy integration yourself. For the usual setup with
+generated Bevy resources, follow the [quickstart](https://github.com/SDA-31/bevy_fluent_typed/blob/main/README.md#setup).
+Both approaches work with custom byte sources.
+
+The [direct fluent-typed example](https://github.com/SDA-31/bevy_fluent_typed/tree/main/examples/no_codegen)
+uses these dependencies on Bevy 0.20.
 
 ```toml
 [dependencies]
 bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["bevy-0-20"] }
+
+[build-dependencies]
+fluent-typed = { version = "0.10.1", features = ["build"] }
 ```
 
-There is no build-dependency, `build.rs`, `translations!`, TOML manifest or
-`fluent_typed_codegen` dependency in this configuration. Implement `FluentCatalog`
-and `FluentScope`, register checked leaf parsers through `Module::new`, and pass
-bytes with `from_bytes` or `from_loader`. The application owns the locale/module
-schema, accessor API and validation. Bytes alone cannot create typed Rust methods.
-The plugin still manages automatic consumers or explicit Full/Manual requests,
-typed resources, readiness, bindings, language changes, retries and unloading.
+The application's `build.rs` calls `fluent_typed::build_from_locales_folder`.
+The generated `L10nLanguage` has the message methods. The application wraps
+it in a Bevy resource and implements `FluentScope` and `FluentCatalog`.
+The plugin still handles loading, bindings, language changes and unloading.
 
-Follow the [complete handwritten example](https://github.com/SDA-31/bevy_fluent_typed/tree/main/examples/no_codegen) for these
-implementations. Add `manifest` if that provider needs the existing manifest/file
-constructors. `manifest` is enabled by default and by `codegen`; it uses the
-generator package's small runtime manifest API, without enabling generation.
-See the [feature table](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/build.md#features) for host/target separation.
+Register a checked parser with `Module::new_with_error` and supply bytes with
+`from_bytes` or `from_loader`. The example uses `L10nLanguage::new_external`
+to validate a whole language as one module. If you already have a complete
+provider, you can omit the build dependency and the build script.
+
+Enabling `manifest` adds the generator's runtime manifest API. See the
+[feature table](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/build.md#features)
+for the features used during compilation and at runtime.
 
 For advanced handwritten providers with groups, declare the immediate parent
 in each child descriptor:
@@ -1082,7 +1089,7 @@ The parent must share the child's `FluentScope::Catalog`. Descriptors without a
 parent are direct children of the catalog root; root observation includes every
 registered descriptor, including existing providers without parent metadata.
 Generated Bevy providers emit these relationships automatically from their accessor
-hierarchy. The one-file handwritten example needs no parent boilerplate.
+hierarchy. The single module in the direct example has no parent.
 
 ## Headless application
 

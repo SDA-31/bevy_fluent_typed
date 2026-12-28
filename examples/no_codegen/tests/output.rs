@@ -7,7 +7,7 @@ const PROCESS_TIMEOUT: Duration = Duration::from_secs(15);
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
 
 #[test]
-fn handwritten_provider_updates_text_bindings() {
+fn generated_greeting_updates_the_same_text_binding() {
 	let mut child = Command::new(env!("CARGO_BIN_EXE_localization-no-codegen-example"))
 		.stdout(Stdio::piped())
 		.stderr(Stdio::piped())
@@ -28,9 +28,11 @@ fn handwritten_provider_updates_text_bindings() {
 	let output = child.wait_with_output().unwrap();
 	assert!(output.status.success(), "{output:?}");
 
-	let stdout = String::from_utf8(output.stdout).unwrap();
+	let stdout = String::from_utf8(output.stdout)
+		.unwrap()
+		.replace(['\u{2068}', '\u{2069}'], "");
 	assert_eq!(
 		stdout.lines().collect::<Vec<_>>(),
-		["Hello!", "¡Hola!", "Привет!"]
+		["Hello, Ada!", "¡Hola, Ada!", "Привет, Ada!"]
 	);
 }

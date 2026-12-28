@@ -236,11 +236,21 @@ pub(crate) fn check(source: &Path, options: &Options, version: &str, host: &str)
 		])?;
 	}
 
+	let direct = "localization-no-codegen-example";
+	let dependencies = dependency_tree(&fixture, direct, &backend)?;
+
+	if dependencies
+		.iter()
+		.any(|(name, _)| name == "fluent_typed_codegen")
+	{
+		return Err("the direct fluent-typed example pulled in fluent_typed_codegen".into());
+	}
+
 	fixture.success(&[
 		"test",
 		"--locked",
 		"-p",
-		"localization-no-codegen-example",
+		direct,
 		"--no-default-features",
 		"--features",
 		&backend,
