@@ -226,10 +226,12 @@ uses ordinary `Startup` on every backend.
 
 ### Run an example
 
-- [Bind a title and print it at startup](examples/minimal/README.md) or
+`minimal` and `codegen` use the same Cargo features and `bevy_fluent_typed::build()`.
+
+- [`minimal`](examples/minimal/README.md) loads a HUD title from disk, binds it to `Text` and prints it once.
+- [`codegen`](examples/codegen/README.md) embeds three translations and switches languages on the same `Text` entity.
+- [Edit a translation while the app runs](examples/live_reload/README.md) or
   [follow the same resource through a language change](examples/live_reload/README.md#read-the-same-catalog-as-a-resource).
-- [Switch languages](examples/codegen/README.md) on an existing label or
-  [edit a translation while the app runs](examples/live_reload/README.md).
 - [Track loading progress](examples/codegen/README.md#observe-native-loading-progress) or
   [wait for a menu to close](examples/codegen/README.md#wait-for-a-menu-to-close) before switching.
 - [Share an item name](examples/bindings/README.md#one-item-in-the-world-and-inventory)

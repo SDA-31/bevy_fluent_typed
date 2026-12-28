@@ -131,9 +131,10 @@ fn spawn_title(mut commands: Commands) {
 ```
 
 The binding keeps the HUD loaded. When the language changes, the plugin
-calls the closure again and updates the existing `Text`. Run the
-[language switch example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/codegen/README.md)
-to follow one entity through three languages.
+calls the closure again and updates the existing `Text`. The
+[codegen example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/codegen/README.md)
+uses the same Cargo features and `build.rs` as `minimal`. It embeds the
+translations and calls `set_locale` to show three languages on one entity.
 
 # Bevy versions
 

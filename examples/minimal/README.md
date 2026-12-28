@@ -1,6 +1,7 @@
 # Bind a HUD title to a text entity
 
-[main.rs](src/main.rs) uses the same message in two startup systems.
+[main.rs](src/main.rs) passes `texts::manifest()` to the plugin so Bevy loads
+the English HUD from disk. Two startup systems use the same message.
 
 - `spawn_title` creates a `Text` entity. Its `Localized<Text, Hud>` binding
   requests the HUD and fills the text when the translation is ready.
@@ -24,5 +25,9 @@ The `translations!` macro includes those types and methods in `mod texts`.
 If loading or validation fails, `report_failure` prints the error and exits
 with a nonzero status. On Bevy 0.16.1 use `EventWriter<AppExit>` for exit requests.
 
-Next, [display the title in a window](../../README.md#live-text),
-[switch languages](../codegen) or [check registration for older Bevy versions](../../README.md#supported-engines).
+The [codegen example](../codegen) uses the same Cargo features and `build.rs`.
+It embeds the translations and switches languages on an existing label.
+You can also [switch languages with files on disk](../live_reload/README.md#switch-languages).
+
+See how to [display the title in a window](../../README.md#live-text) or
+[register systems on older Bevy versions](../../README.md#supported-engines).

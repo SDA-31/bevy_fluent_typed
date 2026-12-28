@@ -37,10 +37,11 @@ your version in the [Migration Guide](migrations/README.md).
 
 ## Run an example
 
-Open an example for its code and commands.
+Both `minimal` and `codegen` enable `codegen` on the normal dependency and
+`build` on the build dependency. Each example includes its own run command.
 
-- [Minimal](../examples/minimal/README.md) binds a HUD title to `Text` and prints it at startup.
-- [Language switching](../examples/codegen/README.md) updates the same entity in three languages.
+- [`minimal`](../examples/minimal/README.md) reads a HUD title from disk and prints it once through `Res<Hud>`.
+- [`codegen`](../examples/codegen/README.md) embeds three translations and prints the label after each language change.
 - [Live reload](../examples/live_reload/README.md) picks up edits to FTL files with the `watch` feature.
 - [ICU4X](../examples/icu/README.md) formats decimals and percentages as the language changes.
 - [Component bindings](../examples/bindings/README.md) update text and a custom component.

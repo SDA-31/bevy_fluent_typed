@@ -1,8 +1,12 @@
 # Switch languages on a text entity
 
-Start with the [minimal example](../minimal) to bind a title and print it at startup.
-This example binds a greeting to a Bevy `Text` entity, switches languages and
-prints the text from that same entity. It runs without a window or GPU.
+The default binary embeds three translations with `texts::embed_manifest!`.
+It prints the greeting from one `Text` entity in English, then calls
+`set_locale` to show the same label in Spanish and Russian.
+
+The [minimal example](../minimal) loads a title from disk and prints it once.
+Both examples use the same Cargo features and `bevy_fluent_typed::build()`.
+You can also [switch languages with files on disk](../live_reload/README.md#switch-languages).
 
 ## Run
 
@@ -10,11 +14,15 @@ Run these commands from the repository root.
 
 ```sh
 cargo run --locked --manifest-path examples/codegen/Cargo.toml
-cargo test --manifest-path examples/codegen/Cargo.toml
+cargo test --locked --manifest-path examples/codegen/Cargo.toml
 ```
 
-The program prints the English, Spanish and Russian greetings, then exits.
+The program runs without a window and exits after the third greeting.
 [tests/output.rs](tests/output.rs) checks all three lines.
+
+The other binaries use the same generated API to
+[supply bytes](#supply-your-own-bytes), [track progress](#observe-native-loading-progress)
+or [wait for a menu to close](#wait-for-a-menu-to-close).
 
 ## Follow a message from Fluent to Bevy
 
