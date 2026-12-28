@@ -1053,7 +1053,7 @@ methods and supply the Bevy integration yourself. For the usual setup with
 generated Bevy resources, follow the [quickstart](https://github.com/SDA-31/bevy_fluent_typed/blob/main/README.md#setup).
 Both approaches work with custom byte sources.
 
-The [direct fluent-typed example](https://github.com/SDA-31/bevy_fluent_typed/tree/main/examples/no_codegen)
+The [direct fluent-typed example](https://github.com/SDA-31/bevy_fluent_typed/tree/main/examples/fluent_typed)
 uses these dependencies on Bevy 0.20.
 
 ```toml

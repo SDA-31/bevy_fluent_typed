@@ -43,7 +43,7 @@ impl<'a> Fixture<'a> {
 			"examples/minimal",
 			"examples/live_reload",
 			"examples/codegen",
-			"examples/no_codegen",
+			"examples/fluent_typed",
 			"examples/icu",
 			"examples/asset_source",
 		] {
@@ -203,7 +203,7 @@ impl<'a> Fixture<'a> {
 		fs::write(
 			&manifest,
 			format!(
-				"{contents}\n[workspace]\nmembers = [\"tests/consumer\", \"examples/live_reload\", \"examples/minimal\", \"examples/codegen\", \"examples/no_codegen\", \"examples/icu\", \"examples/asset_source\", \"version-pins\"{bsn_member}]\nresolver = \"3\"\n[patch.\"https://github.com/SDA-31/fluent_typed_codegen.git\"]\nfluent_typed_codegen = {{ path = {generator} }}\n[profile.dev]\ndebug = 0\n"
+				"{contents}\n[workspace]\nmembers = [\"tests/consumer\", \"examples/live_reload\", \"examples/minimal\", \"examples/codegen\", \"examples/fluent_typed\", \"examples/icu\", \"examples/asset_source\", \"version-pins\"{bsn_member}]\nresolver = \"3\"\n[patch.\"https://github.com/SDA-31/fluent_typed_codegen.git\"]\nfluent_typed_codegen = {{ path = {generator} }}\n[profile.dev]\ndebug = 0\n"
 			),
 		)?;
 		fs::create_dir(path.join("version-pins"))?;

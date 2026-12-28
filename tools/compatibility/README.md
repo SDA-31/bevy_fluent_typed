@@ -9,7 +9,7 @@ pins the consumer's selected official Bevy packages to the requested release, th
 - The [minimal application](../../examples/minimal) and both [live reload binaries](../../examples/live_reload).
   The fixture sets `default-language = "es"` to verify that `typed_resources`
   still starts in English and switches to Spanish.
-- The [direct fluent-typed example](../../examples/no_codegen) generates message
+- The [direct fluent-typed example](../../examples/fluent_typed) generates message
   methods and supplies its own Bevy provider. The check verifies the label in
   three languages and excludes `fluent_typed_codegen` from both dependency graphs.
 - The standalone ICU resource example: Decimal and percentage formatters,

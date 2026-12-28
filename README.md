@@ -20,7 +20,7 @@ When the language changes, the plugin updates the same `Text` component.
 The quickstart uses [fluent_typed_codegen](https://github.com/SDA-31/fluent_typed_codegen)
 to generate `Hud` and `msg_title()` from [Fluent](https://projectfluent.org/) files
 at build time. Your editor can suggest the methods, and Rust checks each call.
-This dependency is optional. You can also [use fluent-typed directly](examples/no_codegen/README.md)
+This dependency is optional. You can also [use fluent-typed directly](examples/fluent_typed/README.md)
 and implement the Bevy provider yourself.
 
 [Documentation](docs/README.md) · [API reference](https://docs.rs/bevy_fluent_typed/) ·
@@ -238,7 +238,7 @@ uses ordinary `Startup` on every backend.
 - [Format damage and percentages](examples/icu/README.md) with a shared ICU4X resource.
 - [Load a catalog from a named asset source](examples/asset_source/README.md) or
   [supply your own bytes](examples/codegen/README.md#supply-your-own-bytes) with generated accessors.
-- [Generate methods with fluent-typed directly](examples/no_codegen/README.md) and bind them to Bevy text.
+- [Generate methods with fluent-typed directly](examples/fluent_typed/README.md) and bind them to Bevy text.
 
 <a name="advanced-integrations"></a>
 

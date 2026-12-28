@@ -46,7 +46,7 @@ Open an example for its code and commands.
 - [Component bindings](../examples/bindings/README.md) update text and a custom component.
 - [BSN scenes](../examples/bsn/README.md) bind text before the catalog is ready.
 - [Asset source](../examples/asset_source/README.md) reads translations from memory.
-- [Direct fluent-typed integration](../examples/no_codegen/README.md) uses a generated greeting and a handwritten Bevy provider.
+- [Direct fluent-typed integration](../examples/fluent_typed/README.md) uses a generated greeting and a handwritten Bevy provider.
 
 ## Fluent integrations for Bevy
 

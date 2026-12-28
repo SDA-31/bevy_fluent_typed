@@ -8,7 +8,7 @@ const POLL_INTERVAL: Duration = Duration::from_millis(10);
 
 #[test]
 fn generated_greeting_updates_the_same_text_binding() {
-	let mut child = Command::new(env!("CARGO_BIN_EXE_localization-no-codegen-example"))
+	let mut child = Command::new(env!("CARGO_BIN_EXE_localization-fluent-typed-example"))
 		.stdout(Stdio::piped())
 		.stderr(Stdio::piped())
 		.spawn()

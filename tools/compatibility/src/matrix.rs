@@ -236,7 +236,7 @@ pub(crate) fn check(source: &Path, options: &Options, version: &str, host: &str)
 		])?;
 	}
 
-	let direct = "localization-no-codegen-example";
+	let direct = "localization-fluent-typed-example";
 	let dependencies = dependency_tree(&fixture, direct, &backend)?;
 
 	if dependencies

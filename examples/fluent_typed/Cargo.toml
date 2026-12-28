@@ -1,5 +1,5 @@
 [package]
-name = "localization-no-codegen-example"
+name = "localization-fluent-typed-example"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.97.1"

@@ -1,16 +1,15 @@
 # Generate messages directly with `fluent-typed`
 
-Use this example if you already generate messages with [fluent-typed](https://github.com/akesson/fluent-typed)
-and want to bind them to Bevy text. The directory name `no_codegen` refers to
-the disabled `bevy_fluent_typed/codegen` feature. The application still generates
-typed Rust methods for its translations.
+[fluent-typed](https://github.com/akesson/fluent-typed) generates `msg_hello(name)`
+from a Fluent message. A small Bevy provider lets you call that method from
+a `Localized` binding with `bevy_fluent_typed/codegen` disabled.
 
-For a new project, [minimal](../minimal) also generates the Bevy integration.
+To generate the Bevy provider too, see [the codegen example](../codegen).
 
 ## Run
 
 ```sh
-cargo run --locked --manifest-path examples/no_codegen/Cargo.toml
+cargo run --locked --manifest-path examples/fluent_typed/Cargo.toml
 ```
 
 The same `Text` entity displays three greetings as the language changes.

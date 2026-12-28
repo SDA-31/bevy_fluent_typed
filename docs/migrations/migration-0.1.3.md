@@ -231,7 +231,7 @@ Skip this section when using `translations!`; the build facade generates these c
 Scopes implement `Resource + Clone`. Each scope lists its leaf paths and assembles
 from ready children through `ModuleStore`; assembly must not reread or reparse
 sources. Preserve contract validation in custom leaf parsers. Start from the
-[Bevy provider for a fluent-typed bundle](../../examples/no_codegen/src/texts.rs), then register
+[Bevy provider for a fluent-typed bundle](../../examples/fluent_typed/src/texts.rs), then register
 all parent scopes before their children. Only one controller/plugin mode may own
 a root provider in an App.
 

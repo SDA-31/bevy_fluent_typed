@@ -95,7 +95,7 @@ Generated providers currently include manifest helpers, so `codegen` enables
 those types even when the application chooses `from_bytes` or `from_loader`.
 Disabling only `codegen` leaves the default `manifest` feature enabled. Use
 `default-features = false` and select a backend to supply your own Bevy provider.
-The [direct fluent-typed example](https://github.com/SDA-31/bevy_fluent_typed/tree/main/examples/no_codegen)
+The [direct fluent-typed example](https://github.com/SDA-31/bevy_fluent_typed/tree/main/examples/fluent_typed)
 keeps typed message generation by calling `fluent-typed` in the application's
 build script. It uses the runtime re-export `bevy_fluent_typed::fluent_typed`.
 

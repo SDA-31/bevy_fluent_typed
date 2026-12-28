@@ -38,7 +38,7 @@ The program prints the English, Spanish and Russian greetings, then exits.
 For naming rules, see the generator's
 [Generated catalog API](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/catalogs.md#naming-and-references).
 For a message that takes an argument, follow the [ICU4X example](../icu/README.md).
-You can also [generate methods directly with fluent-typed](../no_codegen) or try [live edits](../live_reload).
+You can also [generate methods directly with fluent-typed](../fluent_typed) or try [live edits](../live_reload).
 
 ## Use this setup in your project
 
