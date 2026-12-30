@@ -3,9 +3,13 @@
 ### File paths
 
 For files under `assets/`, register `DefaultPlugins` and pass `texts::manifest()`
-to the localization plugin. The plugin finds the folder containing the language
-directories relative to `localization.toml`. It removes the configured
-`AssetPlugin.file_path` once, when you register the plugin.
+to the localization plugin. The generated helper calls
+`LocalizationManifest::from_package` with the configuration compiled into the
+application. You only need to ship the complete FTL files.
+
+When you register the plugin, it resolves the translation directory relative
+to `localization.toml` and removes the configured `AssetPlugin.file_path` once.
+This mapping applies only to manifests with `Some(PathOrigin::Package)`.
 
 | Language directory in the package | Bevy root | English HUD address |
 | --- | --- | --- |

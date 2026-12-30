@@ -44,12 +44,15 @@ and identifies affected locales. Upstream failures keep their original typed err
 readable diagnostics with `Display` and expose their original causes through
 `std::error::Error::source()` where applicable.
 
-`Settings::from_manifest` and `CatalogConfig::parse` return `ConfigError`;
-`LocalizationManifest` wraps configuration failures in `ManifestError::Config`.
-Use `ConfigField`, `FieldError` and `PathError` for matching invalid known fields
-or paths. Runtime-only consumers
-without `manifest` or `codegen` still have no generator dependency. Build-only
-errors are available only with `build`; they do not enable an engine backend.
+`Settings::from_manifest` and `CatalogConfig::parse` return `ConfigError` for
+invalid settings. `LocalizationManifest::from_package` returns the same error
+type for invalid package paths. Use `ConfigField`, `FieldError` and `PathError`
+to identify the field or path that failed validation.
+
+`LocalizationManifest::parse` and `from_file` wrap configuration failures in
+`ManifestError::Config`. Runtime-only consumers without `manifest` or `codegen`
+have no generator dependency. The `build` feature exposes build errors without
+enabling an engine backend.
 
 Cargo feature forwarding such as `bevy_fluent_typed/bevy-0-17` can enable a feature
 on both dependency kinds when they share a name. Select the backend directly in
