@@ -197,8 +197,9 @@ impl<C: FluentCatalog, M: LoadingMode> LocalizationPlugin<C, M> {
 	/// let plugin = LocalizationPlugin::<texts::Translations>::new(source);
 	/// ```
 	///
-	/// For files, use `texts::manifest()` instead. Its path is a Bevy asset
-	/// address. For a different runtime origin or a named source, pass a
+	/// For files, pass `texts::manifest()` to resolve the package translation
+	/// directory relative to Bevy's asset root. For a different installation
+	/// layout, processed assets or a named source, pass a
 	/// [custom manifest](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/asset-sources.md).
 	#[cfg(feature = "manifest")]
 	#[track_caller]
@@ -412,10 +413,14 @@ fn configure_manifest<C: FluentCatalog, M: LoadingMode>(
 		None
 	};
 
+	let base = crate::addresses::AssetBase::resolve(app, manifest);
+	let loader = ModuleLoader::<C>::new(manifest, &base);
+	let prepared = ModuleLoader::<C>::new(manifest, &base);
 	let attempts = PreparationAttempts::<C>::default();
 	app.insert_resource(CatalogSource::<C> {
 		attempts: attempts.clone(),
 		manifest: manifest.clone(),
+		base,
 		modules: C::modules()
 			.into_iter()
 			.map(|module| (module.path, module))
@@ -425,9 +430,9 @@ fn configure_manifest<C: FluentCatalog, M: LoadingMode>(
 	})
 	.init_asset::<ModuleAsset<C>>()
 	.init_asset::<PreparedModuleAsset<C>>()
-	.register_asset_loader(ModuleLoader::<C>::new(manifest))
+	.register_asset_loader(loader)
 	.register_asset_loader(PreparedModuleLoader {
-		loader: ModuleLoader::<C>::new(manifest),
+		loader: prepared,
 		attempts,
 	});
 

@@ -30,9 +30,9 @@
 ///
 /// Pass one of these sources to [`crate::LocalizationPlugin::new`].
 ///
-/// - `texts::manifest()` preserves the configured catalog path. It reads
-///   no files and embeds no translations. The Bevy asset source must resolve
-///   that path at runtime.
+/// - `texts::manifest()` keeps the package path. The plugin resolves the
+///   language directory relative to Bevy's asset root. The helper reads
+///   no files and embeds no translations.
 /// - `texts::embed_manifest!()` embeds all modules in every compiled language.
 /// - To embed only the HUD across languages, declare a constant alongside
 ///   `texts` and pass `HUD` directly to the plugin.

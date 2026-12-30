@@ -8,13 +8,14 @@ pub(super) fn manifest() -> Item {
 	parse_quote! {
 		/// Use the file-source contract configured in this application's build metadata.
 		///
-		/// This uses the validated TOML and its package-relative CATALOG_PATH verbatim.
-		/// It reads no files, loads no translations and includes no FTL bytes. Configure
-		/// the application's AssetServer source to resolve that origin, or pass a custom
-		/// LocalizationManifest when runtime addresses differ from the build location.
+		/// The plugin maps the package translation directory to Bevy's asset root.
+		/// This helper reads no files and includes no FTL bytes. For another storage
+		/// layout, pass an explicit LocalizationManifest to the plugin.
 		pub fn manifest() -> __fluent_runtime::LocalizationManifest {
-			__fluent_runtime::LocalizationManifest::parse(CATALOG_CONFIG, CATALOG_PATH)
-				.expect("build-validated localization manifest")
+			let config = __fluent_runtime::CatalogConfig::parse(CATALOG_CONFIG)
+				.expect("build-validated localization manifest");
+			__fluent_runtime::LocalizationManifest::from_package(config, CATALOG_PATH)
+				.expect("build-validated catalog path")
 		}
 	}
 }

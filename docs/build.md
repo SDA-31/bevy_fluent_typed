@@ -119,13 +119,10 @@ manifest. A custom manifest can select another compiled language.
 If the application already inserted a `Localization` resource for that
 provider and loading mode, the plugin keeps its selection.
 
-The generated `CATALOG_CONFIG` contains the TOML contract, and `CATALOG_PATH`
-is its package-relative build location. The generator does not select a Bevy
-asset root or rewrite this path into an asset address. `texts::manifest()` keeps
-that origin verbatim. The application must configure a source that resolves it,
-or create a `LocalizationManifest` with a different runtime origin. For example,
-with the standard Bevy `assets` root, use `LocalizationManifest::parse(
-texts::CATALOG_CONFIG, "localizations/localization.toml")`.
+The generated `CATALOG_CONFIG` contains the TOML text. `CATALOG_PATH` keeps
+its package-relative location. At startup the plugin maps the directory
+containing the languages to [Bevy's asset root](asset-sources.md#file-paths).
+The application can ship the FTL files without the TOML file.
 
 No generated FTL payload is embedded unless the application
 explicitly invokes `embed_manifest!`, including a declaration such as

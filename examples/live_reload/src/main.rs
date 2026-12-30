@@ -5,7 +5,9 @@ use bevy_fluent_typed::bevy::{
 	app::ScheduleRunnerPlugin, asset::AssetPlugin,
 	ecs::schedule::common_conditions::resource_exists_and_changed, prelude::*,
 };
-use bevy_fluent_typed::{FluentCatalog, Localization, LocalizationPlugin, Localized};
+use bevy_fluent_typed::{
+	FluentCatalog, Localization, LocalizationManifest, LocalizationPlugin, Localized,
+};
 use std::{path::Path, time::Duration};
 use texts::{Translations, presentation::Hud};
 
@@ -19,6 +21,9 @@ fn main() -> Result<AppExit, String> {
 	#[cfg(unix)]
 	let root = root.canonicalize().map_err(|error| error.to_string())?;
 
+	// The watcher root is the package itself, even when launched outside Cargo.
+	let manifest = LocalizationManifest::parse(texts::CATALOG_CONFIG, texts::CATALOG_PATH)
+		.map_err(|error| error.to_string())?;
 	let mut app = App::new();
 	app.add_plugins((
 		MinimalPlugins.set(ScheduleRunnerPlugin::run_loop(Duration::from_millis(16))),
@@ -44,7 +49,7 @@ fn main() -> Result<AppExit, String> {
 		.add_systems(Update, console::report_failure);
 	}
 
-	app.add_plugins(LocalizationPlugin::<Translations>::new(texts::manifest()))
+	app.add_plugins(LocalizationPlugin::<Translations>::new(manifest))
 		.add_systems(Startup, spawn_label);
 
 	Ok(app.run())

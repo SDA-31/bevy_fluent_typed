@@ -47,12 +47,14 @@ If the module was never requested, check the loading mode.
 
 ## Bevy cannot find a file
 
-If the path contains `assets/assets/`, check where Bevy starts looking.
-The [quickstart](../README.md#get-started) uses `texts::manifest()` with
-`AssetPlugin.file_path` set to `"."` because the Cargo path starts with `assets/`.
+With `texts::manifest()`, keep the default `assets/` root for the
+[quickstart](../README.md#get-started). The plugin removes that prefix
+once from the package path. Check the [path examples](asset-sources.md#file-paths)
+if you changed the root.
 
-To keep the default `assets/` root with the same files, pass this manifest
-to `LocalizationPlugin::new` instead.
+If an explicit address produces `assets/assets/`, drop the first `assets/`
+from the address passed to the plugin. For example, use this manifest
+with the default root and `translations-directory = "."`.
 
 ```rust,ignore
 let manifest = bevy_fluent_typed::LocalizationManifest::parse(
@@ -67,11 +69,10 @@ With `translations-directory = "."`, Bevy requests
 only supplies the base for that address. The app reads the configuration from
 the generated constant.
 
-If Bevy rejects the address before reading the file, the module fails at
-`ModuleFailureStage::Address`. Check the address in the error. A path such as
-`../shared/localization.toml` can locate build inputs outside the package.
-For runtime loading, give the manifest an address within the asset source or
-use [a named source](asset-sources.md).
+At `ModuleFailureStage::Address`, compare the translation directory with
+the asset root. For example, `../shared` lies outside `assets/`. Set
+`AssetPlugin.file_path` to `../shared` if that is your asset root, supply
+an explicit address inside the source, or [use a named source](asset-sources.md#explicit-addresses).
 
 For a language pack, [check the prepared files](build.md#verify-a-language-pack).
 The runtime loads each requested module from the selected language.

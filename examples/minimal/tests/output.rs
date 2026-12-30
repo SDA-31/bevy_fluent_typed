@@ -66,3 +66,20 @@ fn reports_missing_and_invalid_catalogs_instead_of_waiting_for_startup() {
 	fs::write(&hud, "title = { $who }\n").unwrap();
 	assert_catalog_failure(root.path(), "Parse");
 }
+
+#[test]
+fn deployed_catalog_uses_one_asset_root_without_a_runtime_toml_file() {
+	let root = tempfile::tempdir().unwrap();
+	let hud = root
+		.path()
+		.join("assets/localizations/en/presentation/hud.ftl");
+	fs::create_dir_all(hud.parent().unwrap()).unwrap();
+	fs::write(hud, "title = Installed\n").unwrap();
+
+	let output = run_example(Some(root.path()));
+	assert!(output.status.success(), "{output:?}");
+	assert_eq!(
+		String::from_utf8(output.stdout).unwrap().trim(),
+		"Installed"
+	);
+}

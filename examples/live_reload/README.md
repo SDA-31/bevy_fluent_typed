@@ -28,7 +28,9 @@ cargo run --locked --manifest-path examples/live_reload/Cargo.toml
 ```
 
 [Cargo.toml](Cargo.toml) enables `watch` on the runtime dependency.
-The file-backed plugin reads translations relative to this example's directory.
+The watcher uses this example's directory as its asset root. An
+[explicit manifest](../../docs/asset-sources.md#explicit-addresses) keeps the
+path relative to that directory even when you run the executable outside Cargo.
 The watcher starts in English, the source language. To watch the
 [Spanish HUD](assets/localizations/es/presentation/hud.ftl), add
 `default-language = "es"` to [localization.toml](assets/localizations/localization.toml)

@@ -555,7 +555,9 @@ fn embedded_read_and_address_errors_keep_their_sources() {
 	assert_eq!(failure.stage(), crate::ModuleFailureStage::Load);
 	assert!(failure.as_error().is::<crate::ManifestError>());
 
-	let failure = crate::loading::asset_address(&manifest(), "../ja", "ui.ftl").unwrap_err();
+	let failure = crate::addresses::AssetBase::Explicit
+		.address(&manifest(), "../ja", "ui.ftl")
+		.unwrap_err();
 	assert_eq!(failure.stage(), crate::ModuleFailureStage::Address);
 	assert!(failure.as_error().is::<std::io::Error>());
 }

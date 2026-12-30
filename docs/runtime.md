@@ -162,10 +162,7 @@ Replace `main` with this version:
 ```rust,ignore
 fn main() {
     App::new()
-        .add_plugins(DefaultPlugins.set(bevy::asset::AssetPlugin {
-            file_path: ".".into(),
-            ..default()
-        }))
+        .add_plugins(DefaultPlugins)
         .add_plugins(LocalizationPlugin::<texts::Translations, Manual>::new(texts::manifest()))
         .add_systems(Startup, (request_hud, show_title).chain())
         .run();
@@ -1077,24 +1074,19 @@ use bevy::{
 use bevy_fluent_typed::{
     Localization, LocalizationPlugin, ModuleStatus,
 };
-use std::{path::Path, time::Duration};
+use std::time::Duration;
 
 bevy_fluent_typed::translations!(mod texts);
 ```
 
-The console event loop and asset root:
+Register the asset plugin after the headless runner.
 
 ```rust,ignore
 fn main() -> AppExit {
-    let assets = Path::new(env!("CARGO_MANIFEST_DIR"));
-
     App::new()
         .add_plugins((
             MinimalPlugins.set(ScheduleRunnerPlugin::run_loop(Duration::from_millis(16))),
-            AssetPlugin {
-                file_path: assets.to_string_lossy().into_owned(),
-                ..default()
-            },
+            AssetPlugin::default(),
             LocalizationPlugin::<texts::Translations>::new(texts::manifest()),
         ))
         .add_systems(Startup, show_title)
@@ -1125,9 +1117,9 @@ fn report_failure(
 }
 ```
 
-The absolute asset root here makes this standalone console executable runnable
-from another working directory. A normal Bevy application uses its existing
-asset configuration and event loop, as in the quickstart.
+When distributing the executable, put the `assets/` folder beside it.
+The generated manifest already contains the TOML configuration.
+Ship the complete FTL files for each language.
 
 ## Upgrade an application
 

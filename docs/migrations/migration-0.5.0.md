@@ -7,6 +7,18 @@ Read the behavior changes first, even if the application still compiles.
 
 ## Breaking changes
 
+### Check the asset root
+
+`texts::manifest()` now maps the translation directory to the configured
+Bevy asset root. If you set `file_path` to `"."` only to avoid `assets/assets/`,
+you can use `DefaultPlugins` when all your assets live under `assets/`.
+Keeping `"."` still works.
+
+If the package directory and installed files use different layouts, check
+the [file paths](../asset-sources.md#file-paths) before upgrading. A directory
+outside the configured root now fails at `ModuleFailureStage::Address`.
+Explicit addresses and embedded translations keep their previous behavior.
+
 ### Check the default locale
 
 With `source-language = "en"` and `default-language = "es"`,

@@ -1,7 +1,12 @@
 use std::process::Command;
 
 fn run(binary: &str) -> String {
-	let output = Command::new(binary).output().unwrap();
+	// Running the executable directly must still select the files being edited.
+	let output = Command::new(binary)
+		.env_remove("CARGO_MANIFEST_DIR")
+		.env_remove("BEVY_ASSET_ROOT")
+		.output()
+		.unwrap();
 	assert!(output.status.success(), "{:?}", output);
 	String::from_utf8(output.stdout)
 		.unwrap()

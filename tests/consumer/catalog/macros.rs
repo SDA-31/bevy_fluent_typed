@@ -54,6 +54,11 @@ fn generated_manifest_uses_build_configuration_without_loading_sources() {
 	let manifest = fixture::texts::manifest();
 
 	assert_eq!(
+		manifest.path_origin(),
+		Some(localization_runtime::PathOrigin::Package)
+	);
+
+	assert_eq!(
 		manifest.file_path(),
 		Some(std::path::Path::new(fixture::texts::CATALOG_PATH))
 	);

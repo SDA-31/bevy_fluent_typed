@@ -106,22 +106,19 @@ The key `title` becomes its method `msg_title()`.
 Put these three blocks in order in `src/main.rs`. First, include the generated types.
 
 ```rust,ignore
-use bevy::{asset::AssetPlugin, prelude::*};
+use bevy::prelude::*;
 use bevy_fluent_typed::LocalizationPlugin;
 
 bevy_fluent_typed::translations!(mod texts);
 ```
 
-Register the plugin and startup system. The manifest path already includes
-`assets/`, so set Bevy's asset root to the package directory for `cargo run`.
+Register the localization plugin after `DefaultPlugins`. Bevy loads
+the HUD from `assets/localizations/en/presentation/hud.ftl`.
 
 ```rust,ignore
 fn main() {
     App::new()
-        .add_plugins(DefaultPlugins.set(AssetPlugin {
-            file_path: ".".into(),
-            ..default()
-        }))
+        .add_plugins(DefaultPlugins)
         .add_plugins(LocalizationPlugin::<texts::Translations>::new(texts::manifest()))
         .add_systems(Startup, show_title)
         .run();

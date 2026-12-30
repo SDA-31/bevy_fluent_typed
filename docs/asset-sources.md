@@ -1,17 +1,34 @@
 ## Custom asset sources
 
-The quickstart uses `texts::manifest()` for the file-source contract prepared by
-the build configuration. To keep the same schema with different runtime storage,
-construct the contract explicitly as below. The generated helper retains the
-build-time `CATALOG_PATH`; it does not infer a Bevy source root. In the explicit
-contract below, the application supplies a Bevy asset address as the origin;
-`AssetPlugin` owns the asset root. `LocalizationManifest::from_file(path)` instead
-reads TOML through the native filesystem, so its origin is not automatically a
-Bevy-relative address.
+### File paths
 
-The manifest is a prepared contract, not a catalog or live TOML asset. Register
-an application's `AssetReader` before `AssetPlugin`, then preserve its named source
-in the origin:
+For files under `assets/`, register `DefaultPlugins` and pass `texts::manifest()`
+to the localization plugin. The plugin finds the folder containing the language
+directories relative to `localization.toml`. It removes the configured
+`AssetPlugin.file_path` once, when you register the plugin.
+
+| Language directory in the package | Bevy root | English HUD address |
+| --- | --- | --- |
+| `assets/localizations` | `assets` | `localizations/en/presentation/hud.ftl` |
+| `Resources/Localizations` | `Resources` | `Localizations/en/presentation/hud.ftl` |
+| `assets/localizations` | `.` | `assets/localizations/en/presentation/hud.ftl` |
+| `../shared` | `../shared` | `en/presentation/hud.ftl` |
+
+The TOML can also sit beside `Cargo.toml` with
+`translations-directory = "assets/localizations"`. This gives the first row
+with the default root. A folder outside the root fails at
+[`ModuleFailureStage::Address`](troubleshooting.md#bevy-cannot-find-a-file)
+before Bevy requests a file.
+
+### Explicit addresses
+
+For a different installation layout or processed assets, pass a manifest
+created with `LocalizationManifest::parse` or `from_config`. The plugin uses
+that address as supplied, even if it starts with `assets/`. `from_file` reads
+the TOML from disk and uses the same explicit address for Bevy.
+
+For a named source, register its `AssetReader` before `AssetPlugin`. Include
+the source name in the address you pass to the localization plugin.
 
 ```rust,ignore
 use bevy_fluent_typed::{LocalizationManifest, LocalizationPlugin};

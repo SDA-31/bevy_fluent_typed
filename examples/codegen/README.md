@@ -106,8 +106,7 @@ English skips `Ready`. Idle frames leave the observer unchanged. Progress
 reports the latest module counts and phase, so a transition between two
 observations can pass unseen.
 
-The generated manifest keeps its `assets/localizations/localization.toml` origin;
-this runner sets AssetPlugin's source root to the example's package directory.
+The runner uses the default `assets/` root with `texts::manifest()`.
 [tests/progress.rs](tests/progress.rs) uses controlled asynchronous byte loads to
 verify pending/ready snapshots, manual commit, target failure/cancellation,
 quiet change detection and group-only recursive selection with the same generated

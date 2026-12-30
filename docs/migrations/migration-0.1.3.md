@@ -69,10 +69,9 @@ let manifest = texts::manifest();
 let plugin = bevy_fluent_typed::LocalizationPlugin::<texts::Translations>::new(manifest);
 ```
 
-The helper uses the build-configured TOML and its package-relative `CATALOG_PATH`,
-without reading files or embedding FTL. Set the application's `AssetPlugin` root
-so this origin resolves in the deployment layout. To change the runtime origin,
-construct a `LocalizationManifest` explicitly; see [custom sources](../asset-sources.md).
+The helper uses the build-time configuration without reading files or
+embedding FTL. The plugin resolves the language directory relative to
+[Bevy's asset root](../asset-sources.md#file-paths).
 
 The plugin no longer loads or watches the TOML itself. To supply runtime TOML,
 obtain its readable text before constructing this contract. `from_file` uses the
@@ -267,9 +266,8 @@ and `translations-directory` still cannot escape their declared scope.
 Use runtime 0.6.0 with generator 0.4.0. See the
 [catalog path and embedding migration](migration-0.2.1.md) for the complete changes.
 
-`texts::manifest()` retains `CATALOG_PATH` verbatim. Configure the application's
-Bevy asset source root so that origin resolves, or supply a contract with the
-chosen runtime origin. With the standard `assets` source root, use:
+For the layout above, use `texts::manifest()` with `DefaultPlugins`.
+To set the address explicitly, pass the path relative to the asset root.
 
 ```rust,ignore
 let manifest = bevy_fluent_typed::LocalizationManifest::parse(

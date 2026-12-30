@@ -16,10 +16,7 @@ fn main() -> AppExit {
 	App::new()
 		.add_plugins((
 			MinimalPlugins.set(ScheduleRunnerPlugin::run_loop(Duration::from_millis(16))),
-			AssetPlugin {
-				file_path: env!("CARGO_MANIFEST_DIR").into(),
-				..default()
-			},
+			AssetPlugin::default(),
 			LocalizationPlugin::<Translations, Full>::new(texts::manifest()),
 			LocalizationProgressPlugin::<Translations>::new(),
 		))

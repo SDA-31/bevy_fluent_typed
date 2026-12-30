@@ -166,7 +166,7 @@ pub use catalog::{FluentCatalog, FluentScope, Module};
 #[doc(hidden)]
 pub use fluent_typed_codegen as __fluent_codegen;
 #[cfg(feature = "manifest")]
-pub use fluent_typed_codegen::{LocalizationManifest, ManifestError};
+pub use fluent_typed_codegen::{LocalizationManifest, ManifestError, PathOrigin};
 
 /// Typed configuration failures shared by manifest parsing and host generation.
 #[cfg(any(feature = "manifest", feature = "build"))]

@@ -420,11 +420,11 @@ fn activate_file_handles<C: FluentCatalog, M: LoadingMode>(
 			continue;
 		}
 
-		let Ok(address) = crate::loading::asset_address(
-			&source.manifest,
-			preparation.store.locale.as_ref(),
-			path,
-		) else {
+		let Ok(address) =
+			source
+				.base
+				.address(&source.manifest, preparation.store.locale.as_ref(), path)
+		else {
 			continue;
 		};
 
@@ -504,7 +504,9 @@ pub(crate) fn refresh_acquisition_handoff<C: FluentCatalog>(
 		}
 
 		let Ok(address) =
-			crate::loading::asset_address(&source.manifest, preparation.locale().as_ref(), path)
+			source
+				.base
+				.address(&source.manifest, preparation.locale().as_ref(), path)
 		else {
 			continue;
 		};

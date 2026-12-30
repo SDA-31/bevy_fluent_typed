@@ -23,6 +23,10 @@ See the [migration from 0.5.0](docs/migrations/migration-0.5.0.md) for the
 
 ### Changed
 
+- **Breaking** `texts::manifest()` now resolves the translation directory
+  relative to [Bevy's asset root](docs/migrations/migration-0.5.0.md#check-the-asset-root).
+  The default `assets/` layout works with `DefaultPlugins`. Explicit manifest
+  addresses keep their original meaning.
 - **Breaking** Generated `Locale::default()` now selects the build-time
   `default-language` instead of `source-language`. This also affects
   locale fields initialized through `#[derive(Default)]`.

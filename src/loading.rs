@@ -17,7 +17,7 @@ use crate::{
 #[cfg(feature = "manifest")]
 use crate::{LocalizationManifest, Module, ModuleFailure, ModuleFailureStage, addresses};
 #[cfg(feature = "manifest")]
-use std::{collections::HashMap, marker::PhantomData, path::Path};
+use std::{collections::HashMap, marker::PhantomData};
 
 /// Provider-specific manifest, checked schema index and preparation attempt registry.
 /// A source-contract error is published through normal leaf failure handling.
@@ -25,6 +25,7 @@ use std::{collections::HashMap, marker::PhantomData, path::Path};
 #[derive(Resource)]
 pub(crate) struct CatalogSource<C: FluentCatalog> {
 	pub(crate) manifest: LocalizationManifest,
+	pub(crate) base: addresses::AssetBase,
 	pub(crate) attempts: crate::assets::PreparationAttempts<C>,
 	pub(crate) modules: HashMap<&'static str, Module<C>>,
 	pub(crate) error: Option<&'static str>,
@@ -210,7 +211,9 @@ fn start_file_request<C: FluentCatalog>(
 	server: &AssetServer,
 	path: &'static str,
 ) -> Result<RequestStep, ModuleFailure> {
-	let address = asset_address(&source.manifest, localization.locale().as_ref(), path)?;
+	let address = source
+		.base
+		.address(&source.manifest, localization.locale().as_ref(), path)?;
 	let mut entry = localization.new_request();
 
 	// Settings are immutable for a living Bevy path handle. Retire the old
@@ -495,37 +498,4 @@ fn report_failure<C: FluentCatalog>(
 		let failure = ModuleFailure::new(ModuleFailureStage::Load, event.error.clone());
 		publish(localization, path, Err(failure), updates);
 	}
-}
-
-#[cfg(feature = "manifest")]
-pub(crate) fn asset_address(
-	manifest: &LocalizationManifest,
-	locale: &str,
-	module: &str,
-) -> Result<AssetPath<'static>, ModuleFailure> {
-	fn invalid(error: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> ModuleFailure {
-		ModuleFailure::new(ModuleFailureStage::Address, error)
-	}
-
-	addresses::validate_locale(locale).map_err(invalid)?;
-	addresses::validate_module(module).map_err(invalid)?;
-	addresses::validate_directory(&manifest.config().languages_directory).map_err(invalid)?;
-	let origin = manifest
-		.file_path()
-		.and_then(Path::to_str)
-		.ok_or_else(|| invalid("file source requires a UTF-8 manifest origin"))?;
-	let origin = AssetPath::try_parse(origin).map_err(invalid)?;
-
-	if origin.label().is_some() {
-		return Err(invalid("manifest origin cannot contain an asset label"));
-	}
-
-	let path = origin
-		.path()
-		.parent()
-		.unwrap_or_else(|| Path::new(""))
-		.join(&manifest.config().languages_directory)
-		.join(locale)
-		.join(module);
-	Ok(AssetPath::from(path).with_source(origin.source().clone_owned()))
 }

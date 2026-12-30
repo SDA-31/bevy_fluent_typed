@@ -13,14 +13,7 @@ fn app() -> App {
 
 	app.add_plugins((
 		MinimalPlugins,
-		AssetPlugin {
-			file_path: if std::env::var_os("BEVY_ASSET_ROOT").is_some() {
-				".".into()
-			} else {
-				env!("CARGO_MANIFEST_DIR").into()
-			},
-			..default()
-		},
+		AssetPlugin::default(),
 		LocalizationPlugin::<texts::Translations>::new(texts::manifest()),
 	))
 	.add_systems(Startup, spawn_title)

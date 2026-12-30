@@ -1,7 +1,9 @@
 # Bind a HUD title to a text entity
 
 [main.rs](src/main.rs) passes `texts::manifest()` to the plugin so Bevy loads
-the English HUD from disk. Two startup systems use the same message.
+the English HUD from disk. `AssetPlugin::default()` supplies the `assets/`
+root. The plugin requests `localizations/en/presentation/hud.ftl` from it.
+Two startup systems use the same message.
 
 - `spawn_title` creates a `Text` entity. Its `Localized<Text, Hud>` binding
   requests the HUD and fills the text when the translation is ready.

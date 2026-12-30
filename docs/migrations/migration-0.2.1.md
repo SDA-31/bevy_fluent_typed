@@ -44,13 +44,12 @@ The TOML's `translations-directory` is still relative to that TOML.
 Check your [regional catalog settings](migration-0.5.0.md#check-regional-catalogs).
 A leftover `asset-root` has no effect and does not prefix `catalog`.
 
-`texts::manifest()` remains a no-argument helper. Its origin is now the verbatim
-package-relative `CATALOG_PATH`, rather than `CATALOG_ASSET_PATH`. Generated
-`ASSET_ROOT` is removed. Choose the mapping matching your deployment:
+`CATALOG_PATH` replaces `CATALOG_ASSET_PATH`. Generated `ASSET_ROOT` is
+removed. Use `texts::manifest()` with the default Bevy asset root for
+the layout above. The plugin maps the package directory to the
+[configured asset root](../asset-sources.md#file-paths).
 
-- Keep `texts::manifest()` and configure `AssetPlugin.file_path` to the package
-  or installation base containing `assets/`; the quickstart uses `"."`.
-- Keep Bevy's standard `assets` root and supply its asset-relative origin:
+To supply a runtime address explicitly, pass the path relative to that root.
 
 ```rust,ignore
 let manifest = bevy_fluent_typed::LocalizationManifest::parse(

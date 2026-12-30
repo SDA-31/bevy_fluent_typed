@@ -464,3 +464,92 @@ fn named_source_address_index_distinguishes_locales_for_the_same_module() {
 		changed
 	);
 }
+
+#[test]
+fn package_and_explicit_paths_select_different_files_across_switch_and_reload() {
+	type State = Localization<OpaqueProvider, crate::Full>;
+	let origin = "Resources/catalog.toml";
+	let config = manifest().config().clone();
+
+	for (contract, prefix) in [
+		(
+			LocalizationManifest::from_package(config.clone(), origin).unwrap(),
+			"",
+		),
+		(
+			LocalizationManifest::from_config(config, origin),
+			"Resources/",
+		),
+	] {
+		let files = Dir::default();
+		let en = format!("{prefix}translations/en/ui/title.ftl");
+		let fr = format!("{prefix}translations/fr/ui/title.ftl");
+		files.insert_asset_text(Path::new(&en), "title = English");
+		files.insert_asset_text(Path::new(&fr), "title = French");
+
+		let mut app = App::new();
+		app.register_asset_source(
+			crate::bevy::asset::io::AssetSourceId::Default,
+			memory_source(files.clone()),
+		)
+		.add_plugins((
+			MinimalPlugins,
+			AssetPlugin {
+				file_path: "Resources".into(),
+				watch_for_changes_override: Some(false),
+				..default()
+			},
+			LocalizationPlugin::<OpaqueProvider, crate::Full>::new(contract),
+		));
+		app.finish();
+		app.cleanup();
+
+		let shows = |world: &World, title: &str| {
+			world
+				.resource::<State>()
+				.catalog()
+				.is_some_and(|catalog| catalog.0 == title)
+		};
+
+		pump_until(&mut app, |world| shows(world, "English"));
+		app.world_mut().resource_mut::<State>().set_locale("fr");
+		pump_until(&mut app, |world| {
+			shows(world, "French") && world.resource::<State>().pending == 0
+		});
+
+		files.insert_asset_text(Path::new(&fr), "title = Updated");
+		request_reload(app.world_mut());
+		pump_until(&mut app, |world| shows(world, "Updated"));
+	}
+}
+
+#[test]
+fn package_outside_the_asset_root_reports_both_paths_before_requesting_a_file() {
+	let contract =
+		LocalizationManifest::from_package(manifest().config().clone(), "../shared/catalog.toml")
+			.unwrap();
+	let mut app = App::new();
+	app.add_plugins((
+		MinimalPlugins,
+		AssetPlugin::default(),
+		LocalizationPlugin::<OpaqueProvider, crate::Full>::new(contract),
+	));
+	app.finish();
+	app.cleanup();
+	app.update();
+
+	let state = app
+		.world()
+		.resource::<Localization<OpaqueProvider, crate::Full>>();
+	let crate::ModuleStatus::Failed(error) = state.status::<OpaqueProvider>() else {
+		panic!("expected a rejected package address");
+	};
+	let diagnostic = error.to_string().replace('\\', "/");
+
+	assert_eq!(error.stage(), crate::ModuleFailureStage::Address);
+	assert!(diagnostic.contains("../shared/translations"));
+	assert!(diagnostic.contains("assets"));
+	assert!(diagnostic.contains("LocalizationManifest"));
+	assert_eq!(state.pending, 0);
+	assert!(state.entries["ui/title.ftl"].handle.is_none());
+}
