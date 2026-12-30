@@ -612,8 +612,6 @@ name = "bevy_fluent_typed"
 version = "0.6.0"
 dependencies = [
  "bevy",
- "fluent-syntax",
- "fluent-typed",
  "fluent_typed_codegen",
  "indexmap",
  "tracing",

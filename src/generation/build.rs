@@ -2,7 +2,7 @@
 use super::{navigation, provider, scopes};
 
 use fluent_typed_codegen::{
-	BuildError, Extension, Scope, Settings,
+	BuildError, CatalogBuildOptions, Extension, Scope, Settings,
 	syn::{Item, ItemStruct, ItemUse, parse_quote},
 };
 use std::{path::Path, process::ExitCode};
@@ -76,20 +76,20 @@ impl Extension for BevyExtension {
 /// }
 /// ```
 ///
-/// This prints diagnostics to stderr. Use [`from_cargo`] to handle the
-/// error yourself. In the application, enable `codegen` and call
+/// This prints diagnostics to stderr. Use [`try_build`] to handle the
+/// error yourself. In the application, call
 /// `bevy_fluent_typed::translations!(mod texts)` to include the result.
 /// See the [application setup](https://github.com/SDA-31/bevy_fluent_typed/blob/main/README.md#setup).
 #[must_use = "return this exit code from build.rs main"]
 pub fn build() -> ExitCode {
-	fluent_typed_codegen::build_with(&BevyExtension)
+	build_with_options(CatalogBuildOptions::default())
 }
 
 /// Generate the same files as [`build`] and return a typed [`BuildError`].
 ///
 /// ```no_run
 /// fn main() -> Result<(), bevy_fluent_typed::BuildError> {
-///     bevy_fluent_typed::from_cargo()
+///     bevy_fluent_typed::try_build()
 /// }
 /// ```
 ///
@@ -100,8 +100,22 @@ pub fn build() -> ExitCode {
 /// # Errors
 /// Reports missing Cargo environment, invalid catalogs/settings, generated-name
 /// or syntax errors, and filesystem failures.
-pub fn from_cargo() -> Result<(), BuildError> {
-	fluent_typed_codegen::from_cargo_with(&BevyExtension)
+pub fn try_build() -> Result<(), BuildError> {
+	try_build_with_options(CatalogBuildOptions::default())
+}
+
+/// Generate Bevy resources with settings for this build only.
+#[must_use = "return this exit code from build.rs main"]
+pub fn build_with_options(options: CatalogBuildOptions) -> ExitCode {
+	fluent_typed_codegen::build_with_extension(options, &BevyExtension)
+}
+
+/// Apply the given options and preserve the original error.
+///
+/// # Errors
+/// Returns the same configuration and generation errors as [`try_build`].
+pub fn try_build_with_options(options: CatalogBuildOptions) -> Result<(), BuildError> {
+	fluent_typed_codegen::try_build_with_extension(options, &BevyExtension)
 }
 
 /// Generate a Bevy catalog in a directory chosen by your build tool.
@@ -129,10 +143,10 @@ pub fn from_cargo() -> Result<(), BuildError> {
 /// and leaves unrelated files untouched. It emits Cargo rerun directives
 /// and retains staging files for later builds. Discard partial output after
 /// an error. To use `translations!`, write to the application's `OUT_DIR`
-/// from `build.rs` with [`build`] or [`from_cargo`].
+/// from `build.rs` with [`build`] or [`try_build`].
 ///
 /// # Errors
-/// Reports the same validation and I/O failures as [`from_cargo`].
+/// Reports the same validation and I/O failures as [`try_build`].
 pub fn generate(package: &Path, output: &Path, settings: &Settings) -> Result<(), BuildError> {
-	fluent_typed_codegen::generate_with(package, output, settings, &BevyExtension)
+	fluent_typed_codegen::generate_with_extension(package, output, settings, &BevyExtension)
 }

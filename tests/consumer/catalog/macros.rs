@@ -37,14 +37,8 @@ fn macro_resolves_the_renamed_runtime_and_consumer_build_output() {
 		expected.presentation().hud().msg_prompt().s0
 	);
 	assert_eq!(
-		LocalizationManifest::parse(fixture::texts::CATALOG_CONFIG, "catalog.toml")
-			.unwrap()
-			.config()
-			.languages_directory,
-		LocalizationManifest::parse(crate::texts::CATALOG_CONFIG, "catalog.toml")
-			.unwrap()
-			.config()
-			.languages_directory
+		fixture::texts::manifest().config(),
+		crate::texts::manifest().config()
 	);
 	assert_eq!(fixture::texts::MODULES, crate::texts::MODULES);
 }
@@ -60,7 +54,7 @@ fn generated_manifest_uses_build_configuration_without_loading_sources() {
 
 	assert_eq!(
 		manifest.file_path(),
-		Some(std::path::Path::new(fixture::texts::CATALOG_PATH))
+		Some(std::path::Path::new(fixture::texts::MANIFEST_PATH))
 	);
 	assert_eq!(
 		manifest.config().source_language,
@@ -71,15 +65,16 @@ fn generated_manifest_uses_build_configuration_without_loading_sources() {
 		fixture::texts::DEFAULT_LANGUAGE
 	);
 	assert_eq!(
-		manifest.config().languages_directory,
-		std::path::Path::new(fixture::texts::LANGUAGES_DIRECTORY)
+		manifest.config().translations_directory,
+		std::path::Path::new(fixture::texts::TRANSLATIONS_DIRECTORY)
 	);
 	assert!(manifest.embedded_modules().is_none());
 }
 
+#[cfg(feature = "parser")]
 #[test]
 fn generated_catalog_path_supports_native_file_loading() {
-	let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(fixture::texts::CATALOG_PATH);
+	let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(fixture::texts::MANIFEST_PATH);
 	let filesystem = LocalizationManifest::from_file(path).unwrap();
 	let bytes = filesystem.read("en", "presentation/hud.ftl").unwrap();
 	let hud =
@@ -257,4 +252,18 @@ fn exported_constant_and_catalog_alias_support_manual_required_resources() {
 		app.world().resource::<Interface>().msg_title(),
 		"Panel de vuelo"
 	);
+}
+
+#[test]
+fn both_delivery_modes_use_the_same_configuration_and_descriptor_owner() {
+	use localization_runtime::FluentCatalog;
+	let files = fixture::texts::manifest();
+	let embedded = fixture::texts::embed_manifest!();
+	assert_eq!(embedded.config(), files.config());
+	let locale = fixture::texts::Locale::default();
+	assert_eq!(locale, fixture::texts::Translations::default_locale());
+	let catalog = fixture::texts::Translations::from_manifest(locale, &embedded).unwrap();
+	let hud = catalog.presentation().hud();
+	assert!(std::ptr::eq(hud.dsc_title().owner(), hud));
+	assert_eq!(hud.dsc_title().format(), hud.msg_title());
 }

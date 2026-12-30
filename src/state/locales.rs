@@ -16,7 +16,7 @@ pub(crate) struct LocaleData<C: FluentCatalog> {
 	pub(crate) pending: usize,
 	pub(crate) synchronized: u64,
 	pub(crate) requests_changed: bool,
-	#[cfg(feature = "manifest")]
+
 	pub(crate) handoff_pending: BTreeSet<&'static str>,
 }
 
@@ -29,7 +29,7 @@ impl<C: FluentCatalog> LocaleData<C> {
 			pending: 0,
 			synchronized: u64::MAX,
 			requests_changed: false,
-			#[cfg(feature = "manifest")]
+
 			handoff_pending: BTreeSet::new(),
 		}
 	}
@@ -44,7 +44,7 @@ impl<C: FluentCatalog> LocaleData<C> {
 			pending: std::mem::take(&mut state.pending),
 			synchronized: state.synchronized,
 			requests_changed: state.requests_changed,
-			#[cfg(feature = "manifest")]
+
 			handoff_pending: std::mem::take(&mut state.handoff_pending),
 		}
 	}
@@ -55,7 +55,7 @@ impl<C: FluentCatalog> LocaleData<C> {
 		state.retry = self.retry;
 		state.pending = self.pending;
 		state.requests_changed = self.requests_changed;
-		#[cfg(feature = "manifest")]
+
 		{
 			state.handoff_pending = self.handoff_pending;
 		}
@@ -71,7 +71,7 @@ impl<C: FluentCatalog> LocaleData<C> {
 			desired,
 			staged: false,
 			notify_rejections: true,
-			#[cfg(feature = "manifest")]
+
 			handoff_pending: &mut self.handoff_pending,
 		}
 	}

@@ -1,5 +1,5 @@
 //! Transactional locale changes keep the active resource graph usable.
-#[cfg(feature = "manifest")]
+
 use crate::bevy::ecs as bevy_ecs;
 use crate::bevy::prelude::*;
 use crate::tests::TestCatalog;
@@ -278,7 +278,6 @@ fn empty_manual_demand_and_selecting_the_active_locale_supersede_preparation() {
 	assert_eq!(calls.load(Ordering::Relaxed), 0);
 }
 
-#[cfg(feature = "manifest")]
 #[test]
 fn embedded_manifest_preparation_publishes_no_target_resources_before_commit() {
 	let mut app = App::new();
@@ -307,7 +306,6 @@ fn embedded_manifest_preparation_publishes_no_target_resources_before_commit() {
 	assert_eq!(app.world().resource::<TestCatalog>().0, "es");
 }
 
-#[cfg(feature = "manifest")]
 #[test]
 fn filesystem_target_preparation_uses_normal_asset_loader_and_active_reload() {
 	use crate::{CatalogConfig, LocalizationManifest};
@@ -344,7 +342,7 @@ fn filesystem_target_preparation_uses_normal_asset_loader_and_active_reload() {
 		CatalogConfig {
 			source_language: "ja".into(),
 			default_language: "ja".into(),
-			languages_directory: "data".into(),
+			translations_directory: "data".into(),
 		},
 		"catalog.toml",
 	);
@@ -451,11 +449,9 @@ fn filesystem_target_preparation_uses_normal_asset_loader_and_active_reload() {
 	assert_eq!(app.world().resource::<TestCatalog>().0, "updated");
 }
 
-#[cfg(feature = "manifest")]
 #[derive(Resource, Clone)]
 struct SecondCatalog(String);
 
-#[cfg(feature = "manifest")]
 impl crate::FluentScope for SecondCatalog {
 	type Catalog = Self;
 
@@ -468,7 +464,6 @@ impl crate::FluentScope for SecondCatalog {
 	}
 }
 
-#[cfg(feature = "manifest")]
 impl crate::FluentCatalog for SecondCatalog {
 	type Locale = &'static str;
 	type Modules<'a> = &'a crate::ModuleStore<Self>;
@@ -499,7 +494,6 @@ impl crate::FluentCatalog for SecondCatalog {
 	}
 }
 
-#[cfg(feature = "manifest")]
 #[test]
 fn preparation_preserves_foreign_ftl_loader_and_multiple_provider_namespaces() {
 	use crate::bevy::{
@@ -569,7 +563,7 @@ fn preparation_preserves_foreign_ftl_loader_and_multiple_provider_namespaces() {
 		CatalogConfig {
 			source_language: "ja".into(),
 			default_language: "ja".into(),
-			languages_directory: "data".into(),
+			translations_directory: "data".into(),
 		},
 		"independent://contract.toml",
 	);
@@ -640,7 +634,6 @@ fn preparation_preserves_foreign_ftl_loader_and_multiple_provider_namespaces() {
 	assert_eq!(registered.type_name(), ForeignLoader::type_path());
 }
 
-#[cfg(feature = "manifest")]
 #[test]
 fn matching_settings_on_another_catalog_loader_fail_without_entering_expected_loader() {
 	use crate::bevy::asset::io::{
@@ -664,7 +657,7 @@ fn matching_settings_on_another_catalog_loader_fail_without_entering_expected_lo
 		CatalogConfig {
 			source_language: "ja".into(),
 			default_language: "ja".into(),
-			languages_directory: "data".into(),
+			translations_directory: "data".into(),
 		},
 		"wrong-provider://contract.toml",
 	);

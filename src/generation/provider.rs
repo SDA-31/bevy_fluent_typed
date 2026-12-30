@@ -12,9 +12,12 @@ pub(super) fn manifest() -> Item {
 		/// This helper reads no files and includes no FTL bytes. For another storage
 		/// layout, pass an explicit LocalizationManifest to the plugin.
 		pub fn manifest() -> __fluent_runtime::LocalizationManifest {
-			let config = __fluent_runtime::CatalogConfig::parse(CATALOG_CONFIG)
-				.expect("build-validated localization manifest");
-			__fluent_runtime::LocalizationManifest::from_package(config, CATALOG_PATH)
+			let config = __fluent_runtime::CatalogConfig {
+					translations_directory: TRANSLATIONS_DIRECTORY.into(),
+					source_language: SOURCE_LANGUAGE.into(),
+					default_language: DEFAULT_LANGUAGE.into(),
+				};
+			__fluent_runtime::LocalizationManifest::from_package(config, MANIFEST_PATH)
 				.expect("build-validated catalog path")
 		}
 	}

@@ -8,7 +8,10 @@ license = "MIT"
 publish = false
 
 [package.metadata.localization]
-catalog = "assets/localizations/localization.toml"
+manifest = "assets/localizations/localization.toml"
+
+[features]
+parser = ["localization_runtime/manifest"]
 
 [[test]]
 name = "catalog"
@@ -19,7 +22,7 @@ name = "raw_catalog"
 path = "raw_catalog.rs"
 
 [dependencies]
-localization_runtime = { package = "bevy_fluent_typed", path = "../..", features = ["watch", "codegen"] }
+localization_runtime = { package = "bevy_fluent_typed", path = "../..", features = ["watch"] }
 
 [dev-dependencies]
 icu_decimal = { version = "2.4", features = ["alloc"] }

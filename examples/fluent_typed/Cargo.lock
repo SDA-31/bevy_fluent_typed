@@ -1660,7 +1660,7 @@ dependencies = [
  "bevy 0.18.1",
  "bevy 0.19.1",
  "bevy 0.20.0",
- "fluent-typed",
+ "fluent_typed_codegen",
  "indexmap",
  "tracing",
 ]
@@ -5486,6 +5486,15 @@ dependencies = [
  "icu_locale_core",
  "rustc-hash 2.1.3",
  "unic-langid",
+]
+
+[[package]]
+name = "fluent_typed_codegen"
+version = "0.4.0"
+source = "git+https://github.com/SDA-31/fluent_typed_codegen.git?branch=release%2F0.4.0#23eb123a199bf16c1812c8cc69f9b2fcec5ad071"
+dependencies = [
+ "fluent-syntax",
+ "fluent-typed",
 ]
 
 [[package]]

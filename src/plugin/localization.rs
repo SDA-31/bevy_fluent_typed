@@ -1,9 +1,9 @@
 //! Public mode selection and scheduling for independently loaded scopes.
-#[cfg(all(feature = "manifest", not(feature = "bevy-0-16")))]
+#[cfg(not(feature = "bevy-0-16"))]
 use crate::bevy::asset::AssetTrackingSystems;
-#[cfg(all(feature = "manifest", feature = "bevy-0-16"))]
+#[cfg(feature = "bevy-0-16")]
 use crate::bevy::asset::TrackAssets as AssetTrackingSystems;
-#[cfg(feature = "manifest")]
+
 use crate::bevy::prelude::AssetApp;
 use crate::bevy::{
 	ecs as bevy_ecs,
@@ -18,7 +18,7 @@ use crate::{
 	registration::{self, RegistrationSite},
 	resources,
 };
-#[cfg(feature = "manifest")]
+
 use crate::{
 	LocalizationManifest, Manual,
 	assets::{
@@ -56,7 +56,6 @@ pub struct LocalizationAccessibilitySet;
 
 /// Configured acquisition source; constructing it performs no I/O.
 enum Source<C: FluentCatalog> {
-	#[cfg(feature = "manifest")]
 	Manifest(LocalizationManifest),
 	Bytes(ByteLoader<C>),
 }
@@ -65,9 +64,8 @@ enum Source<C: FluentCatalog> {
 ///
 /// # Choose a source
 ///
-/// Enable `codegen` for the generated helpers. Pass `texts::manifest()` for files
-/// or `texts::embed_manifest!()` for embedded translations. The constructor
-/// `LocalizationPlugin::new` requires `manifest`, which `codegen` enables.
+/// Pass `texts::manifest()` for files
+/// or `texts::embed_manifest!()` for embedded translations. Neither path parses TOML.
 /// Install `AssetPlugin` first. Both forms use the manifest's default language.
 ///
 /// With `MinimalPlugins`, [`Self::from_bytes`] retains application-owned bytes
@@ -128,7 +126,6 @@ pub struct LocalizationPlugin<C: FluentCatalog, M: LoadingMode = Lazy> {
 impl<C: FluentCatalog, M: LoadingMode> fmt::Debug for LocalizationPlugin<C, M> {
 	fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
 		let source = match &self.source {
-			#[cfg(feature = "manifest")]
 			Source::Manifest(_) => "manifest",
 			Source::Bytes(_) => "bytes",
 		};
@@ -188,9 +185,7 @@ impl<C: FluentCatalog, M: LoadingMode> LocalizationPlugin<C, M> {
 
 	/// Use a file or embedded manifest with the selected loading mode.
 	///
-	/// This constructor requires `manifest`. The [quickstart](https://github.com/SDA-31/bevy_fluent_typed/blob/main/README.md#setup)
-	/// enables `codegen`, which includes `manifest` and provides the generated
-	/// helpers. To embed all languages, pass the embedded source to the plugin.
+	/// To embed all languages, pass the embedded source to the plugin.
 	///
 	/// ```ignore
 	/// let source = texts::embed_manifest!();
@@ -201,7 +196,7 @@ impl<C: FluentCatalog, M: LoadingMode> LocalizationPlugin<C, M> {
 	/// directory relative to Bevy's asset root. For a different installation
 	/// layout, processed assets or a named source, pass a
 	/// [custom manifest](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/asset-sources.md).
-	#[cfg(feature = "manifest")]
+
 	#[track_caller]
 	pub fn new(manifest: LocalizationManifest) -> Self {
 		Self {
@@ -305,7 +300,6 @@ impl<C: FluentCatalog, M: LoadingMode> LocalizationPlugin<C, M> {
 	}
 }
 
-#[cfg(feature = "manifest")]
 impl<C: FluentCatalog> LocalizationPlugin<C, Lazy> {
 	/// Short form of `LocalizationPlugin::<C, Manual>::new(manifest)`.
 	#[track_caller]
@@ -321,7 +315,6 @@ impl<C: FluentCatalog, M: LoadingMode> Plugin for LocalizationPlugin<C, M> {
 		}
 
 		let startup = match &self.source {
-			#[cfg(feature = "manifest")]
 			Source::Manifest(manifest) => C::locales()
 				.iter()
 				.copied()
@@ -356,7 +349,7 @@ impl<C: FluentCatalog, M: LoadingMode> Plugin for LocalizationPlugin<C, M> {
 
 		match &self.source {
 			Source::Bytes(loader) => configure_bytes::<C, M>(app, loader),
-			#[cfg(feature = "manifest")]
+
 			Source::Manifest(manifest) => configure_manifest::<C, M>(app, manifest, startup),
 		}
 	}
@@ -399,7 +392,6 @@ fn configure_bytes<C: FluentCatalog, M: LoadingMode>(app: &mut App, loader: &Byt
 	);
 }
 
-#[cfg(feature = "manifest")]
 fn configure_manifest<C: FluentCatalog, M: LoadingMode>(
 	app: &mut App,
 	manifest: &LocalizationManifest,

@@ -8,7 +8,7 @@ pub use access::{LocaleAccess, LocaleAccessMut};
 pub use controller::Localization;
 
 pub(crate) use acquisition::Acquisition;
-#[cfg(all(test, feature = "manifest"))]
+#[cfg(test)]
 pub(crate) use controller::RequestedModule;
 pub(crate) use locales::LocaleData;
 pub(crate) use snapshots::{LocaleSnapshot, LocaleSnapshots, SnapshotStamp};

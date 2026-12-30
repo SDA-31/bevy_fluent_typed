@@ -101,7 +101,7 @@ fn watched_modules_publish_independently_and_failed_locale_switch_keeps_active_s
 	fs::create_dir_all(root.join("localizations")).unwrap();
 	fs::write(
 		root.join("localizations/localization.toml"),
-		texts::CATALOG_CONFIG,
+		texts::MANIFEST_CONFIG,
 	)
 	.unwrap();
 
@@ -126,8 +126,10 @@ fn watched_modules_publish_independently_and_failed_locale_switch_keeps_active_s
 		},
 	))
 	.add_plugins(LocalizationPlugin::<Translations>::new(
-		LocalizationManifest::parse(texts::CATALOG_CONFIG, "localizations/localization.toml")
-			.unwrap(),
+		LocalizationManifest::from_config(
+			texts::manifest().config().clone(),
+			"localizations/localization.toml",
+		),
 	))
 	.init_resource::<Outcomes>()
 	.add_systems(PreUpdate, record.after(LocalizationSystems::Publish));

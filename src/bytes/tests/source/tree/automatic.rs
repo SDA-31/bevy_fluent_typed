@@ -58,10 +58,7 @@ fn required_leaf_system_loads_only_its_module_without_manual_requests() {
 	assert_eq!(source.count(), 1);
 }
 
-#[cfg(all(
-	feature = "manifest",
-	any(feature = "bevy-0-18", feature = "bevy-0-19", feature = "bevy-0-20")
-))]
+#[cfg(any(feature = "bevy-0-18", feature = "bevy-0-19", feature = "bevy-0-20"))]
 #[test]
 fn manifest_only_plugin_and_required_leaf_consumer_leave_siblings_unloaded() {
 	use crate::{Localization, LocalizationManifest, LocalizationPlugin, ModuleStatus};

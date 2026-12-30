@@ -11,6 +11,7 @@ fn provider_addresses_cannot_escape_or_switch_asset_sources() {
 	for invalid in [
 		"",
 		"../other",
+		"assets/../shared",
 		"/absolute",
 		"other://file",
 		"file#label",

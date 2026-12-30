@@ -10,6 +10,8 @@ fn only_one_complete_root_is_removed() {
 		("./assets/pack/texts", "assets/pack", "texts"),
 		("assets/assets", "assets", "assets"),
 		("assets", "assets", ""),
+		("assets/./assets/.", "./assets", "assets"),
+		("../shared/.", "../shared", ""),
 		("../shared", "../shared", ""),
 		("../shared/lang", "../shared", "lang"),
 	] {
@@ -21,6 +23,7 @@ fn only_one_complete_root_is_removed() {
 	}
 
 	for directory in [
+		"assets2/localizations",
 		"assets-old/localizations",
 		"other/assets",
 		"../shared",

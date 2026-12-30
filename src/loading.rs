@@ -1,10 +1,10 @@
 //! Reconcile logical requests with the selected language's concrete assets.
-#[cfg(feature = "manifest")]
+
 use crate::assets::{ModuleAsset, PreparedModuleAsset};
 use crate::bevy::prelude::ResMut;
-#[cfg(feature = "manifest")]
+
 use crate::bevy::prelude::{Asset, AssetServer, Assets, Handle, Res, Resource};
-#[cfg(feature = "manifest")]
+
 use crate::bevy::{
 	asset::{AssetEvent, AssetLoadFailedEvent, AssetPath},
 	ecs as bevy_ecs,
@@ -14,14 +14,14 @@ use crate::state::Acquisition;
 use crate::{
 	CatalogUpdate, FluentCatalog, LoadingMode, Localization, ModuleStatus, ReloadCatalogs,
 };
-#[cfg(feature = "manifest")]
+
 use crate::{LocalizationManifest, Module, ModuleFailure, ModuleFailureStage, addresses};
-#[cfg(feature = "manifest")]
+
 use std::{collections::HashMap, marker::PhantomData};
 
 /// Provider-specific manifest, checked schema index and preparation attempt registry.
 /// A source-contract error is published through normal leaf failure handling.
-#[cfg(feature = "manifest")]
+
 #[derive(Resource)]
 pub(crate) struct CatalogSource<C: FluentCatalog> {
 	pub(crate) manifest: LocalizationManifest,
@@ -45,7 +45,7 @@ pub(crate) fn reload_catalogs<C: FluentCatalog, M: LoadingMode>(
 
 /// Asset snapshots and event cursors used by one provider's reconciliation system.
 /// Events identify real changes; pending reads are polled without waiting for an event flush.
-#[cfg(feature = "manifest")]
+
 #[derive(crate::bevy::ecs::system::SystemParam)]
 pub(crate) struct CatalogAssets<'w, 's, C: FluentCatalog> {
 	server: Res<'w, AssetServer>,
@@ -55,7 +55,6 @@ pub(crate) struct CatalogAssets<'w, 's, C: FluentCatalog> {
 	prepared_changes: MessageReader<'w, 's, AssetEvent<PreparedModuleAsset<C>>>,
 }
 
-#[cfg(feature = "manifest")]
 pub(crate) fn reconcile<C: FluentCatalog, M: LoadingMode>(
 	mut localization: ResMut<Localization<C, M>>,
 	source: Res<CatalogSource<C>>,
@@ -92,7 +91,6 @@ pub(crate) fn reconcile<C: FluentCatalog, M: LoadingMode>(
 	});
 }
 
-#[cfg(feature = "manifest")]
 fn reconcile_state<C: FluentCatalog>(
 	localization: &mut Acquisition<'_, C>,
 	source: &CatalogSource<C>,
@@ -150,7 +148,7 @@ fn reconcile_state<C: FluentCatalog>(
 }
 
 /// Whether starting a leaf request permits polling its asset in the same pass.
-#[cfg(feature = "manifest")]
+
 enum RequestStep {
 	/// A file request can be polled for completion.
 	Poll,
@@ -158,7 +156,6 @@ enum RequestStep {
 	NextModule,
 }
 
-#[cfg(feature = "manifest")]
 fn begin_request<C: FluentCatalog>(
 	localization: &mut Acquisition<'_, C>,
 	source: &CatalogSource<C>,
@@ -204,7 +201,6 @@ fn begin_request<C: FluentCatalog>(
 	}
 }
 
-#[cfg(feature = "manifest")]
 fn start_file_request<C: FluentCatalog>(
 	localization: &mut Acquisition<'_, C>,
 	source: &CatalogSource<C>,
@@ -257,7 +253,7 @@ fn start_file_request<C: FluentCatalog>(
 
 // Bevy returns a strong handle for an accepted request. When it rejects
 // the address, it returns a default handle and sends no failure event.
-#[cfg(feature = "manifest")]
+
 fn checked_handle<A: Asset>(
 	address: &AssetPath<'_>,
 	handle: Handle<A>,
@@ -274,7 +270,6 @@ fn checked_handle<A: Asset>(
 	Ok(handle)
 }
 
-#[cfg(feature = "manifest")]
 fn poll_asset<C: FluentCatalog>(
 	localization: &mut Acquisition<'_, C>,
 	assets: &Assets<ModuleAsset<C>>,
@@ -342,7 +337,6 @@ pub(crate) fn release_state<C: FluentCatalog>(localization: &mut Acquisition<'_,
 		.filter(|path| !desired.contains(path))
 		.collect();
 
-	#[cfg(feature = "manifest")]
 	localization
 		.handoff_pending
 		.retain(|path| desired.contains(path));
@@ -406,7 +400,6 @@ pub(crate) fn publish<C: FluentCatalog>(
 	}
 }
 
-#[cfg(feature = "manifest")]
 pub(crate) fn report_failures<C: FluentCatalog, M: LoadingMode>(
 	mut events: MessageReader<AssetLoadFailedEvent<ModuleAsset<C>>>,
 	mut prepared_events: MessageReader<AssetLoadFailedEvent<PreparedModuleAsset<C>>>,
@@ -478,7 +471,6 @@ pub(crate) fn report_failures<C: FluentCatalog, M: LoadingMode>(
 	});
 }
 
-#[cfg(feature = "manifest")]
 fn report_failure<C: FluentCatalog>(
 	localization: &mut Acquisition<'_, C>,
 	event: &AssetLoadFailedEvent<ModuleAsset<C>>,

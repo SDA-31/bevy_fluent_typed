@@ -157,7 +157,7 @@ fn asynchronous_configured() -> (App, Arc<Gate>, Dir) {
 		crate::CatalogConfig {
 			source_language: "ja".into(),
 			default_language: "ja".into(),
-			languages_directory: "data".into(),
+			translations_directory: "data".into(),
 		},
 		"controlled://nested/manifest.toml",
 	);
@@ -582,7 +582,7 @@ fn malformed_source_contract_is_rejected_without_panicking() {
 			crate::CatalogConfig {
 				source_language: source.into(),
 				default_language: default.into(),
-				languages_directory: "data".into(),
+				translations_directory: "data".into(),
 			},
 			origin,
 		);

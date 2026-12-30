@@ -1,11 +1,11 @@
 //! Private locale staging for automatic switching and manual publication control.
-#[cfg(feature = "manifest")]
+
 use crate::bevy::prelude::{AssetServer, Handle};
 use crate::bevy::prelude::{Mut, World};
 use crate::state::Acquisition;
 use crate::{FluentCatalog, LoadingMode, Localization, ModuleError, ModuleStatus};
 use std::fmt;
-#[cfg(feature = "manifest")]
+
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Current phase of a language change. Read it with [`Localization::preparation_status`].
@@ -201,7 +201,7 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 				.retry
 				.iter()
 				.any(|path| self.desired.contains(path));
-		#[cfg(feature = "manifest")]
+
 		{
 			pending |= preparation
 				.handoff_pending
@@ -336,7 +336,6 @@ pub(crate) fn commit<C: FluentCatalog, M: LoadingMode>(world: &mut World) {
 	}
 
 	world.resource_scope(|world, mut localization: Mut<Localization<C, M>>| {
-		#[cfg(feature = "manifest")]
 		if localization
 			.prepared_locale()
 			.is_some_and(|locale| locale != localization.locale())
@@ -361,7 +360,7 @@ pub(crate) fn commit<C: FluentCatalog, M: LoadingMode>(world: &mut World) {
 		}
 
 		rebase_revisions(&mut preparation.store, localization.store.revision);
-		#[cfg(feature = "manifest")]
+
 		activate_file_handles(world, &mut preparation);
 
 		let previous = crate::state::LocaleData::take(&mut localization);
@@ -403,7 +402,7 @@ fn rebase_revisions<C: FluentCatalog>(store: &mut crate::ModuleStore<C>, active_
 }
 
 /// Resume normal file watching without exposing abandoned preparation assets.
-#[cfg(feature = "manifest")]
+
 fn activate_file_handles<C: FluentCatalog, M: LoadingMode>(
 	world: &World,
 	preparation: &mut Localization<C, M>,
@@ -440,15 +439,12 @@ fn activate_file_handles<C: FluentCatalog, M: LoadingMode>(
 	}
 }
 
-#[cfg(feature = "manifest")]
 static NEXT_ASSET_REQUEST: AtomicU64 = AtomicU64::new(1);
 
-#[cfg(feature = "manifest")]
 pub(crate) fn next_asset_request() -> u64 {
 	NEXT_ASSET_REQUEST.fetch_add(1, Ordering::Relaxed)
 }
 
-#[cfg(feature = "manifest")]
 pub(crate) fn load_asset<C: FluentCatalog>(
 	server: &AssetServer,
 	address: crate::bevy::asset::AssetPath<'static>,
@@ -472,7 +468,6 @@ pub(crate) fn load_asset<C: FluentCatalog>(
 	(handle, attempt)
 }
 
-#[cfg(feature = "manifest")]
 pub(crate) fn refresh_handoff<C: FluentCatalog, M: LoadingMode>(
 	preparation: &mut Localization<C, M>,
 	source: &crate::loading::CatalogSource<C>,
@@ -481,7 +476,6 @@ pub(crate) fn refresh_handoff<C: FluentCatalog, M: LoadingMode>(
 	refresh_acquisition_handoff(&mut Acquisition::controller(preparation), source, server);
 }
 
-#[cfg(feature = "manifest")]
 pub(crate) fn refresh_acquisition_handoff<C: FluentCatalog>(
 	preparation: &mut Acquisition<'_, C>,
 	source: &crate::loading::CatalogSource<C>,

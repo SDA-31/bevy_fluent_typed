@@ -45,11 +45,10 @@ pub(super) fn app(files: Dir) -> App {
 		},
 	))
 	.add_plugins(LocalizationPlugin::<texts::Translations>::new(
-		LocalizationManifest::parse(
-			texts::CATALOG_CONFIG,
+		LocalizationManifest::from_config(
+			texts::manifest().config().clone(),
 			"translations://localizations/localization.toml",
-		)
-		.unwrap(),
+		),
 	))
 	.init_resource::<Outcomes>()
 	.add_systems(PreUpdate, record.after(LocalizationSystems::Publish));

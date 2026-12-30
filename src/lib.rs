@@ -16,7 +16,7 @@
 "#
 )]
 #![cfg_attr(
-	feature = "codegen",
+	feature = "runtime",
 	doc = "- See [`translations!`] for the generated module and embedding options."
 )]
 #![cfg_attr(
@@ -31,7 +31,7 @@ Cargo can then run the generator without compiling Bevy for the build script.
 | In your build script | Use |
 | --- | --- |
 | Report errors to Cargo | Return [`build()`] from `main`. |
-| Handle errors yourself | Call [`from_cargo()`] and inspect [`BuildError`]. |
+| Handle errors yourself | Call [`try_build()`] and inspect [`BuildError`]. |
 | Specify the package and output directories | Read [`Settings::from_manifest`] and call [`generate()`]. |
 
 See the [application setup](https://github.com/SDA-31/bevy_fluent_typed/blob/main/README.md#setup)
@@ -55,12 +55,7 @@ and the [build guide](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs
 		feature = "bevy-0-19",
 		feature = "bevy-0-20"
 	)),
-	any(
-		not(feature = "build"),
-		feature = "runtime",
-		feature = "codegen",
-		feature = "watch"
-	)
+	any(not(feature = "build"), feature = "runtime", feature = "watch")
 ))]
 compile_error!(
 	"select one Bevy backend: bevy-0-16, bevy-0-17, bevy-0-18, bevy-0-19 or bevy-0-20 (default)"
@@ -88,9 +83,9 @@ compile_error!(
 	"Bevy backends are mutually exclusive; disable default features to select another backend"
 );
 
-#[cfg(all(feature = "runtime", feature = "manifest"))]
+#[cfg(feature = "runtime")]
 mod addresses;
-#[cfg(all(feature = "runtime", feature = "manifest"))]
+#[cfg(feature = "runtime")]
 mod assets;
 #[cfg(feature = "runtime")]
 mod bindings;
@@ -139,37 +134,37 @@ mod status;
 #[cfg(feature = "runtime")]
 mod target_bindings;
 
-#[cfg(all(feature = "codegen", feature = "runtime"))]
+#[cfg(feature = "runtime")]
 mod macros;
 
 /// Explicit build-script generation and configuration, without an engine backend.
 #[cfg(feature = "build")]
-pub use generation::{build, from_cargo, generate};
+pub use generation::{build, build_with_options, generate, try_build, try_build_with_options};
 
 /// Generator settings for explicit build frontends.
 #[cfg(feature = "build")]
 pub use fluent_typed_codegen::{
-	BuildError, IoOperation, ModuleMismatch, NameError, NameOwner, SchemaError, Settings,
-	SyntaxNode, UpstreamShapeError,
+	BuildError, CatalogBuildOptions, IoOperation, ModuleMismatch, NameError, NameOwner,
+	SchemaError, Settings, SyntaxNode, UpstreamShapeError,
 };
 
 /// Parser used by generated validation contracts.
-#[cfg(feature = "codegen")]
+#[cfg(feature = "runtime")]
 #[doc(hidden)]
-pub use fluent_syntax;
+pub use fluent_typed_codegen::fluent_syntax;
 
 #[cfg(feature = "runtime")]
 pub use cache_policy::CachePolicy;
 #[cfg(feature = "runtime")]
 pub use catalog::{FluentCatalog, FluentScope, Module};
-#[cfg(any(feature = "manifest", feature = "build"))]
+#[cfg(any(feature = "runtime", feature = "build"))]
 #[doc(hidden)]
 pub use fluent_typed_codegen as __fluent_codegen;
-#[cfg(feature = "manifest")]
+#[cfg(any(feature = "runtime", feature = "manifest"))]
 pub use fluent_typed_codegen::{LocalizationManifest, ManifestError, PathOrigin};
 
 /// Typed configuration failures shared by manifest parsing and host generation.
-#[cfg(any(feature = "manifest", feature = "build"))]
+#[cfg(any(feature = "runtime", feature = "build"))]
 pub use fluent_typed_codegen::{CatalogConfig, ConfigError, ConfigField, FieldError, PathError};
 #[cfg(feature = "runtime")]
 pub use leases::ModuleLease;
@@ -213,7 +208,7 @@ pub use target_bindings::{
 
 /// Compatible upstream runtime used by generated accessors; no separate dependency needed.
 #[cfg(feature = "runtime")]
-pub use fluent_typed;
+pub use fluent_typed_codegen::fluent_typed;
 
 /// The selected Bevy backend, also used by generated resource implementations.
 #[cfg(feature = "bevy-0-20")]

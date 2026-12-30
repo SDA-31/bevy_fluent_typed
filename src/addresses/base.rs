@@ -29,7 +29,7 @@ impl AssetBase {
 			);
 		}
 
-		let directory = &manifest.config().languages_directory;
+		let directory = &manifest.config().translations_directory;
 
 		if let Err(error) = validate_directory(directory) {
 			return Self::Invalid(error.to_string());
@@ -97,7 +97,7 @@ fn explicit_address(
 	locale: &str,
 	module: &str,
 ) -> Result<AssetPath<'static>, ModuleFailure> {
-	validate_directory(&manifest.config().languages_directory).map_err(invalid)?;
+	validate_directory(&manifest.config().translations_directory).map_err(invalid)?;
 	let origin = manifest
 		.file_path()
 		.and_then(Path::to_str)
@@ -112,7 +112,7 @@ fn explicit_address(
 		.path()
 		.parent()
 		.unwrap_or_else(|| Path::new(""))
-		.join(&manifest.config().languages_directory)
+		.join(&manifest.config().translations_directory)
 		.join(locale)
 		.join(module);
 	Ok(AssetPath::from(path).with_source(origin.source().clone_owned()))

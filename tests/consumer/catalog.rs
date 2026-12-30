@@ -95,7 +95,7 @@ fn runtime_manifest_can_select_a_different_compiled_startup_language() {
 
 	let mut config = crate::texts::manifest().config().clone();
 	config.default_language = "es".into();
-	let manifest = LocalizationManifest::from_config(config, crate::texts::CATALOG_PATH);
+	let manifest = LocalizationManifest::from_config(config, crate::texts::MANIFEST_PATH);
 	let mut app = App::new();
 	app.add_plugins((
 		MinimalPlugins,
@@ -116,33 +116,31 @@ fn runtime_manifest_can_select_a_different_compiled_startup_language() {
 #[test]
 fn example_paths_come_from_its_generated_configuration() {
 	assert_eq!(
-		crate::texts::CATALOG_PATH,
+		crate::texts::MANIFEST_PATH,
 		"assets/localizations/localization.toml"
 	);
 	assert_eq!(
-		LocalizationManifest::parse(crate::texts::CATALOG_CONFIG, "localizations/catalog.toml")
-			.unwrap()
-			.config()
-			.languages_directory,
+		crate::texts::manifest().config().translations_directory,
 		std::path::Path::new("translations")
 	);
 }
 
+#[cfg(feature = "parser")]
 #[test]
 fn manifest_resolves_configured_and_relocated_directories() {
-	for source in newline_variants(crate::texts::CATALOG_CONFIG) {
+	for source in newline_variants(crate::texts::MANIFEST_CONFIG) {
 		assert_eq!(
 			LocalizationManifest::parse(&source, "catalog.toml")
 				.unwrap()
 				.config()
-				.languages_directory,
+				.translations_directory,
 			std::path::Path::new("translations")
 		);
 
 		let adjacent = source.replace("\"translations\"", "\".\"");
 		let relocated = LocalizationManifest::parse(&adjacent, "packs/catalog.toml").unwrap();
 		assert_eq!(
-			relocated.config().languages_directory,
+			relocated.config().translations_directory,
 			std::path::Path::new(".")
 		);
 

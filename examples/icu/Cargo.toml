@@ -8,10 +8,10 @@ license = "MIT"
 publish = false
 
 [package.metadata.localization]
-catalog = "assets/localizations/localization.toml"
+manifest = "assets/localizations/localization.toml"
 
 [dependencies]
-bevy_fluent_typed = { path = "../..", features = ["codegen"] }
+bevy_fluent_typed = { path = "../.." }
 icu_decimal = { version = "2.4", features = ["alloc"] }
 # Percentage formatting is experimental; pin the demonstrated API explicitly.
 icu_experimental = "=0.7.0"

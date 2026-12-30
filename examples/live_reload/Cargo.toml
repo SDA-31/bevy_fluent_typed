@@ -9,10 +9,10 @@ license = "MIT"
 publish = false
 
 [package.metadata.localization]
-catalog = "assets/localizations/localization.toml"
+manifest = "assets/localizations/localization.toml"
 
 [dependencies]
-bevy_fluent_typed = { path = "../..", features = ["watch", "codegen"] }
+bevy_fluent_typed = { path = "../..", features = ["watch"] }
 
 [build-dependencies]
 bevy_fluent_typed = { path = "../..", default-features = false, features = ["build"] }

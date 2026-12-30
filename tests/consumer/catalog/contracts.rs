@@ -92,7 +92,9 @@ fn embedded_and_installed_hud_require_only_the_selected_file() {
 		embedded.config().clone(),
 		directory.path().join("localization.toml"),
 	);
-	let root = directory.path().join(&files.config().languages_directory);
+	let root = directory
+		.path()
+		.join(&files.config().translations_directory);
 	let selected = root.join(locale.as_ref()).join(Hud::PATH);
 	fs::create_dir_all(selected.parent().unwrap()).unwrap();
 	fs::write(&selected, &bytes).unwrap();

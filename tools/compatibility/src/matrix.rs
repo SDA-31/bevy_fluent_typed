@@ -24,7 +24,7 @@ pub(crate) fn check(source: &Path, options: &Options, version: &str, host: &str)
 	let backend = backend(version)?;
 	let fixture = Fixture::new(source, options, version)?;
 	fixture.pin(&["bevy".into()], version)?;
-	let features = format!("{backend},codegen,watch");
+	let features = format!("{backend},watch");
 	let args = [
 		"metadata",
 		"--format-version=1",
@@ -60,6 +60,27 @@ pub(crate) fn check(source: &Path, options: &Options, version: &str, host: &str)
 
 	validate_engine_versions(&graph, &active, version)?;
 	crate::regional::verify_generator(&graph, &options.generator)?;
+
+	if options.regional {
+		crate::regional::check_shared(&fixture)?;
+		fixture.success(&[
+			"test",
+			"--locked",
+			"-p",
+			"localization-asset-source-example",
+			"--test",
+			"loading",
+			"regional::",
+		])?;
+		fixture.success(&[
+			"test",
+			"--locked",
+			"-p",
+			"localization-icu-example",
+			"--test",
+			"formatting",
+		])?;
+	}
 
 	crate::legacy::check(&fixture, &backend)?;
 	crate::consumer::check(
@@ -129,7 +150,7 @@ pub(crate) fn check(source: &Path, options: &Options, version: &str, host: &str)
 				features
 					.trim_end_matches(']')
 					.split(',')
-					.any(|feature| feature == "build")
+					.any(|feature| matches!(feature, "build" | "manifest"))
 			}) {
 			return Err(format!("generation feature entered target graph: {line}").into());
 		}
@@ -144,18 +165,17 @@ pub(crate) fn check(source: &Path, options: &Options, version: &str, host: &str)
 		}
 	}
 
-	if runtime.iter().any(|(name, _)| {
-		matches!(
-			name.as_str(),
-			"bevy_fluent_codegen_bridge"
-				| "fluent_typed_codegen"
-				| "prettyplease"
-				| "bevy_scene"
-				| "bevy_scene_macros"
-		)
-	}) {
+	if !runtime
+		.iter()
+		.any(|(name, _)| name == "fluent_typed_codegen")
+		|| runtime.iter().any(|(name, _)| {
+			matches!(
+				name.as_str(),
+				"bevy_fluent_codegen_bridge" | "prettyplease" | "bevy_scene" | "bevy_scene_macros"
+			)
+		}) {
 		return Err(
-			"minimal runtime unexpectedly depends on the generator, manifest parser, bridge or scenes"
+			"minimal runtime needs the generator runtime without the build toolchain, bridge or scenes"
 				.into(),
 		);
 	}
@@ -194,6 +214,7 @@ pub(crate) fn check(source: &Path, options: &Options, version: &str, host: &str)
 
 	let consumer = ["--locked", "-p", "localization-consumer-tests"];
 	fixture.success(&[&["test"][..], &consumer].concat())?;
+	fixture.success(&[&["test"][..], &consumer, &["--features", "parser"]].concat())?;
 
 	fixture.success(&["test", "--locked", "-p", "localization-example"])?;
 	fixture.success(&["test", "--locked", "-p", "localization-live-reload-example"])?;
@@ -239,11 +260,11 @@ pub(crate) fn check(source: &Path, options: &Options, version: &str, host: &str)
 	let direct = "localization-fluent-typed-example";
 	let dependencies = dependency_tree(&fixture, direct, &backend)?;
 
-	if dependencies
+	if !dependencies
 		.iter()
 		.any(|(name, _)| name == "fluent_typed_codegen")
 	{
-		return Err("the direct fluent-typed example pulled in fluent_typed_codegen".into());
+		return Err("the direct example lost the common runtime dependency".into());
 	}
 
 	fixture.success(&[

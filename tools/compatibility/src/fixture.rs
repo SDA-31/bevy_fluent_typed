@@ -79,24 +79,22 @@ impl<'a> Fixture<'a> {
 		for consumer in generated {
 			let example_manifest = path.join(consumer).join("Cargo.toml");
 			let original = fs::read_to_string(&example_manifest)?;
-			let features = if matches!(consumer, "examples/live_reload" | "tests/consumer") {
-				"\"watch\", \"codegen\""
+			let watch = matches!(consumer, "examples/live_reload" | "tests/consumer");
+			let dependency = if watch {
+				r#"path = "../..", features = ["watch"] }"#
 			} else {
-				"\"codegen\""
+				r#"path = "../.." }"#
 			};
-			let dependency = format!("features = [{features}]");
 
-			if !original.contains(&dependency) {
+			if original.matches(dependency).count() != 1 {
 				return Err(format!("{consumer} runtime dependency changed").into());
 			}
 
-			fs::write(
-				&example_manifest,
-				original.replace(
-					&dependency,
-					&format!("default-features = false, features = [{features}, \"{backend}\"]"),
-				),
-			)?;
+			let extra = if watch { ", \"watch\"" } else { "" };
+			let selected = format!(
+				r#"path = "../..", default-features = false, features = ["{backend}"{extra}] }}"#
+			);
+			fs::write(example_manifest, original.replace(dependency, &selected))?;
 		}
 
 		// The typed_resources example must still demonstrate English → Spanish
@@ -196,14 +194,17 @@ impl<'a> Fixture<'a> {
 		let generator = serde_json::to_string(&options.generator.to_string_lossy())?;
 		let contents = fs::read_to_string(&manifest)?;
 
-		if options.regional {
-			crate::regional::prepare(&path)?;
-		}
+		let shared = if options.regional {
+			crate::regional::prepare(&path, &backend)?;
+			", \"client\""
+		} else {
+			""
+		};
 
 		fs::write(
 			&manifest,
 			format!(
-				"{contents}\n[workspace]\nmembers = [\"tests/consumer\", \"examples/live_reload\", \"examples/minimal\", \"examples/codegen\", \"examples/fluent_typed\", \"examples/icu\", \"examples/asset_source\", \"version-pins\"{bsn_member}]\nresolver = \"3\"\n[patch.\"https://github.com/SDA-31/fluent_typed_codegen.git\"]\nfluent_typed_codegen = {{ path = {generator} }}\n[profile.dev]\ndebug = 0\n"
+				"{contents}\n[workspace]\nmembers = [\"tests/consumer\", \"examples/live_reload\", \"examples/minimal\", \"examples/codegen\", \"examples/fluent_typed\", \"examples/icu\", \"examples/asset_source\", \"version-pins\"{bsn_member}{shared}]\nresolver = \"3\"\n[patch.\"https://github.com/SDA-31/fluent_typed_codegen.git\"]\nfluent_typed_codegen = {{ path = {generator} }}\n[profile.dev]\ndebug = 0\n"
 			),
 		)?;
 		fs::create_dir(path.join("version-pins"))?;

@@ -71,7 +71,7 @@ fn manifest() -> LocalizationManifest {
 		CatalogConfig {
 			source_language: "en".into(),
 			default_language: "en".into(),
-			languages_directory: "translations".into(),
+			translations_directory: "translations".into(),
 		},
 		ASSET_PATH,
 	)
@@ -548,6 +548,7 @@ fn package_outside_the_asset_root_reports_both_paths_before_requesting_a_file() 
 
 	assert_eq!(error.stage(), crate::ModuleFailureStage::Address);
 	assert!(diagnostic.contains("../shared/translations"));
+	assert!(!diagnostic.contains("assets/assets"));
 	assert!(diagnostic.contains("assets"));
 	assert!(diagnostic.contains("LocalizationManifest"));
 	assert_eq!(state.pending, 0);

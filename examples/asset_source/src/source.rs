@@ -11,14 +11,14 @@ pub(super) fn files() -> Dir {
 	let files = Dir::default();
 	files.insert_asset_text(
 		Path::new("localizations/localization.toml"),
-		texts::CATALOG_CONFIG,
+		texts::MANIFEST_CONFIG,
 	);
 
 	// Reuse build-time sources only to avoid adding an archive dependency to this example.
 	for (locale, path, source) in EMBEDDED.embedded_modules().unwrap() {
 		files.insert_asset_text(
 			&Path::new("localizations")
-				.join(texts::LANGUAGES_DIRECTORY)
+				.join(texts::TRANSLATIONS_DIRECTORY)
 				.join(locale)
 				.join(path),
 			std::str::from_utf8(source).unwrap(),

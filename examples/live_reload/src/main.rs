@@ -22,8 +22,8 @@ fn main() -> Result<AppExit, String> {
 	let root = root.canonicalize().map_err(|error| error.to_string())?;
 
 	// The watcher root is the package itself, even when launched outside Cargo.
-	let manifest = LocalizationManifest::parse(texts::CATALOG_CONFIG, texts::CATALOG_PATH)
-		.map_err(|error| error.to_string())?;
+	let manifest =
+		LocalizationManifest::from_config(texts::manifest().config().clone(), texts::MANIFEST_PATH);
 	let mut app = App::new();
 	app.add_plugins((
 		MinimalPlugins.set(ScheduleRunnerPlugin::run_loop(Duration::from_millis(16))),

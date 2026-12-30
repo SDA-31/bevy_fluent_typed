@@ -30,3 +30,11 @@ fn translations_root_leaves_catalog_available_as_a_domain_module() {
 	let catalog: &Catalog = translations.catalog();
 	assert_eq!(catalog.msg_title(), "Product catalog");
 }
+
+#[test]
+fn direct_include_can_inspect_generated_descriptors() {
+	let data = Translations::from_manifest(Locale::En, &embed_manifest!()).unwrap();
+	let title = data.presentation().hud().dsc_title();
+	assert_eq!(title.info.key, "title");
+	assert_eq!(title.format(), title.owner().msg_title());
+}

@@ -170,7 +170,7 @@ fn missing_source_data_at_start_can_be_installed_and_explicitly_retried() {
 	assert!(!app.world().contains_resource::<texts::ui::Hud>());
 	files.insert_asset_text(
 		Path::new("localizations/localization.toml"),
-		texts::CATALOG_CONFIG,
+		texts::MANIFEST_CONFIG,
 	);
 
 	for (locale, path, source) in texts::embed_manifest!().embedded_modules().unwrap() {
@@ -209,7 +209,7 @@ fn source_contract_is_not_reread_and_module_io_failures_preserve_last_good_value
 
 	files.insert_asset_text(
 		Path::new("localizations/localization.toml"),
-		texts::CATALOG_CONFIG,
+		texts::MANIFEST_CONFIG,
 	);
 	files.remove_asset(Path::new(PANEL));
 	reload(&mut app);
@@ -267,11 +267,10 @@ fn load_one<S: FluentScope<Catalog = texts::Translations>>(
 			reads: tracking.clone(),
 		})
 	});
-	let manifest = LocalizationManifest::parse(
-		texts::CATALOG_CONFIG,
+	let manifest = LocalizationManifest::from_config(
+		texts::manifest().config().clone(),
 		"translations://localizations/localization.toml",
-	)
-	.unwrap();
+	);
 	let mut app = App::new();
 	app.register_asset_source("translations", source)
 		.insert_resource(Localization::<texts::Translations, Manual>::new(locale))

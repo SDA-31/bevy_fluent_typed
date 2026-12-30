@@ -43,7 +43,7 @@ mod query_tests;
 #[path = "tests/initialization.rs"]
 mod initialization_tests;
 
-#[cfg(all(test, feature = "manifest"))]
+#[cfg(test)]
 #[path = "tests/lifecycle.rs"]
 mod lifecycle_tests;
 

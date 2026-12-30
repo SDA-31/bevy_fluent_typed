@@ -15,7 +15,7 @@ pub(crate) use readiness::CatalogReadiness;
 #[path = "tests/resources.rs"]
 mod resources_tests;
 
-#[cfg(all(test, feature = "manifest"))]
+#[cfg(test)]
 #[path = "tests/scheduling.rs"]
 mod scheduling_tests;
 
@@ -23,6 +23,6 @@ mod scheduling_tests;
 #[path = "tests/startup.rs"]
 mod startup_tests;
 
-#[cfg(all(test, feature = "manifest"))]
+#[cfg(test)]
 #[path = "tests/waiting.rs"]
 mod waiting_tests;

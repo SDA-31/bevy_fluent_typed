@@ -1665,8 +1665,6 @@ dependencies = [
  "bevy 0.18.1",
  "bevy 0.19.1",
  "bevy 0.20.0",
- "fluent-syntax",
- "fluent-typed",
  "fluent_typed_codegen",
  "indexmap",
  "tracing",

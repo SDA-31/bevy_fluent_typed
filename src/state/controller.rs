@@ -1,7 +1,7 @@
 //! Selected locale and scope demand, independent of physical asset handles.
-#[cfg(feature = "manifest")]
+
 use crate::assets::ModuleAsset;
-#[cfg(feature = "manifest")]
+
 use crate::bevy::prelude::Handle;
 use crate::bevy::{ecs as bevy_ecs, prelude::Resource, tasks::Task};
 use crate::leases::LeaseRequests;
@@ -26,20 +26,20 @@ pub(crate) struct RequestedModule<C: FluentCatalog> {
 	pub(crate) notify_rejection: bool,
 	/// Owned byte-source task; dropping the entry makes its result unreachable.
 	pub(crate) task: Option<Task<crate::catalog::Candidate>>,
-	#[cfg(feature = "manifest")]
+
 	pub(crate) handle: Option<Handle<ModuleAsset<C>>>,
-	#[cfg(feature = "manifest")]
+
 	/// Newest accepted loader-entry revision, independent of I/O completion order.
 	pub(crate) accepted: Option<u64>,
-	#[cfg(feature = "manifest")]
+
 	/// Identity of this staged file attempt, checked before accepting its asset.
 	pub(crate) preparation_request: Option<u64>,
-	#[cfg(feature = "manifest")]
+
 	/// Handle in the private typed namespace, isolated from published file assets.
 	pub(crate) preparation_handle: Option<Handle<crate::assets::PreparedModuleAsset<C>>>,
-	#[cfg(feature = "manifest")]
+
 	pub(crate) preparation_attempt: Option<Arc<crate::assets::AssetAttempt>>,
-	#[cfg(feature = "manifest")]
+
 	/// The preparation guard finished without a loader. Give Bevy's next event
 	/// drain priority over the metadata-mismatch fallback.
 	pub(crate) awaiting_failure_event: bool,
@@ -53,17 +53,17 @@ impl<C: FluentCatalog> RequestedModule<C> {
 			locale,
 			notify_rejection: true,
 			task: None,
-			#[cfg(feature = "manifest")]
+
 			handle: None,
-			#[cfg(feature = "manifest")]
+
 			accepted: None,
-			#[cfg(feature = "manifest")]
+
 			preparation_request: None,
-			#[cfg(feature = "manifest")]
+
 			preparation_handle: None,
-			#[cfg(feature = "manifest")]
+
 			preparation_attempt: None,
-			#[cfg(feature = "manifest")]
+
 			awaiting_failure_event: false,
 			pending: false,
 		}
@@ -129,7 +129,7 @@ pub struct Localization<C: FluentCatalog, M: LoadingMode = Lazy> {
 	pub(crate) commit_requested: bool,
 	/// Automatically commit the current target once all desired leaves are ready.
 	pub(crate) switch_when_ready: bool,
-	#[cfg(feature = "manifest")]
+
 	/// Target file paths still waiting for old active handles to retire.
 	pub(crate) handoff_pending: BTreeSet<&'static str>,
 }
@@ -197,7 +197,7 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 			staged: false,
 			commit_requested: false,
 			switch_when_ready: false,
-			#[cfg(feature = "manifest")]
+
 			handoff_pending: BTreeSet::new(),
 		}
 	}
