@@ -17,14 +17,11 @@ the Rust types. The normal dependency makes them available to Bevy.
 
 ```toml
 [package.metadata.localization]
-catalog = "assets/localizations/localization.toml"
+manifest = "assets/localizations/localization.toml"
 
 [dependencies]
 bevy = "0.20"
-
-[dependencies.bevy_fluent_typed]
-version = "0.6.0"
-features = ["codegen"]
+bevy_fluent_typed = "0.6.0"
 
 [build-dependencies.bevy_fluent_typed]
 version = "0.6.0"
@@ -131,7 +128,7 @@ translations and calls `set_locale` to show three languages on one entity.
 # Bevy versions
 
 The default backend is `bevy-0-20`. For another version, disable defaults
-on the normal dependency and enable `codegen` and the matching backend.
+on the normal dependency and enable the matching backend.
 Use the same Bevy minor in your application. Leave the build dependency unchanged.
 
 | Bevy | Backend | Startup system with a required catalog |

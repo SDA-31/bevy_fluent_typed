@@ -19,7 +19,7 @@ cargo test --manifest-path examples/asset_source/Cargo.toml
 
 ## Start here
 
-1. [Cargo.toml](Cargo.toml) enables `codegen` on the normal dependency and `build`
+1. [Cargo.toml](Cargo.toml) selects the backend on the normal dependency and `build`
    on the build-dependency, with defaults disabled there.
 2. [build.rs](build.rs) calls `bevy_fluent_typed::build()` explicitly.
 3. [main.rs](src/main.rs) includes the generated `texts` module, registers the
@@ -28,8 +28,9 @@ cargo test --manifest-path examples/asset_source/Cargo.toml
    example. A real archive source supplies its own bytes instead.
 
 The application registers `"translations"` **before** `AssetPlugin`, then passes
-`LocalizationManifest::parse(texts::CATALOG_CONFIG,
-"translations://localizations/localization.toml")?` to the localization plugin.
+a manifest to the localization plugin. `LocalizationManifest::from_config`
+combines `texts::manifest().config().clone()` with the address
+`"translations://localizations/localization.toml"`.
 In Bevy's `source://path` syntax, `translations` names the asset source.
 With `translations-directory = "."`, the English HUD lives at
 `translations://localizations/en/ui/hud.ftl`. The plugin reads only the
@@ -61,7 +62,7 @@ contains metadata, not source bytes. A real pack provides its own FTL.
 ### Adapting the example to earlier engines
 
 Select the matching backend on the normal dependency with defaults disabled.
-Keep `codegen` enabled and leave the build dependency unchanged.
+Leave the build dependency unchanged.
 
 - On Bevy 0.16.1 and 0.17 use `AssetSourceBuilder::default().with_reader(...)`
   in [main.rs](src/main.rs) and the [test application](tests/support/application.rs).

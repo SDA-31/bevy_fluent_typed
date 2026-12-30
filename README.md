@@ -20,7 +20,8 @@ When the language changes, the plugin updates the same `Text` component.
 The quickstart uses [fluent_typed_codegen](https://github.com/SDA-31/fluent_typed_codegen)
 to generate `Hud` and `msg_title()` from [Fluent](https://projectfluent.org/) files
 at build time. Your editor can suggest the methods, and Rust checks each call.
-This dependency is optional. You can also [use fluent-typed directly](examples/fluent_typed/README.md)
+All backends share the catalog runtime. You can also
+[use fluent-typed directly](examples/fluent_typed/README.md)
 and implement the Bevy provider yourself.
 
 [Documentation](docs/README.md) · [API reference](https://docs.rs/bevy_fluent_typed/) ·
@@ -52,11 +53,11 @@ Add these entries to your application's `Cargo.toml`.
 
 ```toml
 [package.metadata.localization]
-catalog = "assets/localizations/localization.toml"
+manifest = "assets/localizations/localization.toml"
 
 [dependencies]
 bevy = "0.20"
-bevy_fluent_typed = { version = "0.6.0", features = ["codegen"] }
+bevy_fluent_typed = "0.6.0"
 
 [build-dependencies]
 bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["build"] }
@@ -211,8 +212,7 @@ texts::embed_manifest! {
 | 0.16.1 | `bevy-0-16` | `add_localized_startup_systems(show_title)` |
 
 For older versions, match the backend to your app's Bevy minor. Disable defaults
-on the normal `bevy_fluent_typed` dependency and enable `codegen` with that
-backend. Keep the build dependency unchanged.
+on the normal `bevy_fluent_typed` dependency and enable the matching backend. Keep the build dependency unchanged.
 On 0.16.1 and 0.17, import `bevy_fluent_typed::LocalizationAppExt` for the
 [startup helper](GUIDE.md#older-bevy-backends). The `spawn_title` binding
 uses ordinary `Startup` on every backend.

@@ -23,7 +23,7 @@ Replace the localization entries in your Cargo.toml:
 
 ```toml
 [dependencies]
-bevy_fluent_typed = { version = "0.6.0", features = ["codegen"] }
+bevy_fluent_typed = "0.6.0"
 
 [build-dependencies]
 bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["build"] }
@@ -235,11 +235,10 @@ all parent scopes before their children. Only one controller/plugin mode may own
 a root provider in an App.
 
 Direct bridge users should replace that dependency with `bevy_fluent_typed`:
-use `build` with defaults disabled in build-dependencies, and `codegen` with a
+use `build` with defaults disabled in build-dependencies, and select one
 backend in normal dependencies. The separate bridge package is no longer used.
-The public `build()` and `translations!` entrypoints stay the same. For manual
-providers using `default-features = false`, add `manifest` to retain file/manifest
-constructors, or switch to [byte sources](../../GUIDE.md#custom-byte-sources).
+The public `build()` and `translations!` entrypoints stay the same. Enable `manifest` for explicit TOML parsing. You can also supply
+[byte sources](../../GUIDE.md#custom-byte-sources).
 
 Run `cargo check` and application tests after migration. Exercise startup,
 language changes, invalid-file recovery and any screen unload/reload behavior.
@@ -253,12 +252,12 @@ to `Cargo.toml`.
 
 ```toml
 [package.metadata.localization]
-catalog = "assets/localizations/localization.toml"
+manifest = "assets/localizations/localization.toml"
 ```
 
 Remove `asset-root`; unknown fields are ignored and no longer affect path
 resolution. Recognized fields are still validated. In explicit generator
-settings, keep only `Settings { catalog: ... }`. Generated `CATALOG_PATH` replaces
+settings, keep only `Settings { manifest: ... }`. Generated `MANIFEST_PATH` replaces
 `CATALOG_ASSET_PATH`, and `ASSET_ROOT` is removed. The catalog path may contain
 `..` to share source translations across packages. Runtime logical module paths
 and `translations-directory` still cannot escape their declared scope.
@@ -270,10 +269,10 @@ For the layout above, use `texts::manifest()` with `DefaultPlugins`.
 To set the address explicitly, pass the path relative to the asset root.
 
 ```rust,ignore
-let manifest = bevy_fluent_typed::LocalizationManifest::parse(
-    texts::CATALOG_CONFIG,
+let manifest = bevy_fluent_typed::LocalizationManifest::from_config(
+    texts::manifest().config().clone(),
     "localizations/localization.toml",
-)?;
+);
 ```
 
 Generation and explicit embedding do not depend on that engine address.

@@ -25,14 +25,29 @@ fn registry_setup_uses_matching_versions_without_source_overrides() {
 					.unwrap_or_else(|| panic!("{name} missing {section}"))
 			};
 
+			let shorthand = concat!("bevy_fluent_typed = \"", env!("CARGO_PKG_VERSION"), "\"");
+			let version = concat!("version = \"", env!("CARGO_PKG_VERSION"), "\"");
+
 			assert!(
-				dependency.contains(concat!("version = \"", env!("CARGO_PKG_VERSION"), "\"")),
+				dependency == shorthand || dependency.contains(version),
 				"{name} {section}: {dependency}"
 			);
+			assert!(!dependency.contains("\"codegen\""), "{name}: {dependency}");
+
+			if section == "build-dependencies" {
+				assert!(dependency.contains("default-features = false"), "{name}");
+				assert!(dependency.contains("features = [\"build\"]"), "{name}");
+			}
+
 			assert!(!dependency.contains("path ="), "{name}: {dependency}");
 			assert!(!dependency.contains("git ="), "{name}: {dependency}");
 		}
 
+		assert!(
+			setup.contains("manifest = \"assets/localizations/localization.toml\""),
+			"{name}"
+		);
+		assert!(!setup.contains("catalog ="), "{name}");
 		assert!(!source.contains("[patch.crates-io]"), "{name}");
 		assert!(source.contains("migrations/README.md"), "{name}");
 	}

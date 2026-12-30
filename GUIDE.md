@@ -41,8 +41,10 @@ leaves, or the whole `Translations` tree. Loading a scope requests all its leave
 | Manage loading explicitly, including hybrid lifetimes | `Manual` | Explicit `load` and `unload`, or independent leases from `hold` |
 
 Use `LocalizationPlugin::<texts::Translations>::new(texts::manifest())` for the
-usual automatic path. With no consumers, manual pins or leases, no FTL modules
-are read or parsed.
+usual automatic path. The generated manifest uses the configuration from the
+build. For bundled modules, use `texts::embed_manifest!()` instead. Both
+forms work without the optional TOML parser. With no consumers, manual pins
+or leases, no FTL modules are read or parsed.
 A scope requests complete FTL leaves, not individual messages. Creating an
 unattached `Msg` or binding, inspecting the world, or navigating a controller
 view is passive. Lazy also supports optional manual pins; Full has no
@@ -641,7 +643,7 @@ Enable the default-off `diagnostics` feature only when you need individual
 module paths, attempt errors or snapshot availability:
 
 ```toml
-bevy_fluent_typed = { version = "0.6.0", features = ["codegen", "diagnostics"] }
+bevy_fluent_typed = { version = "0.6.0", features = ["diagnostics"] }
 ```
 
 Keep the build dependency unchanged. During explicit inspection:
@@ -984,7 +986,7 @@ changes.** In Lazy, only parsing and resource creation wait for consumers;
 removing consumers releases unneeded parsed resources, but retains input buffers.
 Explicit Manual follows manual requests with the same buffer lifetime.
 
-Keep `codegen`, `build.rs` and `translations!`. Generated accessors work with
+Keep `build.rs` and `translations!`. Generated accessors work with
 these buffers too; only the plugin constructor changes. This path needs
 `MinimalPlugins` or `DefaultPlugins`, without `AssetPlugin`.
 

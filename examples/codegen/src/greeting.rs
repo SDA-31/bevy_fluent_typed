@@ -36,7 +36,7 @@ fn show_greeting(
 	match language.locale() {
 		Locale::En => language.set_locale(Locale::Es),
 		Locale::Es => language.set_locale(Locale::Ru),
-		Locale::Ru => {
+		_ => {
 			exit.write(AppExit::Success);
 		}
 	}

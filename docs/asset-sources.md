@@ -27,7 +27,8 @@ before Bevy requests a file.
 ### Explicit addresses
 
 For a different installation layout or processed assets, pass a manifest
-created with `LocalizationManifest::parse` or `from_config`. The plugin uses
+created with `LocalizationManifest::from_config`. For explicit TOML parsing,
+enable `manifest` and use `LocalizationManifest::parse`. The plugin uses
 that address as supplied, even if it starts with `assets/`. `from_file` reads
 the TOML from disk and uses the same explicit address for Bevy.
 
@@ -37,10 +38,10 @@ the source name in the address you pass to the localization plugin.
 ```rust,ignore
 use bevy_fluent_typed::{LocalizationManifest, LocalizationPlugin};
 
-let manifest = LocalizationManifest::parse(
-    texts::CATALOG_CONFIG,
+let manifest = LocalizationManifest::from_config(
+    texts::manifest().config().clone(),
     "translations://localizations/localization.toml",
-)?;
+);
 app.add_plugins(LocalizationPlugin::<texts::Translations>::new(manifest));
 ```
 

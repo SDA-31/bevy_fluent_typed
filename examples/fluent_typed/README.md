@@ -1,8 +1,8 @@
 # Generate messages directly with `fluent-typed`
 
 [fluent-typed](https://github.com/akesson/fluent-typed) generates `msg_hello(name)`
-from a Fluent message. A small Bevy provider lets you call that method from
-a `Localized` binding with `bevy_fluent_typed/codegen` disabled.
+from a Fluent message. This example implements the Bevy provider so a
+`Localized` binding can call that method.
 
 To generate the Bevy provider too, see [the codegen example](../codegen).
 
@@ -59,8 +59,9 @@ on `texts` without changing the adapter.
   and choose when to display it. Rust flags both incomplete matches.
 
 [Cargo.toml](Cargo.toml) enables `build` on `fluent-typed` in the build script.
-The application uses the runtime re-export from `bevy_fluent_typed`. This setup
-needs neither `fluent_typed_codegen` nor `localization.toml`.
+The application uses the runtime re-export from `bevy_fluent_typed`, which
+shares catalog types with `fluent_typed_codegen`. No `localization.toml` or
+Bevy build adapter is required.
 
 See [custom Bevy providers](../../GUIDE.md#custom-bevy-providers) for the
 dependency settings and [provider tests](tests/provider.rs) for invalid FTL.

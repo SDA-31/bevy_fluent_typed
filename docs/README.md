@@ -37,10 +37,10 @@ your version in the [Migration Guide](migrations/README.md).
 
 ## Run an example
 
-Both `minimal` and `codegen` enable `codegen` on the normal dependency and
-`build` on the build dependency. Each example includes its own run command.
+Both `minimal` and `codegen` use the default backend and enable `build` only
+on the build dependency. Each example includes its own run command.
 
-- [`minimal`](../examples/minimal/README.md) reads a HUD title from disk and prints it once through `Res<Hud>`.
+- [`minimal`](../examples/minimal/README.md) loads a HUD title from disk, binds it to `Text` and prints it once through `Res<Hud>`.
 - [`codegen`](../examples/codegen/README.md) embeds three translations and prints the label after each language change.
 - [Live reload](../examples/live_reload/README.md) picks up edits to FTL files with the `watch` feature.
 - [ICU4X](../examples/icu/README.md) formats decimals and percentages as the language changes.
@@ -64,7 +64,7 @@ follows the configured fallback chain. Your system writes the result to the UI.
 
 Where do you define a greeting and its arguments?
 
-**Fluent → Rust** with `bevy_fluent_typed` and `codegen`. Write
+**Fluent → Rust** with `bevy_fluent_typed`. Write
 `hello = Hello, { $name }!` in [hud.ftl](../examples/bsn/assets/localizations/en/presentation/hud.ftl).
 The build script uses `fluent_typed_codegen` to generate the `Hud` catalog
 and its typed `msg_hello` method. Your system calls `hud.msg_hello("Ada")`.

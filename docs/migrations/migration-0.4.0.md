@@ -9,7 +9,7 @@ minimum remains 1.97.1; the same Bevy 0.16.1–0.20 backends remain supported.
 
 ```toml
 [dependencies]
-bevy_fluent_typed = { version = "0.6.0", features = ["codegen"] }
+bevy_fluent_typed = "0.6.0"
 
 [build-dependencies]
 bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["build"] }

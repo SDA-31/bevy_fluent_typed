@@ -79,17 +79,15 @@ from the address passed to the plugin. For example, use this manifest
 with the default root and `translations-directory = "."`.
 
 ```rust,ignore
-let manifest = bevy_fluent_typed::LocalizationManifest::parse(
-    texts::CATALOG_CONFIG,
+let manifest = bevy_fluent_typed::LocalizationManifest::from_config(
+    texts::manifest().config().clone(),
     "localizations/localization.toml",
-)
-.expect("the build script validated localization.toml");
+);
 ```
 
 With `translations-directory = "."`, Bevy requests
 `localizations/en/presentation/hud.ftl`. The [runtime origin](build.md#manifest-configuration)
-only supplies the base for that address. The app reads the configuration from
-the generated constant.
+only supplies the base for that address. The app uses the configuration compiled into the generated manifest.
 
 At `ModuleFailureStage::Address`, compare the translation directory with
 the asset root. For example, `../shared` lies outside `assets/`. Set

@@ -16,7 +16,7 @@ For that backend, change both normal dependencies:
 ```toml
 [dependencies]
 bevy = { version = "0.19.0", default-features = false, features = ["bevy_ui_widgets"] }
-bevy_fluent_typed = { path = "../..", default-features = false, features = ["bevy-0-19", "codegen"] }
+bevy_fluent_typed = { path = "../..", default-features = false, features = ["bevy-0-19"] }
 ```
 
 Leave the build dependency unchanged. Refresh the applicable `Cargo.lock` after

@@ -15,7 +15,7 @@ The [changelog](../../CHANGELOG.md) records the changes in each release.
 ```toml
 [dependencies]
 bevy = "0.20"
-bevy_fluent_typed = { version = "0.6.0", features = ["codegen"] }
+bevy_fluent_typed = "0.6.0"
 
 [build-dependencies]
 bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["build"] }

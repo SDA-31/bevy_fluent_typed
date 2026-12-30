@@ -19,6 +19,14 @@ cargo run --manifest-path examples/icu/Cargo.toml
 cargo test --manifest-path examples/icu/Cargo.toml
 ```
 
+The program uses `texts::embed_manifest!()`. To compare embedded translations
+with files loaded through Bevy, run
+`cargo test --locked --manifest-path examples/icu/Cargo.toml --test formatting`.
+The [two loading tests](tests/formatting.rs) switch languages on the same
+entities. The file test installs only the prepared FTL files under a new
+asset root and uses the configuration from `texts::manifest()`. Neither
+source needs `localization.toml` at runtime.
+
 ## Follow the source
 
 1. Open [hud.ftl](assets/localizations/en/presentation/hud.ftl).

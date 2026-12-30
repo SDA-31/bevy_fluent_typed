@@ -86,7 +86,7 @@ jobs:
         run: |
           for backend in bevy-0-16 bevy-0-17 bevy-0-18 bevy-0-19 bevy-0-20; do
             echo "::group::$backend"
-            cargo check --locked --all-targets --no-default-features --features "$backend,codegen,watch,diagnostics"
+            cargo check --locked --all-targets --no-default-features --features "$backend,manifest,watch,diagnostics"
             echo "::endgroup::"
           done
       - name: Remove package artifacts before caching dependencies
@@ -126,10 +126,10 @@ jobs:
           for manifest in Cargo.toml examples/*/Cargo.toml tests/consumer/Cargo.toml tools/compatibility/Cargo.toml; do
             cargo fmt --manifest-path "$manifest" --all -- --check
           done
-      - name: Verify the same generator revision in all generated examples
+      - name: Verify the same generator revision in all examples and the consumer
         run: |
           source=$(grep -F 'source = "git+https://github.com/SDA-31/fluent_typed_codegen.git?' Cargo.lock)
-          for lock in examples/{asset_source,bindings,bsn,codegen,icu,live_reload,minimal}/Cargo.lock tests/consumer/Cargo.lock; do
+          for lock in examples/*/Cargo.lock tests/consumer/Cargo.lock; do
             grep -Fx "$source" "$lock" || { echo "Generator revision differs in $lock" >&2; exit 1; }
           done
       - name: Restore compiled dependencies
@@ -142,10 +142,10 @@ jobs:
             bevy-dependencies-v2-quality-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.revision }}-
       - name: Clippy
         run: |
-          cargo clippy --locked --all-targets --features codegen,watch -- -D warnings
-          cargo clippy --locked --all-targets --features codegen,watch,diagnostics -- -D warnings
-          cargo clippy --locked --all-targets --no-default-features --features bevy-0-19,codegen,watch -- -D warnings
-          cargo clippy --locked --all-targets --no-default-features --features bevy-0-19,codegen,watch,diagnostics -- -D warnings
+          cargo clippy --locked --all-targets --features watch -- -D warnings
+          cargo clippy --locked --all-targets --features manifest,watch,diagnostics -- -D warnings
+          cargo clippy --locked --all-targets --no-default-features --features bevy-0-19,watch -- -D warnings
+          cargo clippy --locked --all-targets --no-default-features --features bevy-0-19,manifest,watch,diagnostics -- -D warnings
           cargo clippy --locked --all-targets --no-default-features --features build -- -D warnings
           for manifest in examples/*/Cargo.toml tests/consumer/Cargo.toml tools/compatibility/Cargo.toml; do
             cargo clippy --locked --manifest-path "$manifest" --all-targets -- -D warnings
@@ -157,22 +157,27 @@ jobs:
       - name: Check minimal runtime dependency isolation
         run: |
           for features in bevy-0-20 bevy-0-20,diagnostics; do
-            cargo tree --locked --no-default-features --features "$features" --edges normal,build,no-proc-macro --prefix none > "$CARGO_TARGET_DIR/minimal-dependencies.txt"
-            if grep -E '^(fluent_typed_codegen|bevy_fluent_codegen_bridge|toml_edit|prettyplease) v' "$CARGO_TARGET_DIR/minimal-dependencies.txt"; then
-              echo 'Generator or manifest dependencies leaked into the minimal runtime.' >&2
+            tree="$CARGO_TARGET_DIR/minimal-dependencies.txt"
+            cargo tree --locked --no-default-features --features "$features" --edges normal,no-proc-macro --format '{p} features=[{f}]' --prefix none > "$tree"
+            grep -E '^fluent_typed_codegen .*features=\[runtime\]' "$tree"
+            if grep -E '^(bevy_fluent_codegen_bridge|prettyplease) v' "$tree"; then
+              echo 'Build tooling leaked into the runtime.' >&2
               exit 1
             fi
           done
-      - name: Test custom asset source integration on the default backend
+      - name: Test all examples and both consumer feature sets on the default backend
         run: |
-          cargo test --locked --manifest-path examples/asset_source/Cargo.toml
+          for manifest in examples/*/Cargo.toml tests/consumer/Cargo.toml; do
+            cargo test --locked --manifest-path "$manifest"
+          done
+          cargo test --locked --manifest-path tests/consumer/Cargo.toml --features parser
           cargo run --locked --manifest-path examples/asset_source/Cargo.toml
       - name: Build runtime and build-facade documentation
         run: |
-          cargo doc --locked --no-deps --features codegen,watch,build
-          cargo doc --locked --no-deps --features codegen,watch,diagnostics,build
-          cargo doc --locked --no-deps --no-default-features --features bevy-0-19,codegen,watch,build
-          cargo doc --locked --no-deps --no-default-features --features bevy-0-19,codegen,watch,diagnostics,build
+          cargo doc --locked --no-deps --features watch,build
+          cargo doc --locked --no-deps --features manifest,watch,diagnostics,build
+          cargo doc --locked --no-deps --no-default-features --features bevy-0-19,watch,build
+          cargo doc --locked --no-deps --no-default-features --features bevy-0-19,manifest,watch,diagnostics,build
           cargo doc --locked --no-deps --no-default-features --features build
       - name: Inspect library archives without uploading
         run: |

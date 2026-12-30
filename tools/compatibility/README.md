@@ -11,7 +11,8 @@ pins the consumer's selected official Bevy packages to the requested release, th
   still starts in English and switches to Spanish.
 - The [direct fluent-typed example](../../examples/fluent_typed) generates message
   methods and supplies its own Bevy provider. The check verifies the label in
-  three languages and excludes `fluent_typed_codegen` from both dependency graphs.
+  three languages. The runtime shares catalog types with `fluent_typed_codegen`.
+  The build script uses `fluent-typed` directly.
 - The standalone ICU resource example: Decimal and percentage formatters,
   EN/ES/RU/AR UI/world strings, exact ratio scaling and explicit rebinding after
   formatter-policy changes. ICU is an example dependency, not a runtime feature.
@@ -20,8 +21,8 @@ pins the consumer's selected official Bevy packages to the requested release, th
   and repeated unchanged checks. After an edit, upstream's watched staging files
   may cause one extra timestamp-settling rebuild; two subsequent checks must be
   fresh. This is a bounded known limitation, not permission for a rebuild loop.
-- Target dependency isolation with proc-macro edges excluded: the codegen feature
-  must not link the build-time generator or formatting tools into the app.
+- Target dependency isolation with proc-macro edges excluded: the app uses the shared
+  runtime without the build-time generator or formatting tools.
 - Build-only facade checks: no Bevy dependency or backend feature. Cargo artifacts
   from the real generated consumer must show separate `build`-only host and
   runtime feature sets, including on unchanged checks.
@@ -138,7 +139,7 @@ gh workflow run ci.yml --ref "$(git branch --show-current)" -f mode=msrv
 This mode runs one Linux job with the package's `rust-version` and committed
 `Cargo.lock`. It checks the build facade separately, then runs
 `cargo check --locked --all-targets` for each of the five Bevy backends with
-`codegen`, `watch` and `diagnostics`. Each invocation selects one backend.
+`manifest`, `watch` and `diagnostics`. Each invocation selects one backend.
 All five share a target directory and a dependency cache. The full matrix
 still tests exact Bevy releases and runs the examples on its usual schedule.
 

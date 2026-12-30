@@ -13,6 +13,9 @@
   [confirm the switch](Localization::commit_locale) when both are ready.
 - Track loading with [`LocalizationProgressPlugin`] or inspect a failed
   request with [`ModuleFailure`].
+- Pass `texts::manifest()` for installed files or `texts::embed_manifest!()`
+  for bundled files. Both use the compiled configuration. Enable `manifest`
+  if your application also parses TOML at runtime.
 "#
 )]
 #![cfg_attr(
@@ -31,6 +34,7 @@ Cargo can then run the generator without compiling Bevy for the build script.
 | In your build script | Use |
 | --- | --- |
 | Report errors to Cargo | Return [`build()`] from `main`. |
+| Change settings for a single build | Pass [`CatalogBuildOptions`] to [`build_with_options()`]. |
 | Handle errors yourself | Call [`try_build()`] and inspect [`BuildError`]. |
 | Specify the package and output directories | Read [`Settings::from_manifest`] and call [`generate()`]. |
 

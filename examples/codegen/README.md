@@ -33,8 +33,8 @@ or [wait for a menu to close](#wait-for-a-menu-to-close).
    [build.rs](build.rs) calls `bevy_fluent_typed::build()`, which runs
    [fluent_typed_codegen](https://github.com/SDA-31/fluent_typed_codegen)
    to generate the Rust API. The example uses `bevy_fluent_typed` for both
-   dependencies. Enable `build` alone on the build dependency and `codegen`
-   on the normal dependency.
+   dependencies. Select a backend on the normal dependency and enable only `build`
+   on the build dependency.
 3. In [main.rs](src/main.rs), `translations!` includes the generated code
    and `embed_manifest!` bundles the translation files. The plugin loads
    `Greeting` when the `Localized` binding requests it.
@@ -85,8 +85,7 @@ custom storage belongs in an [asset source](../../docs/asset-sources.md).
 
 The separate file-backed demonstration adds one root
 `LocalizationProgressPlugin`, automatically providing views for its generated
-UI group and greeting leaf. Its normal dependency still enables only `codegen`,
-with the same build-only dependency:
+UI group and greeting leaf. It uses the default backend and the same build dependency.
 
 ```sh
 cargo run --manifest-path examples/codegen/Cargo.toml --bin progress

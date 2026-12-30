@@ -4,9 +4,11 @@ For the Cargo entries, translation files and application, follow the
 [quickstart](https://github.com/SDA-31/bevy_fluent_typed/blob/main/README.md#setup).
 This section explains the optional custom build entrypoints.
 
-The `build` feature exposes `build()`, `try_build()`, `generate()` and
-`Settings` and `BuildError` through the same crate used by the application. Its private build
-module emits the Bevy provider; no separate bridge package is needed.
+Call `build()` to use the manifest as written. For a single build, pass
+`CatalogBuildOptions` to `build_with_options()`. The `try_build()` and
+`try_build_with_options()` variants return a `Result`. Custom tools can
+use `generate()` and `Settings`. All these APIs use the `build` feature.
+The same crate generates the Bevy provider.
 Discovery and the typed module tree come from
 [fluent_typed_codegen](https://docs.rs/fluent_typed_codegen/); message accessors
 and Fluent resolution come from [fluent-typed](https://docs.rs/fluent-typed/).
