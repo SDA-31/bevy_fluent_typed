@@ -3,7 +3,7 @@
 use crate::assets::{ModuleAsset, PreparedModuleAsset};
 use crate::bevy::prelude::ResMut;
 #[cfg(feature = "manifest")]
-use crate::bevy::prelude::{AssetServer, Assets, Res, Resource};
+use crate::bevy::prelude::{Asset, AssetServer, Assets, Handle, Res, Resource};
 #[cfg(feature = "manifest")]
 use crate::bevy::{
 	asset::{AssetEvent, AssetLoadFailedEvent, AssetPath},
@@ -11,8 +11,6 @@ use crate::bevy::{
 };
 use crate::compatibility::{MessageReader, MessageWriter};
 use crate::state::Acquisition;
-#[cfg(feature = "manifest")]
-use crate::state::RequestedModule;
 use crate::{
 	CatalogUpdate, FluentCatalog, LoadingMode, Localization, ModuleStatus, ReloadCatalogs,
 };
@@ -153,7 +151,7 @@ fn reconcile_state<C: FluentCatalog>(
 /// Whether starting a leaf request permits polling its asset in the same pass.
 #[cfg(feature = "manifest")]
 enum RequestStep {
-	/// File setup completed, including a reported address failure with no handle.
+	/// A file request can be polled for completion.
 	Poll,
 	/// Embedded/error publication finished, or an old staged handle must retire.
 	NextModule,
@@ -193,7 +191,16 @@ fn begin_request<C: FluentCatalog>(
 		return RequestStep::NextModule;
 	}
 
-	start_file_request(localization, source, server, path, updates)
+	match start_file_request(localization, source, server, path) {
+		Ok(step) => step,
+		Err(error) => {
+			localization
+				.entries
+				.insert(path, localization.new_request());
+			publish(localization, path, Err(error), updates);
+			RequestStep::NextModule
+		}
+	}
 }
 
 #[cfg(feature = "manifest")]
@@ -202,25 +209,9 @@ fn start_file_request<C: FluentCatalog>(
 	source: &CatalogSource<C>,
 	server: &AssetServer,
 	path: &'static str,
-	updates: &mut MessageWriter<CatalogUpdate<C>>,
-) -> RequestStep {
-	let locale = localization.locale();
-	let address = match asset_address(&source.manifest, locale.as_ref(), path) {
-		Ok(address) => address,
-		Err(error) => {
-			localization.entries.insert(
-				path,
-				RequestedModule {
-					handle: None,
-					accepted: None,
-					pending: false,
-					..localization.new_request()
-				},
-			);
-			publish(localization, path, Err(error), updates);
-			return RequestStep::Poll;
-		}
-	};
+) -> Result<RequestStep, ModuleFailure> {
+	let address = asset_address(&source.manifest, localization.locale().as_ref(), path)?;
+	let mut entry = localization.new_request();
 
 	// Settings are immutable for a living Bevy path handle. Retire the old
 	// target before allocating an identity for its replacement attempt.
@@ -233,47 +224,51 @@ fn start_file_request<C: FluentCatalog>(
 			.any(|id| id.type_id() == std::any::TypeId::of::<PreparedModuleAsset<C>>())
 		{
 			*localization.requests_changed = true;
-			return RequestStep::NextModule;
+			return Ok(RequestStep::NextModule);
+		}
+
+		let request = crate::preparation::next_asset_request();
+		let (handle, attempt) =
+			crate::preparation::load_asset::<C>(server, address.clone(), request, &source.attempts);
+		entry.preparation_handle = Some(checked_handle(&address, handle)?);
+		entry.preparation_request = Some(request);
+		entry.preparation_attempt = Some(attempt);
+	} else {
+		let previous = localization.entries.get(path);
+		entry.accepted = previous.and_then(|entry| entry.accepted);
+		entry.handle = previous.and_then(|entry| entry.handle.clone());
+
+		if entry.handle.is_some() {
+			// Reuse the active handle; reload requests are serialized per leaf.
+			server.reload(address);
+		} else {
+			entry.handle = Some(checked_handle(&address, server.load(&address))?);
 		}
 	}
 
-	let preparation_request = localization
-		.staged
-		.then(crate::preparation::next_asset_request);
-	let (handle, preparation_handle, preparation_attempt) =
-		if let Some(request) = preparation_request {
-			let (handle, attempt) =
-				crate::preparation::load_asset::<C>(server, address, request, &source.attempts);
-			(None, Some(handle), Some(attempt))
-		} else if let Some(handle) = localization
-			.entries
-			.get(path)
-			.and_then(|entry| entry.handle.clone())
-		{
-			// Reuse the active handle; reload requests are serialized per leaf.
-			server.reload(address);
-			(Some(handle), None, None)
-		} else {
-			(Some(server.load(address)), None, None)
-		};
-	let accepted = localization
-		.entries
-		.get(path)
-		.and_then(|entry| entry.accepted);
+	entry.pending = true;
 	*localization.pending += 1;
-	localization.entries.insert(
-		path,
-		RequestedModule {
-			handle,
-			accepted,
-			preparation_request,
-			preparation_handle,
-			preparation_attempt,
-			pending: true,
-			..localization.new_request()
-		},
-	);
-	RequestStep::Poll
+	localization.entries.insert(path, entry);
+	Ok(RequestStep::Poll)
+}
+
+// Bevy returns a strong handle for an accepted request. When it rejects
+// the address, it returns a default handle and sends no failure event.
+#[cfg(feature = "manifest")]
+fn checked_handle<A: Asset>(
+	address: &AssetPath<'_>,
+	handle: Handle<A>,
+) -> Result<Handle<A>, ModuleFailure> {
+	if !handle.is_strong() {
+		return Err(ModuleFailure::new(
+			ModuleFailureStage::Address,
+			format!(
+				"Bevy rejected asset address `{address}`. Check the manifest origin relative to the asset source root."
+			),
+		));
+	}
+
+	Ok(handle)
 }
 
 #[cfg(feature = "manifest")]

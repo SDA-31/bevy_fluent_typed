@@ -70,6 +70,9 @@ See the [migration from 0.5.0](docs/migrations/migration-0.5.0.md) for the
   transition. Unconfirmed manual preparation reports failures through status.
 - A failed file request during locale preparation no longer reports a
   second rejection when Bevy supplies the underlying asset error.
+- When Bevy rejects an [asset address](docs/troubleshooting.md#bevy-cannot-find-a-file)
+  before starting a read, loading and locale preparation now fail immediately
+  with `ModuleFailureStage::Address`.
 
 ## [0.5.0] - 2026-11-08
 

@@ -47,10 +47,31 @@ If the module was never requested, check the loading mode.
 
 ## Bevy cannot find a file
 
-Resolve the manifest path relative to Bevy's asset root. In the
-[quickstart](../README.md#get-started), the root is `.` and the path starts with
-`assets/`. If the asset root already points to `assets/`, use
-`localizations/localization.toml` as the [runtime origin](build.md#manifest-configuration).
+If the path contains `assets/assets/`, check where Bevy starts looking.
+The [quickstart](../README.md#get-started) uses `texts::manifest()` with
+`AssetPlugin.file_path` set to `"."` because the Cargo path starts with `assets/`.
+
+To keep the default `assets/` root with the same files, pass this manifest
+to `LocalizationPlugin::new` instead.
+
+```rust,ignore
+let manifest = bevy_fluent_typed::LocalizationManifest::parse(
+    texts::CATALOG_CONFIG,
+    "localizations/localization.toml",
+)
+.expect("the build script validated localization.toml");
+```
+
+With `translations-directory = "."`, Bevy requests
+`localizations/en/presentation/hud.ftl`. The [runtime origin](build.md#manifest-configuration)
+only supplies the base for that address. The app reads the configuration from
+the generated constant.
+
+If Bevy rejects the address before reading the file, the module fails at
+`ModuleFailureStage::Address`. Check the address in the error. A path such as
+`../shared/localization.toml` can locate build inputs outside the package.
+For runtime loading, give the manifest an address within the asset source or
+use [a named source](asset-sources.md).
 
 For a language pack, [check the prepared files](build.md#verify-a-language-pack).
 The runtime loads each requested module from the selected language.

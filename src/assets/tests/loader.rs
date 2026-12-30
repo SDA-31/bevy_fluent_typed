@@ -217,6 +217,127 @@ fn memory_source(root: Dir) -> AssetSourceBuilder {
 	}
 }
 
+fn file_app(origin: &str) -> App {
+	let contract = LocalizationManifest::from_config(manifest().config().clone(), origin);
+	let mut app = App::new();
+
+	app.add_plugins((
+		MinimalPlugins,
+		AssetPlugin::default(),
+		LocalizationPlugin::<OpaqueProvider, crate::Full>::new(contract),
+	))
+	.init_resource::<Failures>()
+	.add_systems(Update, observe);
+	app.finish();
+	app.cleanup();
+	app
+}
+
+#[test]
+fn rejected_asset_address_fails_immediately_and_retries_once_on_request() {
+	type State = Localization<OpaqueProvider, crate::Full>;
+
+	for origin in ["../shared/localization.toml", "/shared/localization.toml"] {
+		let mut app = file_app(origin);
+
+		for attempt in 1..=2 {
+			if attempt == 2 {
+				request_reload(app.world_mut());
+			}
+
+			app.update();
+			let state = app.world().resource::<State>();
+			let status = state.status::<OpaqueProvider>();
+			let crate::ModuleStatus::Failed(error) = status else {
+				panic!("{origin} left the module in {status:?}");
+			};
+
+			assert_eq!(error.stage(), crate::ModuleFailureStage::Address);
+			let message = error.to_string().replace('\\', "/");
+			assert!(message.contains("shared/translations/en/ui/title.ftl"));
+			assert_eq!(state.pending, 0);
+			assert!(state.entries["ui/title.ftl"].handle.is_none());
+
+			app.update();
+			assert_eq!(app.world().resource::<Failures>().0, attempt);
+		}
+	}
+}
+
+#[test]
+fn rejected_asset_address_finishes_preparation_and_respects_manual_confirmation() {
+	type State = Localization<OpaqueProvider, crate::Full>;
+	let mut app = file_app("../shared/localization.toml");
+	app.update();
+	app.world_mut().resource_mut::<State>().prepare_locale("fr");
+
+	for automatic in [false, true] {
+		if automatic {
+			app.world_mut().resource_mut::<State>().set_locale("fr");
+		}
+
+		app.update();
+		let state = app.world().resource::<State>();
+		let status = state.preparation_status();
+		let crate::PreparationStatus::Failed(reason) = status else {
+			panic!("unexpected preparation status {status:?}");
+		};
+		let crate::ModuleStatus::Failed(error) = reason.status else {
+			panic!("missing module failure");
+		};
+
+		assert_eq!(reason.locale, "fr");
+		assert_eq!(error.stage(), crate::ModuleFailureStage::Address);
+		assert_eq!(state.locale(), "en");
+		assert_eq!(state.preparation.as_ref().unwrap().pending, 0);
+		assert_eq!(
+			app.world()
+				.resource::<crate::loading::CatalogSource<OpaqueProvider>>()
+				.attempts
+				.len(),
+			0
+		);
+
+		app.update();
+		// One initial failure. Only the automatic retry announces the target failure.
+		assert_eq!(
+			app.world().resource::<Failures>().0,
+			1 + usize::from(automatic)
+		);
+	}
+}
+
+#[test]
+fn asset_address_accepted_by_bevy_reaches_the_named_reader() {
+	let files = Dir::default();
+	files.insert_asset_text(
+		Path::new("../shared/translations/en/ui/title.ftl"),
+		"title = English\n",
+	);
+	let contract = LocalizationManifest::from_config(
+		manifest().config().clone(),
+		"test://../shared/localization.toml",
+	);
+	let mut app = App::new();
+
+	// Exercise the application's path policy with an in-memory source only.
+	app.register_asset_source("test", memory_source(files))
+		.add_plugins((
+			MinimalPlugins,
+			AssetPlugin {
+				unapproved_path_mode: crate::bevy::asset::UnapprovedPathMode::Allow,
+				..default()
+			},
+			LocalizationPlugin::<OpaqueProvider, crate::Full>::new(contract),
+		));
+	app.finish();
+	app.cleanup();
+	pump_until(&mut app, |world| {
+		world.contains_resource::<OpaqueProvider>()
+	});
+	assert_eq!(app.world().resource::<OpaqueProvider>().0, "English");
+}
+
 #[test]
 fn virtual_source_without_files_or_watcher_reloads_and_recovers_from_missing_modules() {
 	let files = Dir::default();
