@@ -265,8 +265,8 @@ fn failed_target_is_observable_retains_text_and_manual_load_retries_it() {
 		Update,
 		move |mut updates: CatalogUpdateReader<TestCatalog>| {
 			for update in updates.read() {
-				if let CatalogUpdate::Rejected { locale, .. } = update {
-					reported.lock().unwrap().push(*locale);
+				if let CatalogUpdate::Rejected { locale, error, .. } = update {
+					reported.lock().unwrap().push((*locale, error.clone()));
 				}
 			}
 		},
@@ -321,7 +321,20 @@ fn failed_target_is_observable_retains_text_and_manual_load_retries_it() {
 	}
 
 	assert_eq!(attempts.load(Ordering::Relaxed), 1);
-	assert_eq!(*errors.lock().unwrap(), [Some("es")]);
+	let snapshot = {
+		let errors = errors.lock().unwrap();
+		assert_eq!(errors.len(), 1);
+		assert_eq!(errors[0].0, Some("es"));
+		errors[0].1.clone()
+	};
+	let PreparationStatus::Failed(reason) = app
+		.world()
+		.resource::<Localization<TestCatalog>>()
+		.preparation_status()
+	else {
+		panic!("missing target failure")
+	};
+	assert_eq!(reason.status, crate::ModuleStatus::Failed(snapshot.clone()));
 	assert_eq!(app.world().get::<Text>(label).unwrap().0, "ja");
 	app.world_mut()
 		.resource_mut::<Localization<TestCatalog>>()
@@ -330,6 +343,8 @@ fn failed_target_is_observable_retains_text_and_manual_load_retries_it() {
 		world.resource::<Localization<TestCatalog>>().locale() == "es"
 	});
 	assert_eq!(app.world().get::<Text>(label).unwrap().0, "es");
+	assert_eq!(snapshot.to_string(), "target unavailable");
+	assert_eq!(errors.lock().unwrap().len(), 1);
 }
 
 #[test]

@@ -6680,7 +6680,6 @@ name = "localization-consumer-tests"
 version = "0.1.0"
 dependencies = [
  "bevy_fluent_typed",
- "fluent-syntax",
  "icu_decimal",
  "icu_locale_core",
  "icu_plurals",

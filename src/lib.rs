@@ -144,11 +144,15 @@ pub use generation::{build, build_with_options, generate, try_build, try_build_w
 /// Generator settings for explicit build frontends.
 #[cfg(feature = "build")]
 pub use fluent_typed_codegen::{
-	BuildError, CatalogBuildOptions, IoOperation, ModuleMismatch, NameError, NameOwner,
-	SchemaError, Settings, SyntaxNode, UpstreamShapeError,
+	BuildError, CatalogBuildOptions, IoOperation, ModuleMismatch, NameError, NameOwner, Settings,
+	SyntaxNode, UpstreamShapeError,
 };
 
-/// Parser used by generated validation contracts.
+/// Typed causes shared by generated module loaders.
+#[cfg(any(feature = "runtime", feature = "build"))]
+pub use fluent_typed_codegen::{ModuleLoadError, SchemaError};
+
+/// Re-export the matching Fluent syntax types for custom integrations.
 #[cfg(feature = "runtime")]
 #[doc(hidden)]
 pub use fluent_typed_codegen::fluent_syntax;

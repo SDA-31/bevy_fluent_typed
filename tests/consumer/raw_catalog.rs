@@ -1,8 +1,5 @@
 //! The engine-free tree can also be included directly at a consumer crate root.
 #![allow(dead_code, clippy::derivable_impls, clippy::too_many_arguments)]
-// The generated validator accesses this dependency through its parent scope.
-#[allow(clippy::single_component_path_imports)]
-use fluent_syntax;
 use localization_runtime::{__fluent_codegen, fluent_typed};
 
 include!(concat!(env!("OUT_DIR"), "/translations.rs"));

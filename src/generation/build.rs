@@ -22,9 +22,6 @@ impl Extension for BevyExtension {
 				use __fluent_runtime::__fluent_codegen;
 			),
 			parse_quote!(
-				use __fluent_runtime::fluent_syntax;
-			),
-			parse_quote!(
 				use __fluent_runtime::fluent_typed;
 			),
 			parse_quote! {

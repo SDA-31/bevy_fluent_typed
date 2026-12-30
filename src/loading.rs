@@ -21,7 +21,6 @@ use std::{collections::HashMap, marker::PhantomData};
 
 /// Provider-specific manifest, checked schema index and preparation attempt registry.
 /// A source-contract error is published through normal leaf failure handling.
-
 #[derive(Resource)]
 pub(crate) struct CatalogSource<C: FluentCatalog> {
 	pub(crate) manifest: LocalizationManifest,
@@ -45,7 +44,6 @@ pub(crate) fn reload_catalogs<C: FluentCatalog, M: LoadingMode>(
 
 /// Asset snapshots and event cursors used by one provider's reconciliation system.
 /// Events identify real changes; pending reads are polled without waiting for an event flush.
-
 #[derive(crate::bevy::ecs::system::SystemParam)]
 pub(crate) struct CatalogAssets<'w, 's, C: FluentCatalog> {
 	server: Res<'w, AssetServer>,
@@ -148,7 +146,6 @@ fn reconcile_state<C: FluentCatalog>(
 }
 
 /// Whether starting a leaf request permits polling its asset in the same pass.
-
 enum RequestStep {
 	/// A file request can be polled for completion.
 	Poll,

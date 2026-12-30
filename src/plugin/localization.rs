@@ -196,7 +196,6 @@ impl<C: FluentCatalog, M: LoadingMode> LocalizationPlugin<C, M> {
 	/// directory relative to Bevy's asset root. For a different installation
 	/// layout, processed assets or a named source, pass a
 	/// [custom manifest](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/asset-sources.md).
-
 	#[track_caller]
 	pub fn new(manifest: LocalizationManifest) -> Self {
 		Self {

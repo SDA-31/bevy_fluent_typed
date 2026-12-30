@@ -24,6 +24,15 @@
    at startup. Check both the initial language and a language switch in
    [the ICU example](../../examples/icu/).
 
+## Update error handling
+
+Replace `LoadError::Module { locale, path, message }` with
+`LoadError::Module { locale, path, source }`. The locale and path are
+unchanged. Use `eprintln!("{error}")` to log the full error or inspect
+`source` as a `ModuleLoadError`. For example, `error.utf8_error()` returns
+the encoding diagnostic. Its `valid_up_to()` gives the byte offset without
+parsing the log. See [typed causes](../troubleshooting.md#inspect-a-rejected-module) for schema and Fluent failures.
+
 ## Earlier releases
 
 Choose your current version to upgrade directly to the

@@ -373,3 +373,41 @@ fn failed_reload_diagnostics_keep_errors_and_last_good_availability_until_unload
 			.usable
 	);
 }
+
+#[cfg(feature = "diagnostics")]
+#[test]
+fn a_passive_diagnostic_observer_neither_starts_nor_retains_requests() {
+	use std::sync::atomic::{AtomicUsize, Ordering};
+	type State = Localization<TestCatalog, Manual>;
+
+	for observe in [false, true] {
+		let calls = Arc::new(AtomicUsize::new(0));
+		let requests = calls.clone();
+		let plugin = LocalizationPlugin::<TestCatalog, Manual>::from_loader(move |locale, _| {
+			requests.fetch_add(1, Ordering::Relaxed);
+			std::future::ready(Ok::<_, String>(locale.to_owned()))
+		});
+		let mut app = App::new();
+		app.add_plugins((MinimalPlugins, plugin));
+
+		if observe {
+			app.add_systems(Update, |state: Res<State>| {
+				let _ = state.diagnostics::<TestCatalog>();
+			});
+		}
+
+		app.finish();
+		app.cleanup();
+		app.update();
+		assert_eq!(calls.load(Ordering::Relaxed), 0);
+		app.world_mut()
+			.resource_mut::<State>()
+			.load::<TestCatalog>();
+		pump(&mut app, |world| world.contains_resource::<TestCatalog>());
+		app.world_mut()
+			.resource_mut::<State>()
+			.unload::<TestCatalog>();
+		pump(&mut app, |world| !world.contains_resource::<TestCatalog>());
+		assert_eq!(calls.load(Ordering::Relaxed), 1);
+	}
+}

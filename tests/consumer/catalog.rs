@@ -45,9 +45,6 @@ fn newline_variants(source: &str) -> [String; 2] {
 // Raw upstream output remains independently usable without the Bevy adapter.
 #[allow(dead_code, clippy::derivable_impls, clippy::too_many_arguments)]
 mod raw {
-	// Required by the generated validator's explicit parent-scope import.
-	#[allow(clippy::single_component_path_imports)]
-	use fluent_syntax;
 	use localization_runtime::{__fluent_codegen, fluent_typed};
 
 	include!(concat!(env!("OUT_DIR"), "/translations.rs"));

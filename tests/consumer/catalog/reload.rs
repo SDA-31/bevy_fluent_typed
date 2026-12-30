@@ -15,6 +15,7 @@ use std::{
 struct Outcomes {
 	loaded: Vec<Locale>,
 	rejected: Vec<Locale>,
+	failures: Vec<localization_runtime::ModuleFailure>,
 }
 
 fn record(mut events: CatalogUpdateReader<Translations>, mut outcomes: ResMut<Outcomes>) {
@@ -23,8 +24,12 @@ fn record(mut events: CatalogUpdateReader<Translations>, mut outcomes: ResMut<Ou
 			CatalogUpdate::Loaded { locale, .. } => outcomes.loaded.push(*locale),
 			CatalogUpdate::Rejected {
 				locale: Some(locale),
+				error,
 				..
-			} => outcomes.rejected.push(*locale),
+			} => {
+				outcomes.rejected.push(*locale);
+				outcomes.failures.push(error.clone());
+			}
 			CatalogUpdate::Rejected {
 				locale: None,
 				error,
@@ -178,6 +183,31 @@ fn watched_modules_publish_independently_and_failed_locale_switch_keeps_active_s
 		outcomes.rejected.contains(&Locale::En)
 			&& world.resource::<texts::presentation::Panel>().msg_title() == "Pending panel"
 	});
+	let previous_failure = app
+		.world()
+		.resource::<Outcomes>()
+		.failures
+		.last()
+		.unwrap()
+		.clone();
+	assert_eq!(
+		previous_failure.stage(),
+		localization_runtime::ModuleFailureStage::Parse
+	);
+	let cause = previous_failure
+		.as_error()
+		.downcast_ref::<texts::LoadError>()
+		.unwrap();
+	assert!(matches!(
+		cause.schema_error(),
+		Some(localization_runtime::SchemaError::Parse(_))
+	));
+	assert_eq!(
+		app.world()
+			.resource::<Localization<Translations>>()
+			.status::<texts::presentation::Hud>(),
+		localization_runtime::ModuleStatus::Failed(previous_failure.clone())
+	);
 	assert!(std::ptr::eq(
 		&**app.world().resource::<texts::presentation::Hud>(),
 		&*previous
@@ -234,4 +264,78 @@ fn watched_modules_publish_independently_and_failed_locale_switch_keeps_active_s
 				&& root.presentation().panel().msg_title() == "Pending panel"
 		})
 	});
+	assert!(matches!(
+		cause.schema_error(),
+		Some(localization_runtime::SchemaError::Parse(_))
+	));
+}
+
+#[test]
+fn first_parse_failure_retains_the_generated_error_after_retry() {
+	use localization_runtime::{Manual, ModuleFailureStage, ModuleLoadError, ModuleStatus};
+	use std::sync::{
+		Arc,
+		atomic::{AtomicUsize, Ordering},
+	};
+	use texts::presentation::Hud;
+	type State = Localization<Translations, Manual>;
+
+	let calls = Arc::new(AtomicUsize::new(0));
+	let requests = calls.clone();
+	let plugin = LocalizationPlugin::<Translations, Manual>::from_loader(move |locale, path| {
+		let bytes = if requests.fetch_add(1, Ordering::Relaxed) == 0 {
+			b"title = \xff".to_vec()
+		} else {
+			texts::embed_manifest!()
+				.read(locale.as_ref(), path)
+				.unwrap()
+				.into_owned()
+		};
+
+		std::future::ready(Ok::<_, String>(bytes))
+	});
+	let mut app = App::new();
+	app.add_plugins((MinimalPlugins, plugin))
+		.init_resource::<Outcomes>()
+		.add_systems(PreUpdate, record.after(LocalizationSystems::Publish));
+	app.finish();
+	app.cleanup();
+	app.world_mut().resource_mut::<State>().load::<Hud>();
+	let deadline = Instant::now() + Duration::from_secs(10);
+
+	while app.world().resource::<Outcomes>().failures.is_empty() {
+		app.update();
+		assert!(Instant::now() < deadline);
+		std::thread::yield_now();
+	}
+
+	let failure = app.world().resource::<Outcomes>().failures[0].clone();
+	assert_eq!(failure.stage(), ModuleFailureStage::Parse);
+	assert_eq!(
+		app.world().resource::<State>().status::<Hud>(),
+		ModuleStatus::Failed(failure.clone())
+	);
+	let cause = failure
+		.as_error()
+		.downcast_ref::<texts::LoadError>()
+		.unwrap();
+	assert!(matches!(
+		cause,
+		texts::LoadError::Module {
+			source: ModuleLoadError::Utf8(_),
+			..
+		}
+	));
+	assert!(!app.world().contains_resource::<Hud>());
+	app.world_mut().resource_mut::<State>().load::<Hud>();
+
+	while !app.world().contains_resource::<Hud>() {
+		app.update();
+		assert!(Instant::now() < deadline);
+		std::thread::yield_now();
+	}
+
+	assert_eq!(cause.utf8_error().unwrap().valid_up_to(), 8);
+	assert_eq!(app.world().resource::<Outcomes>().failures.len(), 1);
+	assert_eq!(calls.load(Ordering::Relaxed), 2);
 }

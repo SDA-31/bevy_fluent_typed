@@ -29,7 +29,6 @@ icu_decimal = { version = "2.4", features = ["alloc"] }
 icu_locale_core = "2.4"
 icu_plurals = "2.4"
 icu_provider = { version = "2.4", features = ["sync"] }
-fluent-syntax = "0.12"
 tempfile = "3"
 
 [build-dependencies]

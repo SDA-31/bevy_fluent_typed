@@ -402,7 +402,6 @@ fn rebase_revisions<C: FluentCatalog>(store: &mut crate::ModuleStore<C>, active_
 }
 
 /// Resume normal file watching without exposing abandoned preparation assets.
-
 fn activate_file_handles<C: FluentCatalog, M: LoadingMode>(
 	world: &World,
 	preparation: &mut Localization<C, M>,

@@ -1,5 +1,27 @@
 # Troubleshooting
 
+## Inspect a rejected module
+
+The event and module status share the cause of the same attempt. When a
+generated provider rejects new bytes, the last good text remains available.
+Log the failure first, then inspect the generated type if you need details.
+
+```rust
+fn report(failure: &bevy_fluent_typed::ModuleFailure) {
+    eprintln!("{failure}");
+    if let Some(error) = failure.as_error().downcast_ref::<texts::LoadError>() {
+        if let Some(schema) = error.schema_error() {
+            eprintln!("{schema}");
+        }
+    }
+}
+```
+
+For `ModuleFailureStage::Parse`, a generated module preserves the original
+`ModuleLoadError`. Use `l10n_error()` for Fluent violations or `utf8_error()`
+for the byte offset. A custom provider can return its own error type.
+See the [generator's diagnostics](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/errors.md#inspect-a-module-error).
+
 ## The build fails
 
 | Symptom | What to check |
