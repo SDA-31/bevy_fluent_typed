@@ -29,6 +29,8 @@ See the [generator's diagnostics](https://github.com/SDA-31/fluent_typed_codegen
 | `translations!` cannot find generated output | Enable `build` on the build dependency and return `bevy_fluent_typed::build()` from [build.rs](../README.md#2-generate-the-rust-api). |
 | A module or method is missing | Define it in the source language, complete the other translations and rebuild. A runtime file edit cannot add Rust methods. |
 | Cargo reports incompatible Bevy APIs | Enable exactly one [backend](../README.md#supported-engines) on the normal dependency. Avoid `--all-features`. Keep the build dependency free of backend features. |
+| Cargo cannot find the `diagnostics` feature | Remove that feature from dependency lists and command lines. Diagnostic methods are available on every backend. |
+| A closure taking `&Menu` no longer compiles | Infer the argument or take `&View<'_, Menu>`. Return the method's `Result`. See [binding migration](migrations/README.md#move-bindings-to-060). |
 | The quickstart fails in an existing project | Check [both dependency entries](../README.md#1-add-the-dependencies) and the [Migration Guide](migrations/README.md). |
 
 ## An embedded selector is rejected
@@ -55,7 +57,11 @@ remain in memory for the life of the process. Parsed catalogs follow the usual
 
 ## A resource is missing or a label stays empty
 
-Check `localization.status::<YourLeaf>()` for the module that owns the message.
+For a generated HUD, check `localization.status::<Hud>()` for a complete
+resource and `localization.status::<View<Hud>>()` for a binding. A working
+label can coexist with an unloaded resource. Inspect the requested language
+with `localization.for_locale(locale).diagnostics::<View<Hud>>()`.
+The `usable` field tells you whether an earlier version survived a failed load.
 If the load failed, [inspect the failure](../GUIDE.md#handle-a-failed-load).
 If the module was never requested, check the loading mode.
 
@@ -66,6 +72,12 @@ If the module was never requested, check the loading mode.
   On 0.16.1 and 0.17, use the [registration helpers](../GUIDE.md#older-bevy-backends).
   A `World::get_resource` lookup never requests a module.
 - In [Manual mode](../GUIDE.md#manual-loading), call `load` or acquire a lease with `hold`.
+
+If the view is ready, [inspect the binding](bindings.md#inspect-a-label).
+A missing key in a partial file can still prevent that message from
+formatting. A waiting or failed label shows its placeholder, empty by
+default. A `Ready` label may be using another language. To trace a single
+key through a pack update, try the [recovery example](../examples/codegen/README.md#recover-an-older-language-pack).
 
 ## Bevy cannot find a file
 
@@ -95,8 +107,10 @@ the asset root. For example, `../shared` lies outside `assets/`. Set
 an explicit address inside the source, or [use a named source](asset-sources.md#explicit-addresses).
 
 For a language pack, [check the prepared files](build.md#verify-a-language-pack).
-The runtime loads each requested module from the selected language.
-A missing file cannot be supplied by another installed language.
+There is no automatic search for a parent language. The application can
+[provide additional sources](../GUIDE.md#accept-an-incomplete-translation)
+for a language or [select a fallback](bindings.md#choose-a-fallback).
+Waiting for a slow source alone does not trigger a retry.
 
 ## An edit has no effect
 
@@ -115,7 +129,8 @@ A missing file cannot be supplied by another installed language.
 The plugin reloads each file in the active language independently. If one
 file fails validation, its previous translation stays visible while changes
 to other files can appear. Keep messages that must change together in the
-same module. A language switch waits for all requested modules to validate.
+same module. A language switch waits for all affected consumers to have
+usable data, including any required fallback for a missing module.
 See [scheduling and reload guarantees](../GUIDE.md#scheduling-and-reload-guarantees)
 for overlapping requests.
 
@@ -132,5 +147,6 @@ in the executable.
 With `fluent-typed` 0.11.0, a translation can pass validation with an
 `(Element)` marker nested inside a select expression. Keep markers at the top
 level in the same order in every locale, including updates delivered after the
-build. The generator guide shows
+build. Use the checked `View` in bindings to propagate formatting errors.
+The generator guide shows
 [a working translation and one that panics](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/errors.md#a-structured-message-panics-after-successful-validation).

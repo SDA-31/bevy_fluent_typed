@@ -16,6 +16,11 @@ your version in the [Migration Guide](migrations/README.md).
 | Switch languages as soon as the catalogs are ready | [Automatic switching](../GUIDE.md#switch-automatically) |
 | Wait for an animation before switching | [Manual confirmation](../GUIDE.md#confirm-after-an-animation) |
 | Show two languages at once | [Per-binding locales](multilocale.md) |
+| Install a language after building | [External languages and source order](../GUIDE.md#install-an-external-language) |
+| Choose a different language for one branch | [Scope commands](multilocale.md#choose-a-language-for-a-branch) |
+| Keep working messages from an older pack | [Partial loading](../GUIDE.md#accept-an-incomplete-translation) |
+| Retry a missing label and show a placeholder | [Binding fallbacks](bindings.md#choose-a-fallback) |
+| Identify which labels used a fallback | [Binding summaries](bindings.md#inspect-a-label) |
 | Update my own component | [Custom bindings](bindings.md) |
 | Format decimals and percentages | [Number formatting](formatting.md) |
 | Track down an empty label or a build error | [Troubleshooting](troubleshooting.md) |

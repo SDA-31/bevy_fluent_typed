@@ -7,8 +7,8 @@ the [changelog](../CHANGELOG.md) records the changes in each release.
 
 ## Work skipped by automatic bindings
 
-For existing, eligible built-in text targets, a ready unchanged catalog and the
-default `CachePolicy::Rendered`:
+These counts assume an eligible built-in target, an unchanged ready catalog,
+a successful primary call and the default `CachePolicy::Rendered`.
 
 | Refresh scenario | Formatter calls |
 | --- | ---: |
@@ -22,6 +22,11 @@ same string. Cloning preserves identity; attaching that clone to another entity
 creates an independent binding and result cache. Catalog publication invalidates
 the selected scope, not individual Fluent keys. Direct `Msg::render` invokes
 the formatter on every call and is outside this binding cache.
+
+When a checked call fails, a [configured fallback](bindings.md#choose-a-fallback)
+can invoke the entire formatter once more. Successful recovery may change
+the binding status even if the target string stays the same. The historical
+measurements below do not cover retries or partial sources.
 
 Built-in targets compare output before marking their component changed.
 Custom adapters can use the same `LocalizationUpdate::set_text` helper, avoiding

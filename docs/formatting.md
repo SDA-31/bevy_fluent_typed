@@ -29,8 +29,22 @@ chance = Chance: { $value }
 In [main.rs](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/icu/src/main.rs),
 the application inserts its `NumberFormats` resource once and registers
 `spawn_labels` in `Startup`. The system receives `Res<NumberFormats>` and
-creates a binding for each label. Each binding receives a `Hud` catalog and
-calls `catalog.msg_damage(text)` or `catalog.msg_chance(text)`.
+creates a binding for each label. Each binding receives a checked HUD
+view and returns `catalog.msg_damage(text)` or `catalog.msg_chance(text)`.
+
+For a mixed group, select ICU services from each leaf's `locale()`.
+A [fallback](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/bindings.md#choose-a-fallback)
+reruns the whole closure.
+Keep the original value so the retry recomputes both display and grammar.
+For category selectors, pass the same prepared Decimal to ICU4X PluralRules
+and send the category keyword to Fluent as a separate `String`.
+The [plural tests](https://github.com/SDA-31/bevy_fluent_typed/blob/main/tests/consumer/catalog/plurals.rs) exercise a
+`ru-RU` fallback and an independently selected numbers leaf.
+
+Include external packs and fallback languages in
+`NumberFormats::for_locales(installed, GroupingStrategy::Auto)`.
+The example returns `Ok(String::new())` for an unconfigured language.
+This deliberately hides the value and counts as a successful call.
 
 If the value or formatting rules change, replace the affected binding.
 Replacing the resource alone leaves existing bindings with their original

@@ -22,7 +22,7 @@ cargo test --manifest-path examples/icu/Cargo.toml
 The program uses `texts::embed_manifest!()`. To compare embedded translations
 with files loaded through Bevy, run
 `cargo test --locked --manifest-path examples/icu/Cargo.toml --test formatting`.
-The [two loading tests](tests/formatting.rs) switch languages on the same
+The [loading tests](tests/formatting.rs) switch languages on the same
 entities. The file test installs only the prepared FTL files under a new
 asset root and uses the configuration from `texts::manifest()`. Neither
 source needs `localization.toml` at runtime.
@@ -56,7 +56,17 @@ On Bevy 0.16.1, use `EventWriter<AppExit>` in place of `MessageWriter<AppExit>`.
 
 In the default Lazy mode, the bindings keep the HUD loaded while the labels
 exist. Language changes and accepted catalog reloads rerun the bindings
-with the current catalog.
+with the current catalog. A [fallback](../../docs/bindings.md#choose-a-fallback)
+also reruns the closure, selecting the formatter for that attempt.
+
+For external packs, pass your installed and fallback languages to
+`NumberFormats::for_locales(installed, GroupingStrategy::Auto)`.
+`Translations::locales()` covers the embedded languages only. If a
+formatter is missing, this example deliberately returns `Ok(String::new())`.
+The label stays empty without a retry. Supply the formatter and replace
+the binding to display the value. The tests add Turkish at runtime and
+check a partial pack under both cache policies. The damage amount falls
+back to “Damage: 0.00” while the percentage stays “Şans: %12,5”.
 
 For Arabic the application explicitly selects `ar-EG-u-nu-arab`; the catalog
 language remains `ar`. Real applications can configure their own regional and

@@ -1,5 +1,51 @@
 # Migration Guide
 
+## Move bindings to 0.6.0
+
+Remove `diagnostics` from Cargo features and build commands. The same
+diagnostic methods are available on every backend. Update exhaustive
+matches on generated locales to handle `Locale::Custom(_)`. Parsing a
+valid external tag no longer tells you whether its files are installed.
+Keep an application list of available packs.
+
+For `Msg::new` and `Localized::new`, let Rust infer the closure argument
+or change an explicit `&Menu` to `&View<'_, Menu>`. Return the generated
+method's `Result` directly. For example, given a `menu.ftl` with `play`
+and `settings`, you can combine two checked calls like this.
+
+```rust,ignore
+use bevy_fluent_typed::{Msg, View};
+
+let caption = Msg::<Menu>::new(|menu: &View<'_, Menu>| {
+    let play = menu.msg_play()?;
+    let settings = menu.msg_settings()?;
+
+    Ok(format!("{play} · {settings}"))
+});
+```
+
+Wrap a successful application string in `Ok` or use `Msg::literal` for
+fixed text. Handle the `Result` from `caption.render(&menu)` or
+`caption.render_view(&view)`. Direct methods on `Res<Menu>` are unchanged.
+To retry a failed call, configure a [fallback on the binding](../bindings.md#choose-a-fallback).
+
+A generated binding alone no longer publishes a complete `Res<Menu>`.
+Observe its data with `status::<View<Menu>>()`. Keep `status::<Menu>()`
+for complete readers. A partial pack can serve one side while the other
+waits for a complete source. See the [pack example](../../examples/codegen/README.md#recover-an-older-language-pack).
+
+In a `CatalogUpdate` match, write `Loaded { locale, path, .. }` and
+`Rejected { locale, path, error, .. }` and keep a wildcard arm. Read
+`target` (`UpdateTarget::Module`, `View` or `Both`) and `failures` for
+the ordered source errors. Filter with `event.affects::<View<Menu>>()`
+or `event.affects::<Menu>()`. Use [binding status](../bindings.md#inspect-a-label)
+to identify failures of individual messages.
+
+For commands that share a name with a child, keep the accessor and
+[prefix the command](../multilocale.md#choose-a-language-for-a-branch)
+with `_`. Handwritten providers need the new `FluentScope` members.
+See the [complete-only implementation](../../GUIDE.md#custom-bevy-providers).
+
 ## Update a generated catalog
 
 1. In `[package.metadata.localization]`, rename `catalog` to `manifest`.
@@ -51,7 +97,8 @@ generator dependency or intermediate runtime installation.
 | 0.2.0 | [Native resource waiting](migration-0.2.0.md) |
 | 0.1.3 | [Facade, sources, readiness and handwritten providers](migration-0.1.3.md) |
 
-For any older version, include the [0.6.0 behavior and API changes](migration-0.5.0.md).
+For any older version, include the [0.6.0 binding changes](#move-bindings-to-060)
+and [registration and locale changes](migration-0.5.0.md).
 For versions older than 0.3.1, also apply the
 [explicit binding changes](migration-0.3.1.md). The older-version guides link to the
 loading, startup and build-configuration steps relevant to those applications.

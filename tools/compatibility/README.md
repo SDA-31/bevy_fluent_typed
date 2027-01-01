@@ -119,7 +119,9 @@ on 0.19/0.20; create a fresh fixture through this command when repeating the sui
 [MIT](LICENSE), independently of any consuming application.
 
 The runtime is tested both with manifest support and as a backend-only byte
-loader. The latter graph must contain no generator, TOML parser or bridge package.
+loader. The latter uses the generator's runtime types without its build tools,
+the TOML parser or a bridge package. The consumer tests exercise external
+languages with and without the parser.
 
 ## GitHub Actions
 
@@ -139,7 +141,8 @@ gh workflow run ci.yml --ref "$(git branch --show-current)" -f mode=msrv
 This mode runs one Linux job with the package's `rust-version` and committed
 `Cargo.lock`. It checks the build facade separately, then runs
 `cargo check --locked --all-targets` for each of the five Bevy backends with
-`manifest`, `watch` and `diagnostics`. Each invocation selects one backend.
+`manifest` and `watch`. Each invocation selects one backend. Module diagnostics
+are part of every backend.
 All five share a target directory and a dependency cache. The full matrix
 still tests exact Bevy releases and runs the examples on its usual schedule.
 

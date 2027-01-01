@@ -7,6 +7,15 @@ Read the behavior changes first, even if the application still compiles.
 
 ## Breaking changes
 
+### Check which catalogs a binding retains
+
+A generated label now retains the checked view of its scope. A partial
+menu can show a translated button even while a system that requires
+`Res<Menu>` waits for a complete menu. Check `status::<View<Menu>>()`
+for the label and `status::<Menu>()` for the resource. See
+[how to migrate message closures](README.md#move-bindings-to-060)
+and [how to update the build script](README.md#update-a-generated-catalog).
+
 ### Update fluent-typed
 
 The facade uses `fluent_typed_codegen` 0.4.0 and `fluent-typed` 0.11.0.
@@ -229,7 +238,7 @@ use std::io;
 
 fn failures<C: FluentCatalog>(mut updates: CatalogUpdateReader<C>) {
     for update in updates.read() {
-        if let CatalogUpdate::Rejected { locale, path, error } = update {
+        if let CatalogUpdate::Rejected { locale, path, error, .. } = update {
             let code = locale.as_ref().map(AsRef::as_ref);
             eprintln!("{code:?}/{path} {:?} {error}", error.stage());
 

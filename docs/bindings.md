@@ -9,6 +9,134 @@ or component registration.
 `Msg<Scope>` is the deferred formatter type. `Message<Scope>` remains a deprecated
 alias with the same constructors and binding conversions; use `Msg` in new code.
 
+## Format a message once
+
+Use the [consumer test HUD](https://github.com/SDA-31/bevy_fluent_typed/blob/main/tests/consumer/assets/localizations/translations/en/presentation/hud.ftl)
+for a title and pilot name. A `Msg` receives a borrowed `View`. Every
+generated `msg_*` on that view returns a `Result`, including attributes
+and structured messages. Use `?` for each part of a compound label.
+
+```rust,ignore
+use bevy_fluent_typed::{FormatError, Msg, View};
+use texts::presentation::Hud;
+
+fn pilot(name: String) -> Msg<Hud> {
+    Msg::new(move |hud: &View<'_, Hud>| {
+        let title = hud.msg_title()?;
+        let detail = hud.msg_detail(&name)?;
+
+        Ok(format!("{title} · {detail}"))
+    })
+}
+
+fn preview(hud: &Hud) -> Result<String, FormatError> {
+    pilot("Ada".into()).render(hud)
+}
+```
+
+`render` tries once. For an existing checked view use `render_view`.
+A full `Res<Hud>` still exposes its original direct methods. The generated
+view gives checked access to both complete and partial versions without
+exposing a direct accessor to an excluded entry.
+
+## Choose a fallback
+
+Attach a message to enable automatic retries. Here Spanish is the primary
+language and English is the fallback. The label shows a dash while waiting.
+
+```rust,ignore
+use bevy_fluent_typed::Localized;
+use texts::Locale;
+
+let label = Localized::<Text, Hud>::from(pilot("Ada".into()))
+    .with_locale(Locale::Es)
+    .with_fallback_locale(Locale::En)
+    .with_placeholder("—");
+commands.spawn((Text::default(), label));
+```
+
+Omit `with_locale` to follow the selected scope. Without a binding-level
+fallback rule, the runtime checks the requested scope, then each parent
+up to the root. A rule on a child inside a group does not set the fallback
+for a binding to the group. Use `with_default_fallback()` for the provider's
+`default_locale()` or `without_fallback_locale()` to disable inheritance.
+Without a rule, or when both languages are the same, there is no retry.
+
+The runtime makes at most one retry of the **whole closure**. It runs when
+the primary call returns `Err` or a required module has exhausted its
+sources without a working version. For groups, that one failed module is
+enough to start the retry while other modules keep loading. A pending
+source alone never triggers a retry. A previous version remains usable
+after a rejected reload. If you handle an error inside the closure and
+return `Ok`, even `Ok(String::new())`, that is the final result.
+
+The fallback recomputes both parts with the current arguments. If it is
+ready, the binding can display it immediately. Otherwise the placeholder
+remains until a result is available. Final failure also uses the placeholder,
+which defaults to empty. Changing a captured value means replacing the
+message. A pending result for a new amount must never display the old
+amount. Recovery releases this label's fallback request and restores its
+primary language without changing other labels.
+
+## Inspect a label
+
+After refresh, query `&Localized<Text, Hud>`. `requested_locale()` returns
+an `Option<Locale>`. `status()` borrows the published result.
+
+| Status | What it means |
+| --- | --- |
+| `Waiting` | The primary or fallback request is still pending. |
+| `Ready { locale, fallback_cause }` | `locale` supplied the text. `Some(cause)` explains why the primary failed. |
+| `Failed { failures }` | Each attempted language failed, in the order shown. |
+
+For a screen-level report, pass the selected entities and bindings to
+`binding_summary`. This example uses the HUD above.
+
+```rust,ignore
+use bevy_fluent_typed::{BindingStatus, binding_summary};
+
+fn report(labels: Query<(Entity, &Localized<Text, Hud>)>) {
+    for group in binding_summary(labels.iter()).groups {
+        let count = group.entities.len();
+        match group.status {
+            BindingStatus::Ready { locale, fallback_cause: Some(cause) } => {
+                eprintln!("{count} using {locale} after {cause}");
+            }
+            BindingStatus::Failed { failures } => {
+                for cause in failures {
+                    eprintln!("{count} failed on {}: {cause}", cause.locale());
+                }
+            }
+            _ => {}
+        }
+    }
+}
+```
+
+Each call groups current fallbacks and final failures by target, scope,
+requested language, outcome, actual language and causes. Waiting labels and
+successful primary calls are omitted. Use `summary.extend(other.iter())`
+to include another target or scope with the same locale type. Rebuild the
+summary to reflect recovery or removal. It stores no history.
+
+`BindingFailure::Module` identifies the language, path and `ModuleFailure`.
+For a group, the first blocking module in schema order determines the cause
+among failures already known. A later failure alone does not replace it.
+Inspect `state.for_locale(locale).diagnostics::<View<Group>>()` for every path.
+`BindingFailure::Message` carries the final `FormatError`. With
+`FormatError::Excluded(entry)`, read `entry.path`, `entry.key`, `entry.attribute`
+and `entry.issues()`. Other errors from a compound call may have no module
+path. Use `as_error()` to inspect the underlying failure and `l10n_error()`
+for a Fluent cause when present.
+
+`BindingFailedReader<texts::Translations>` receives a `BindingFailed` on the
+first final failure and when its causes change. Its `entity`, `target` and
+`scope` identify the binding. Its `failures` share the component's ordered
+causes. Waiting preserves the last comparison. Success, including a
+fallback or an empty string, resets it. A discarded deferred write sends
+no failure notification. Use `Changed<Localized<Text, Hud>>`
+to detect recovery even when the primary text equals the fallback.
+
 ## Share an item name between the world and inventory
 
 The [bindings example](https://github.com/SDA-31/bevy_fluent_typed/tree/main/examples/bindings)
@@ -93,7 +221,7 @@ Spawn the target and its binding together. When the deferred add callback runs,
 a missing target removes the binding with one warning naming the entity, target
 type and scope. No component is created automatically, even when it implements
 `Default`. Rejected bindings do not retain their catalog or formatter captures.
-Warnings use standard tracing/Bevy logging and do not require the diagnostics feature.
+Warnings use standard tracing and Bevy logging.
 The check does not require a ready catalog and does not evaluate Data/Filter.
 Applications also supply any neighboring components used by the adapter.
 
@@ -293,7 +421,8 @@ can run the same scenario with and without retained results.
 Creating or cloning an unattached binding/message is passive. Lazy retains
 inserted companions, alongside other consumers, pins and leases. A target
 component without a binding does not request a catalog. Full requests all modules; Manual still requires explicit
-`load` calls. When a catalog is unavailable, adapters receive an empty string. Preparing a target locale keeps active values
+`load` calls. When no result is available, adapters receive the placeholder.
+Preparing a target locale keeps active values
 until publication, including preparation failure.
 
 Catalogs remain immutable snapshots. Capture owned arguments, not a translated
@@ -309,12 +438,12 @@ See [button composition](https://github.com/SDA-31/bevy_fluent_typed/blob/main/d
 
 ## Every Msg rendering and update path
 
-A Msg stores `Fn(&Scope) -> String`. There are two entry points:
+A `Msg<Scope>` stores a `Fn(&View<'_, Scope>) -> Result<String, FormatError>`.
 
 | Entry point | Who invokes the formatter and applies its result |
 | --- | --- |
 | `Localized<Target, Scope>` | The runtime formats according to the provider's cache policy and updates the target on the same entity. No target registration is needed. |
-| `message.render(&scope)` | The caller invokes the formatter immediately on every call, without this runtime cache, and decides where to put the String. |
+| `message.render(&scope)` or `message.render_view(&view)` | The caller receives a single uncached result and handles any error. |
 
 The built-in targets are UI `Text`, world `Text2d`, child `TextSpan`, and
 `AccessibleLabel` on Bevy 0.19/0.20. Custom targets may address an entire component
@@ -335,14 +464,14 @@ The following table describes built-in targets under the default
 and [common engine](https://github.com/SDA-31/bevy_fluent_typed/blob/main/src/target_bindings/engine.rs).
 Custom adapters additionally decide when their callbacks read text. An eligible
 row needs its required target data; removed components receive no refresh.
-A ready scope is required to call Msg; otherwise the supplied output is empty.
+A usable view is required to call Msg. The table assumes no fallback rule.
 Caches are separate per World, binding type and entity, without deduplicating
 owners of the same cloned Msg.
 
 | Situation observed by refresh | Formatter invocation | Output behavior |
 | --- | --- | --- |
 | First eligible target with a ready scope | Yes | Apply the translation. |
-| Binding attached to a supplied target before its scope loads, or the first load fails | No | Eligible output is empty. |
+| Binding attached before its scope loads, or the first load fails | No | Show the placeholder. |
 | Target missing when the binding is first attached | No | Remove the binding with a warning; create no component or catalog demand. |
 | Scope becomes ready after loading, retry or reacquisition | Yes | Publish the current translation. |
 | `set_locale` publishes a prepared language | Yes | Keep the active language until publication, then update. |
@@ -352,7 +481,7 @@ owners of the same cloned Msg.
 | A cloned Msg is attached to another entity or target | Yes, when ready | That binding has independent metadata and output. |
 | Existing binding is replaced by a clone of its current Msg | No, if inputs are unchanged | Reuse output without initialization. |
 | Binding removed and added again | Yes, when eligible/ready | Check target presence again; reject a missing target with a warning. |
-| Scope becomes unavailable | No | Clear eligible output; missing targets stay absent. |
+| Scope becomes unavailable | No | Show the placeholder. Missing targets stay absent. |
 | Existing target is edited through ordinary Bevy mutation | No additional formatting | Repair from cached output. |
 | Target is removed while Localized remains | No | Respect removal; catalog and Msg changes do not revive it. |
 | Target/query eligibility returns after an excluded refresh | Yes, when ready | Catch up to current inputs. |
@@ -370,8 +499,8 @@ calls Msg under either policy.
 Scope changes are tracked at the selected scope's granularity, not per Fluent
 key. Reloading another key in the same leaf still invalidates a Msg using
 that leaf; a group/root also follows changes to any required descendant.
-Missing published scope resources are restored from the retained snapshot,
-which marks them changed as well. Several changes before one refresh can coalesce;
+The checked view can change independently of the full resource.
+Several changes before one refresh can coalesce;
 the formatter reads the state visible at that refresh.
 
 `prepare_locale`, progress changes, loading attempts and rejected reloads do not
@@ -441,7 +570,7 @@ A standalone Msg in a variable or a field of a resource, event or target compone
 has no automatic refresh. A Msg is not itself a Bevy component. Reading
 `Res<Scope>` or calling a generated `scope.msg_hello()` returns application-owned
 data; it does not attach a binding to any resulting String. A direct
-`message.render(&scope)` is likewise a caller-owned snapshot. Running that call
+`message.render(&scope)` gives the caller a single formatting result. Running that call
 in Update, Startup, an observer or another caller only changes when the caller
 runs; each explicit call formats again.
 
@@ -449,7 +578,7 @@ Changes to other resources, captured Arc contents, numbers or formatter settings
 are not inferred. Replace the Msg when these inputs change. A closure that
 captures an already translated String keeps that snapshot, even when called
 with a newer scope. `Msg::literal` intentionally returns fixed text, but in
-an automatic binding it still needs a ready scope; without one the output is empty.
+an automatic binding it still needs a ready scope. Otherwise it shows the placeholder.
 
 Removing a `Localized` companion stops its writes and leaves an existing target's
 last String in place. Removing only the target leaves Localized attached but does not recreate the

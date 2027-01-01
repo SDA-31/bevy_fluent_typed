@@ -81,6 +81,75 @@ file reading and module lifetime, use [Lazy](../../GUIDE.md#automatic-module-lif
 and Bevy's asset system;
 custom storage belongs in an [asset source](../../docs/asset-sources.md).
 
+## Recover an older language pack
+
+Run the [menu test](../../tests/consumer/catalog/external.rs) from the
+repository root. It uses a separate [menu catalog](../../tests/consumer/external/en/menu.ftl)
+and replaces its bytes while the same application runs.
+
+```sh
+cargo test --locked --manifest-path tests/consumer/Cargo.toml --test catalog external::an_installed_menu_recovers
+```
+
+Select `"es-AR".parse::<Locale>()?` in `Localization::new` and install
+`LocalizationPlugin::<Translations>::from_loader(partial(load_pack))`.
+Here `load_pack` stands for the application's async reader of a language
+and module path. See [byte loaders](../../GUIDE.md#accept-an-incomplete-translation)
+for setup. The first `es-AR/menu.ftl` contains just one line.
+
+```ftl
+play = Empezar
+```
+
+Give each button its own binding so one can use Spanish without switching
+the entire menu.
+
+```rust,ignore
+type Button = Localized<Text, Menu>;
+
+let play = Button::new(|menu| menu.msg_play()).with_fallback_locale(Locale::Es);
+let settings = Button::new(|menu| menu.msg_settings())
+    .with_fallback_locale(Locale::Es)
+    .with_placeholder("—");
+commands.spawn((Text::default(), play));
+commands.spawn((Text::default(), settings));
+```
+
+The first button shows “Empezar”. The other shows “—” until
+[Spanish](../../tests/consumer/external/es/menu.ftl) supplies “Ajustes”.
+In a windowed app, delay that response and check the dash at the actual
+button size and font. The headless test checks the string only.
+
+To identify the missing translation, run this system after refresh and
+give the resulting line to the pack maintainer.
+
+```rust,ignore
+use bevy_fluent_typed::{BindingFailure, BindingStatus, FormatError, binding_summary};
+
+fn report_menu(labels: Query<(Entity, &Button)>) {
+    for group in binding_summary(labels.iter()).groups {
+        if let BindingStatus::Ready {
+            locale,
+            fallback_cause: Some(BindingFailure::Message {
+                error: FormatError::Excluded(entry), ..
+            }),
+        } = group.status {
+            eprintln!("{} {} {} -> {locale}", group.requested_locale, entry.path, entry.key);
+        }
+    }
+}
+```
+
+```text
+es-AR menu.ftl settings -> es
+```
+
+Add `settings = Ajustes` to `es-AR/menu.ftl`. After installing the new
+bytes, send `ReloadCatalogs::<Translations>::default()`. Both buttons
+still show the same text. Check that the summary is now empty and that
+`settings` reports `Ready` for `es-AR` with `fallback_cause: None`.
+No rebuild or change to the selected language is needed.
+
 ## Observe native loading progress
 
 The separate file-backed demonstration adds one root
@@ -112,7 +181,7 @@ quiet change detection and group-only recursive selection with the same generate
 provider. The group test includes its aliased greeting leaf, excludes the root
 and starts no translation I/O. No Cargo progress feature
 is needed. Without a progress plugin, ordinary examples have no native progress resource
-or recurring tracker. Passive count queries and optional `diagnostics` do not
+or recurring tracker. Passive count queries and `diagnostics()` do not
 activate it. See [loading progress](../../GUIDE.md#observe-loading-progress) for your
 application's UI and [optional module details](../../GUIDE.md#optional-module-details)
 when individual paths or attempt errors are needed.
@@ -128,7 +197,8 @@ cargo run --manifest-path examples/codegen/Cargo.toml --bin transition -- --inst
 ```
 
 This headless application uses `App::run()`. A hidden HUD binding already
-owns its Lazy request. `Update` checks both the animation and preparation,
+owns its Lazy request. The readiness check uses `status::<View<Greeting>>()`
+for that label. `Update` checks both the animation and preparation,
 independently of the progress display. Once both are ready, the application
 confirms the switch and keeps processing frames. It checks the active locale
 after `Publish` and the same entity's translated text after `Refresh` before

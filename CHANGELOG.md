@@ -12,6 +12,13 @@ See the [migration from 0.5.0](docs/migrations/migration-0.5.0.md) for the
 
 ### Added
 
+- Load external locales through application-supplied bytes or asynchronous
+  loaders. Each loader can opt into partial acceptance. A checked label and
+  a complete resource share a read when both can use the same response.
+- Set a language for a module or group independently of the application.
+  A binding can retry its entire formatter in a [fallback language](docs/bindings.md#choose-a-fallback).
+  Inspect the result with `Localized::status`, `BindingFailed` and `binding_summary`.
+
 - `PassiveCatalog` now supports Bevy 0.16.1–0.18. Use
   `Option<PassiveCatalog<Scope>>` to observe a catalog without retaining
   it on any supported backend.
@@ -22,6 +29,16 @@ See the [migration from 0.5.0](docs/migrations/migration-0.5.0.md) for the
   or rendering messages.
 
 ### Changed
+
+- **Breaking** [Message closures](docs/migrations/README.md#move-bindings-to-060)
+  borrow a checked `View` and return a `Result`. Generated bindings retain
+  checked data independently of complete resources. Catalog notifications
+  identify the affected readers and retain the ordered loader failures.
+- **Breaking** Generated locales include `Custom`. A valid language tag can
+  identify a pack supplied after compilation. Applications choose which
+  packs to offer.
+- **Breaking** [Build configuration](docs/migrations/README.md#update-a-generated-catalog)
+  uses `manifest` in Cargo metadata. Use `try_build()` for a fallible build.
 
 - **Breaking** [Update fluent-typed to 0.11.0](docs/migrations/migration-0.5.0.md#update-fluent-typed).
   Checked loading rejects more invalid references. Generated methods can
@@ -66,6 +83,10 @@ See the [migration from 0.5.0](docs/migrations/migration-0.5.0.md) for the
   `LocalizationProgress` even when the counters and phase stay the same.
 
 ### Removed
+
+- **Breaking** Remove the `diagnostics` and `codegen` Cargo features from
+  dependency declarations. Diagnostics and generated runtime support are
+  available with each backend. Keep `build` on the host dependency.
 
 - **Breaking** Bevy 0.18 no longer exports `LocalizationAppExt`,
   `IntoLocalizedSystems` or `localized`. Use ordinary `add_systems`.

@@ -6,8 +6,12 @@ root. The plugin requests `localizations/en/presentation/hud.ftl` from it.
 Two startup systems use the same message.
 
 - `spawn_title` creates a `Text` entity. Its `Localized<Text, Hud>` binding
-  requests the HUD and fills the text when the translation is ready.
-- `show_title` waits for `Res<Hud>`, prints `hud.msg_title()` once and requests exit.
+  requests a checked view and returns the result of `hud.msg_title()`.
+- `show_title` requests a complete `Res<Hud>`, prints the direct result of
+  `hud.msg_title()` once and requests exit.
+
+One complete file can serve both requests. A label on its own does not
+publish a full resource.
 
 Run the example from the repository root. It prints `Ready` and exits without
 opening a window. The [test](src/tests.rs) checks the title on the entity itself.

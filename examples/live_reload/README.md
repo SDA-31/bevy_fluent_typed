@@ -22,6 +22,8 @@ If you misspell `$name`, the last valid text stays visible until you fix the fil
 
 Run the same application without `--watch` to see the label in English, Spanish
 and Russian. The application exits after the last language.
+`hud_ready` checks `language.status::<View<Hud>>()` because the label
+requests a checked view independently of any complete resource.
 
 ```sh
 cargo run --locked --manifest-path examples/live_reload/Cargo.toml
