@@ -7,12 +7,19 @@
 - Start with [`LocalizationPlugin`]. Choose [`Lazy`] for automatic loading,
   [`Full`] to retain the whole catalog or [`Manual`] for explicit requests.
 - Attach [`Localized`] to a text entity or reuse a [`Msg`] across bindings.
+  Generated formatters borrow a [`View`] and return a [`Result`].
   [`Localized::with_locale`] pins one binding to a specific language.
+  [`Localized::with_fallback_locale`] retries the whole formatter once.
+- Use [`Localized::status`] to see which language supplied a label.
+  [`binding_summary`] groups current failures and successful retries.
+  [`BindingFailedReader`] reports new or changed final failures.
 - Call [`Localization::set_locale`] to switch automatically. To wait for an
   animation, [prepare the language](Localization::prepare_locale) and
   [confirm the switch](Localization::commit_locale) when both are ready.
 - Track loading with [`LocalizationProgressPlugin`] or inspect a failed
-  request with [`ModuleFailure`].
+  request with [`ModuleFailure`]. A generated label can use a partial
+  file before a complete resource is available. Compare the two with
+  [`Localization::status`] on `View<Menu>` and `Menu` respectively.
 - Pass `texts::manifest()` for installed files or `texts::embed_manifest!()`
   for bundled files. Both use the compiled configuration. Enable `manifest`
   if your application also parses TOML at runtime.
@@ -100,6 +107,8 @@ mod cache_policy;
 #[cfg(feature = "runtime")]
 mod catalog;
 #[cfg(feature = "runtime")]
+mod commands;
+#[cfg(feature = "runtime")]
 mod compatibility;
 #[cfg(feature = "runtime")]
 mod demand;
@@ -115,6 +124,8 @@ mod loading;
 mod message;
 #[cfg(feature = "runtime")]
 mod mode;
+#[cfg(feature = "runtime")]
+mod observation;
 #[cfg(feature = "runtime")]
 mod passive;
 #[cfg(feature = "runtime")]
@@ -162,9 +173,16 @@ pub use fluent_typed_codegen::{ModuleLoadError, SchemaError};
 pub use fluent_typed_codegen::fluent_syntax;
 
 #[cfg(feature = "runtime")]
+pub use bytes::{LoaderFailure, LoaderRegistrationError, ModuleLoaderFn, partial};
+#[cfg(feature = "runtime")]
 pub use cache_policy::CachePolicy;
 #[cfg(feature = "runtime")]
 pub use catalog::{FluentCatalog, FluentScope, Module};
+#[cfg(feature = "runtime")]
+#[doc(hidden)]
+pub use commands::CommandSpelling as __CommandSpelling;
+#[cfg(feature = "runtime")]
+pub use commands::{ScopeCommand, ScopeCommands};
 #[cfg(any(feature = "runtime", feature = "build"))]
 #[doc(hidden)]
 pub use fluent_typed_codegen as __fluent_codegen;
@@ -174,6 +192,8 @@ pub use fluent_typed_codegen::{LocalizationManifest, ManifestError, PathOrigin};
 /// Typed configuration failures shared by manifest parsing and host generation.
 #[cfg(any(feature = "runtime", feature = "build"))]
 pub use fluent_typed_codegen::{CatalogConfig, ConfigError, ConfigField, FieldError, PathError};
+#[cfg(feature = "runtime")]
+pub use fluent_typed_codegen::{ExcludedMessage, Exclusion, FormatError, PartialReport};
 #[cfg(feature = "runtime")]
 pub use leases::ModuleLease;
 #[cfg(any(feature = "bevy-0-16", feature = "bevy-0-17"))]
@@ -185,16 +205,18 @@ pub use legacy_systems::{IntoLocalizedSystems, LocalizationAppExt, localized};
 )]
 pub use message::Message;
 #[cfg(feature = "runtime")]
-pub use message::{CatalogUpdate, CatalogUpdateReader, Msg, ReloadCatalogs};
+pub use message::{CatalogUpdate, CatalogUpdateReader, Msg, ReloadCatalogs, UpdateTarget, View};
 #[cfg(feature = "runtime")]
 pub use mode::{Full, Lazy, LoadingMode, Manual};
+#[cfg(feature = "runtime")]
+pub use observation::Observation;
 #[cfg(feature = "runtime")]
 pub use passive::PassiveCatalog;
 #[cfg(feature = "runtime")]
 pub use plugin::{LocalizationAccessibilitySet, LocalizationPlugin, LocalizationSystems};
 #[cfg(feature = "runtime")]
 pub use preparation::{CommitLocaleError, PreparationStatus};
-#[cfg(all(feature = "runtime", feature = "diagnostics"))]
+#[cfg(feature = "runtime")]
 pub use progress::ModuleDiagnostic;
 #[cfg(feature = "runtime")]
 pub use progress::{LoadingProgress, LocalizationProgress, LocalizationProgressPlugin};
@@ -210,8 +232,9 @@ pub use state::{LocaleAccess, LocaleAccessMut, Localization};
 pub use status::{ByteSourceError, ModuleError, ModuleFailure, ModuleFailureStage, ModuleStatus};
 #[cfg(feature = "runtime")]
 pub use target_bindings::{
-	LocalizationTarget, LocalizationUpdate, Localized, TargetItem, TargetReadItem,
-	TargetUpdatePhase, UpdateResult,
+	BindingFailed, BindingFailedReader, BindingFailure, BindingGroup, BindingStatus,
+	BindingSummary, LocalizationTarget, LocalizationUpdate, Localized, TargetItem, TargetReadItem,
+	TargetUpdatePhase, UpdateResult, binding_summary,
 };
 
 /// Compatible upstream runtime used by generated accessors; no separate dependency needed.

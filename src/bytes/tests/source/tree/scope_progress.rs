@@ -543,3 +543,95 @@ fn automatic_switch_stays_scheduled_after_removing_the_last_pending_module() {
 		progress.active().locale == "es"
 	});
 }
+
+#[test]
+fn both_observation_types_are_passive_during_preparation_and_after_unload() {
+	use crate::{ModuleStatus, View};
+
+	type State = Localization<Root, Manual>;
+
+	let (mut app, source) = configured();
+	app.add_plugins(LocalizationProgressPlugin::<Root>::new());
+	app.update();
+
+	let state = app.world().resource::<State>();
+	let preview = state.for_locale("es");
+	assert_eq!(
+		preview.status::<View<Presentation>>(),
+		ModuleStatus::Unloaded
+	);
+	assert_eq!(preview.progress::<View<Presentation>>().unloaded, 2);
+	assert_eq!(
+		preview.diagnostics::<View<Presentation>>(),
+		preview.diagnostics::<Presentation>()
+	);
+	assert!(state.preparation_progress::<View<Hud>>().is_none());
+	assert!(state.preparation_diagnostics::<Hud>().is_none());
+	app.update();
+	assert_eq!(source.count(), 0);
+
+	app.world_mut().resource_mut::<State>().load::<Hud>();
+	pump(&mut app, |_| source.count() == 1);
+	source.release::<Hud>("en", 0);
+	pump(&mut app, |world| world.contains_resource::<Hud>());
+	app.world_mut().resource_mut::<State>().prepare_locale("es");
+	pump(&mut app, |_| source.count() == 2);
+	let state = app.world().resource::<State>();
+	assert_eq!(state.status::<View<Hud>>(), ModuleStatus::Ready);
+	assert_eq!(state.progress::<View<Presentation>>().available, 1);
+	assert_eq!(
+		state
+			.preparation_progress::<View<Presentation>>()
+			.unwrap()
+			.loading,
+		1
+	);
+	assert_eq!(
+		state.for_locale("es").status::<Hud>(),
+		ModuleStatus::Loading
+	);
+
+	source.fail::<Hud>("es", 0);
+	pump(&mut app, |world| {
+		matches!(
+			world.resource::<State>().preparation_status(),
+			PreparationStatus::Failed(_)
+		)
+	});
+	let state = app.world().resource::<State>();
+	let preview = state.for_locale("es");
+	let diagnostics = state.preparation_diagnostics::<View<Hud>>().unwrap();
+	assert_eq!(diagnostics, preview.diagnostics::<Hud>());
+	assert_eq!(diagnostics, preview.diagnostics::<View<Hud>>());
+	assert!(matches!(diagnostics[0].status, ModuleStatus::Failed(_)));
+	assert!(!diagnostics[0].usable);
+	assert_eq!(
+		state.preparation_progress::<Hud>().unwrap(),
+		preview.progress::<View<Hud>>()
+	);
+	assert!(state.diagnostics::<View<Hud>>()[0].usable);
+	assert_eq!(state.diagnostics::<Hud>(), state.diagnostics::<View<Hud>>());
+	assert_eq!(
+		app.world()
+			.resource::<LocalizationProgress<Root>>()
+			.preparation()
+			.unwrap()
+			.failed,
+		1
+	);
+
+	let mut state = app.world_mut().resource_mut::<State>();
+	state.cancel_preparation();
+	state.unload::<Hud>();
+	app.update();
+	let state = app.world().resource::<State>();
+	assert_eq!(state.status::<View<Hud>>(), ModuleStatus::Unloaded);
+	assert_eq!(
+		state.for_locale("es").status::<View<Hud>>(),
+		ModuleStatus::Unloaded
+	);
+	assert_eq!(state.progress::<Presentation>().unloaded, 2);
+	assert!(!state.diagnostics::<View<Hud>>()[0].usable);
+	assert!(state.preparation_diagnostics::<View<Hud>>().is_none());
+	assert_eq!(source.count(), 2);
+}

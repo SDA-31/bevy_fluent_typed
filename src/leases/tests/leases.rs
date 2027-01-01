@@ -155,7 +155,7 @@ fn dropping_before_first_publication_performs_no_io_or_implicit_binding_load() {
 	}));
 	app.world_mut().spawn((
 		Text::default(),
-		Localized::<Text, TestCatalog>::new(|catalog| catalog.0.clone()),
+		Localized::<Text, TestCatalog>::new(|catalog| Ok(catalog.0.clone())),
 	));
 	let lease = app
 		.world_mut()

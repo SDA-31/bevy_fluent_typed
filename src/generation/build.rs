@@ -1,11 +1,11 @@
 //! The only source emitter that knows both generator and Bevy runtime APIs.
-use super::{navigation, provider, scopes};
+use super::{checked, commands, navigation, provider, scopes};
 
 use fluent_typed_codegen::{
-	BuildError, CatalogBuildOptions, Extension, Scope, Settings,
+	BuildError, CatalogBuildOptions, CatalogSchema, Extension, Scope, Settings,
 	syn::{Item, ItemStruct, ItemUse, parse_quote},
 };
-use std::{path::Path, process::ExitCode};
+use std::{error::Error, path::Path, process::ExitCode};
 
 /// Build-time typed-syntax adapter emitting Bevy providers and borrowed navigation.
 /// Generation remains an explicit build.rs operation, separate from translations macro expansion.
@@ -55,10 +55,15 @@ impl Extension for BevyExtension {
 
 	fn root_items(&self, metadata: &[Scope]) -> Vec<Item> {
 		let mut items = scopes::implementations(metadata);
+		items.extend(commands::implementations(metadata));
 		items.push(provider::manifest());
 		items.push(provider::implementation(metadata));
 		items.push(navigation::implementation(metadata));
 		items
+	}
+
+	fn schema_items(&self, schema: &CatalogSchema<'_>) -> Result<Vec<Item>, Box<dyn Error>> {
+		Ok(vec![checked::implementation(schema)])
 	}
 }
 

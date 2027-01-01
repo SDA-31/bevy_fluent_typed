@@ -504,6 +504,7 @@ fn missing_file_reports_one_typed_attempt_and_recovers() {
 					locale,
 					path,
 					error,
+					..
 				} = update
 				{
 					assert_eq!(*locale, Some("ja"));
@@ -618,7 +619,9 @@ fn manual_constructors_wait_for_explicit_demand_and_clear_bindings_on_unload() {
 			.world_mut()
 			.spawn((
 				Text("old".into()),
-				Localized::<Text, _>::new(|catalog: &TestCatalog| catalog.0.clone()),
+				Localized::<Text, _>::new(|catalog: &crate::View<'_, TestCatalog>| {
+					Ok(catalog.0.clone())
+				}),
 			))
 			.id();
 		app.finish();
@@ -1292,4 +1295,23 @@ fn automatic_file_switch_reports_a_single_authoritative_rejection() {
 
 		assert_eq!(state.locale(), "ja");
 	}
+}
+
+#[test]
+fn manifest_refuses_both_kinds_of_byte_fallback_before_reading() {
+	fn unexpected(_: &'static str, _: &'static str) -> std::future::Ready<Result<Vec<u8>, String>> {
+		panic!("registration must not invoke the loader")
+	}
+
+	let source = || LocalizationPlugin::<TestCatalog>::new(manifest());
+	assert_eq!(
+		source().with_fallback_loader(unexpected).unwrap_err(),
+		crate::LoaderRegistrationError::Manifest,
+	);
+	assert_eq!(
+		source()
+			.with_fallback_loader_for::<TestCatalog>(unexpected)
+			.unwrap_err(),
+		crate::LoaderRegistrationError::Manifest,
+	);
 }

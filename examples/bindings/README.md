@@ -109,8 +109,9 @@ and removal do not trigger a separate localization repair. Loading and language-
 
 The program runs without a window, GPU or font assets. `App::run()` drives
 the demo. Systems in `Last` check the updated text, accessibility nodes and
-binding lifetimes after `PostUpdate`. With `Option<PassiveCatalog<Items>>` the
-inventory can detect when the catalog unloads without keeping it loaded. The
+binding lifetimes after `PostUpdate`. The inventory checks
+`language.status::<View<Items>>()` to detect release of the checked catalog.
+Only a separate request for a complete catalog would publish `Res<Items>`. The
 [process test](tests/bindings.rs) runs the automatic scenario under both policies
 with a deadline.
 

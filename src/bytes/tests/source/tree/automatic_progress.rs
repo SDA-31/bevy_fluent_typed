@@ -25,7 +25,7 @@ fn spans_leases_and_pins_share_recursive_progress_through_automatic_switching() 
 		.spawn((
 			TextSpan::default(),
 			ChildOf(parent),
-			Localized::<TextSpan, Hud>::new(|hud| hud.0.to_string()),
+			Localized::<TextSpan, Hud>::new(|hud| Ok(hud.0.to_string())),
 		))
 		.id();
 	let lease = app

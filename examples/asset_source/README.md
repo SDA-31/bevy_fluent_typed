@@ -75,6 +75,8 @@ Leave the build dependency unchanged.
 
 Each virtual file supplies a complete module. A missing requested file
 produces a failed attempt even if the source contains another locale's file.
+For packs outside the compiled language list or a mix of complete and
+partial sources, see the [custom byte loader](../../GUIDE.md#install-an-external-language).
 
 ## Verification
 

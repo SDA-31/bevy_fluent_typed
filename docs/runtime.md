@@ -12,12 +12,29 @@ leaves, or the whole `Translations` tree. Loading a scope requests all its leave
 Use `LocalizationPlugin::<texts::Translations>::new(texts::manifest())` for the
 usual automatic path. The generated manifest uses the configuration from the
 build. For bundled modules, use `texts::embed_manifest!()` instead. Both
-forms work without the optional TOML parser. With no consumers, manual pins
-or leases, no FTL modules are read or parsed.
-A scope requests complete FTL leaves, not individual messages. Creating an
+forms work without the optional TOML parser. In Lazy with no consumers,
+manual pins or leases, no FTL modules are read or parsed.
+A scope requests whole FTL files. Creating an
 unattached `Msg` or binding, inspecting the world, or navigating a controller
 view is passive. Lazy also supports optional manual pins; Full has no
 `load` or `unload` methods.
+
+### Which result does the consumer need?
+
+For a generated catalog, each file can serve two kinds of consumer.
+
+| Consumer | Required result | Passive inspection |
+| --- | --- | --- |
+| `Res<Hud>`, navigation through `modules()`, or a manual resource pin | Complete HUD | `state.status::<Hud>()` |
+| `Localized<Text, Hud>` | Checked messages, possibly from an explicitly accepted partial file | `state.status::<View<Hud>>()` |
+
+Reading `modules()` never creates demand. In Lazy, a label alone does not
+request a full resource. A complete response can serve both consumers with
+one read and one parse. If the first accepted file is incomplete, a label
+can display its working messages while a full reader waits for a later
+source. [Choose a source policy](#accept-an-incomplete-translation) for each
+loader. For handwritten providers that accept only complete snapshots,
+both queries share the same result.
 
 ### Registration conflicts
 
@@ -64,7 +81,7 @@ commands.spawn((
 ));
 ```
 
-In `Lazy`, every inserted `Localized<Text, Scope>` requests and retains its scope.
+In `Lazy`, every inserted `Localized<Text, Scope>` requests its checked view.
 Removing the last binding releases that demand. Other bindings, native resource
 consumers on 0.18–0.20 and helper-registered consumers on 0.16.1 and 0.17 keep
 overlapping scopes loaded. No explicit screen-entry or screen-exit loading calls
@@ -497,6 +514,10 @@ or Manual also retries failed active and prepared leaves while keeping its manua
 pin. Repeating `set_locale` retries failures in that requested language without
 pinning scopes or reloading already-ready active leaves.
 
+For a label, check `status::<View<Scope>>()` and then the component's
+[binding status](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/bindings.md#inspect-a-label).
+A usable module can still return a formatting error for one message.
+
 `ModuleStatus::Failed(failure)` and the corresponding
 `CatalogUpdate::Rejected.error` share one `ModuleFailure`. Copies compare
 equal. Two attempts remain distinct even when their text matches. Inspect
@@ -608,31 +629,35 @@ waits for a menu animation before confirming the switch. Both use `App::run()`.
 
 ### Optional module details
 
-Enable the default-off `diagnostics` feature only when you need individual
-module paths, attempt errors or snapshot availability:
-
-```toml
-bevy_fluent_typed = { version = "0.6.0", features = ["diagnostics"] }
-```
-
-Keep the build dependency unchanged. During explicit inspection:
+All backends include these queries. With `localization` borrowed from the
+controller, compare a resource, its labels and a pending language switch.
 
 ```rust,ignore
-let modules = localization.diagnostics::<texts::presentation::Hud>();
-let target_modules = localization.preparation_diagnostics::<texts::presentation::Hud>();
+use bevy_fluent_typed::View;
+use texts::presentation::Hud;
+
+let resources = localization.diagnostics::<Hud>();
+let labels = localization.diagnostics::<View<Hud>>();
+let target = localization.preparation_diagnostics::<View<Hud>>();
+let english = localization.for_locale(texts::Locale::En).diagnostics::<View<Hud>>();
 ```
 
-`diagnostics::<Scope>()` is also available on `ModuleStore`. Each call collects
-sorted `ModuleDiagnostic` values with `path`, `status` and `usable`, including
-unrequested schema leaves; target inspection returns `None` without preparation.
-The queries neither request nor retain parsed catalogs. Detailed lists and their
-error copies are collected only when requested, never by the registered progress
-publisher, even with the feature enabled. Counter scans borrow attempt states.
-Typed `PreparationStatus::Failed` still retains the first target failure for commit
-readiness. The `diagnostics` feature does not activate native tracking; use
-`LocalizationProgressPlugin<Scope>` when a native view is needed. Counters and typed
-preparation readiness require no optional feature. Details add no dependencies
-and start no logging.
+`diagnostics` returns sorted `ModuleDiagnostic` entries with `path`, `status`
+and `usable`. Check `usable` after a failed reload to see whether a working
+copy survived. An unrequested path stays `Unloaded`. Groups list all paths,
+including any that failed after a label switched to a fallback.
+
+Use either type argument with `status`, `progress` and `diagnostics`, also
+on `for_locale(locale)`. Both `preparation_progress` and
+`preparation_diagnostics` return `None` outside preparation. Reading these
+values creates no demand. Only full scope types can be pinned or leased.
+
+The native root `LocalizationProgress` counts each requested path once.
+While either required result is outstanding it counts as loading. A path
+is available when all its consumers have usable data, including retained
+copies. In contrast, `progress::<texts::Translations>()` inspects every
+path in the schema for the resource side. To upgrade, drop the `diagnostics`
+Cargo feature and keep the method calls.
 
 ## Navigate from the root or a parent
 
@@ -669,7 +694,7 @@ Register that system with `app.add_systems(Update, inspect_complete)` on Bevy 0.
 ## Bind text without keeping an old translation
 
 A `Localized<Text, Scope>` component stores a closure. The plugin renders it using
-the current resource and updates the selected target when the language, module
+the current checked view and updates the selected target when the language, module
 or message changes. Select `Text`, `Text2d` or `TextSpan` explicitly:
 
 ```rust,ignore
@@ -686,8 +711,8 @@ fn spawn_title(mut commands: Commands) {
 Register `spawn_title` in `Startup`; it is safe to create a binding before its
 module loads. In Lazy, insertion requests the HUD and removal releases that
 binding's demand. Your application owns the usual Bevy UI/camera/font setup.
-Missing or unloaded resources clear bound text, and it
-refreshes when the resource becomes available. Bind to the smallest scope the
+While waiting, the binding shows its placeholder, empty by default. It
+refreshes when a view becomes available. Bind to the smallest scope the
 message uses: a `Localized<Text, Translations>` would wait for the entire tree.
 
 Bindings can be cloned and used in native Bevy 0.19/0.20 scenes; see the
@@ -709,15 +734,36 @@ When another consumer owns the request, you can also render the message
 from a ready snapshot. Reading `modules()` leaves demand unchanged.
 
 ```rust,ignore
-use bevy_fluent_typed::Msg;
+use bevy_fluent_typed::{Msg, View};
+use texts::presentation::Hud;
 
-let message = Msg::new(|hud: &texts::presentation::Hud| hud.msg_title());
-// Or: Msg::<texts::presentation::Hud>::new(|hud| hud.msg_title())
+let message = Msg::new(|hud: &View<'_, Hud>| hud.msg_title());
 
 if let Ok(hud) = localization.modules().presentation().hud() {
-    let text = message.render(hud);
+    match message.render(hud) {
+        Ok(text) => println!("{text}"),
+        Err(error) => eprintln!("{error}"),
+    }
 }
 ```
+
+`Msg::render` returns `Result<String, FormatError>` for a single attempt.
+Use `Msg::render_view` if you already have a checked view. For an automatic
+retry, attach the message to a target. This example needs the Spanish HUD
+from [the earlier setup](#optional-manual-retention).
+
+```rust,ignore
+let label = Localized::<Text, Hud>::from(message)
+    .with_locale(texts::Locale::Es)
+    .with_fallback_locale(texts::Locale::En)
+    .with_placeholder("—");
+commands.spawn((Text::default(), label));
+```
+
+An unavailable primary module or a final formatting error can trigger one
+retry of the whole closure in English. Waiting alone never triggers it.
+The label returns to Spanish after recovery. See [fallback rules](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/bindings.md#choose-a-fallback)
+for handling errors inside a compound message.
 
 Capture owned message arguments, not a translated string or an old module
 snapshot. Replace the binding when captured values change. Editable text drafts
@@ -752,6 +798,34 @@ During loading, `locale()` and native resources still expose the active language
 scopes that follow its language together when they are ready. Separate roots switch
 independently. Keep screens that must switch together under one root.
 Fixed-language bindings retain their chosen translations.
+
+To select a branch independently, queue a generated command. With the
+guide's Spanish HUD, these commands select Spanish for that leaf and give
+the group an English fallback. Neither command requests data by itself.
+
+```rust,ignore
+commands.queue(texts::presentation::Hud::with_locale(texts::Locale::Es));
+commands.queue(texts::Presentation::with_fallback_locale(texts::Locale::En));
+```
+
+Use `Hud::reset_locale()` to resume inheritance. A child overrides the
+nearest parent rule. A group's `locale()` is its base language. Ask each
+leaf for the actual language when formatting numbers. Command names can
+collide with generated child names. For `inventory/load.ftl`, `inv.load()`
+reads the child, `Inventory::_load()` queues a request when passed to
+`commands.queue`, and `Inventory::with_locale(locale).load()` still works.
+See [commands on types and instances](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/multilocale.md#choose-a-language-for-a-branch).
+
+A usable partial file can satisfy the label side of a switch. Missing
+messages are handled during formatting. If the entire module is unavailable,
+every affected label needs an allowed, available fallback for its scope.
+A complete reader requires a full version of each leaf. If its sources
+fail and there is no working copy, the search for a fallback rule starts
+at that leaf and goes up to the root. A permitted fallback must supply a
+complete file. Reading the leaf directly or through its parents gives
+the same published version. `for_locale(locale)` still reports that exact
+language. A separately selected branch can switch while the application
+waits for confirmation of a root change.
 
 Automatic selection runs through `Preparing → CommitPending → Idle` without
 `Ready` or a call to `commit_locale()`. Any phase can pass between observations.
@@ -895,16 +969,35 @@ path, failure and optional locale even if a later attempt already succeeded.
 Use the notification itself when logging a past failure.
 
 ```rust,ignore
-use bevy_fluent_typed::{CatalogUpdate, CatalogUpdateReader};
+use bevy_fluent_typed::{CatalogUpdate, CatalogUpdateReader, View};
 
-fn log_rejections(mut updates: CatalogUpdateReader<texts::Translations>) {
+fn log_hud(mut updates: CatalogUpdateReader<texts::Translations>) {
     for update in updates.read() {
-        if let CatalogUpdate::Rejected { locale, path, error } = update {
-            eprintln!("{locale:?} {path} {:?} {error}", error.stage());
+        if !update.affects::<View<texts::presentation::Hud>>() {
+            continue;
+        }
+
+        match update {
+            CatalogUpdate::Loaded { path, failures, .. } => {
+                println!("{path} loaded after {} failed sources", failures.len());
+            }
+            CatalogUpdate::Rejected { locale, path, error, .. } => {
+                eprintln!("{locale:?} {path} {:?} {error}", error.stage());
+            }
+            _ => {}
         }
     }
 }
 ```
+
+Both variants carry `target` and `failures`. `UpdateTarget::Both` means one
+response served the resource and the view. Separate results use `Module`
+or `View`. `affects::<texts::Presentation>()` filters full resources in the
+group, and `affects::<View<texts::Presentation>>()` filters its labels.
+Each `LoaderFailure` records the one-based registration number in `source`,
+the `error` and its `stage()`. History follows source order and includes
+the final rejection. A saved notification keeps that history after a retry
+or unload.
 
 Automatic switches report each failed load. Manual preparation before
 confirmation reports errors through status alone. After confirmation, if two
@@ -916,8 +1009,8 @@ generates another rejection just because a frame passed.
 `ByteSourceError` and `ModuleFailureStage` are non-exhaustive. When handling
 all notifications, match `Loaded` and `Rejected` explicitly and leave a neutral
 fallback for future variants. See the
-[upgrade guide](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/migrations/migration-0.5.0.md)
-for full handlers and optional Clippy checks.
+[upgrade guide](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/migrations/README.md)
+for the updated patterns.
 
 ## Scheduling and reload guarantees
 
@@ -979,8 +1072,8 @@ will switch to Spanish.
 `from_bytes` checks each `(locale, leaf path, bytes)` tuple immediately. Its
 `ByteSourceError` distinguishes `UnknownLocale`, `UnknownPath` and
 `DuplicateModule` for a repeated locale/path pair. Each case carries `locale`
-and `path`. Partial inputs are valid. A missing buffer becomes
-`ModuleStatus::Failed` only when requested. Parsing validates the FTL.
+and `path`. You may supply a subset of files. A missing buffer fails only
+when requested. The ordinary constructor validates each file strictly.
 The provider's default locale is selected
 initially, unless a `Localization<C>` resource was inserted before the plugin.
 
@@ -1012,6 +1105,71 @@ AssetServer file watching; send `ReloadCatalogs` after source changes.
 See `LocalizationPlugin::from_loader` for cancellation, scheduling and reload
 guarantees.
 
+### Install an external language
+
+Parse the language tag and give the plugin a file for the same generated
+path. This example uses the quickstart's `title` message and selects Argentine
+Spanish before plugin setup. The source contains only that HUD.
+
+```rust,ignore
+use bevy_fluent_typed::{Localization, LocalizationPlugin};
+use texts::{Locale, Translations, presentation::Hud};
+
+let spanish: Locale = "es-AR".parse()?;
+let bytes = std::fs::read("packs/es-AR/presentation/hud.ftl")?;
+let plugin = LocalizationPlugin::<Translations>::from_bytes([
+    (spanish, Hud::PATH, bytes),
+])?;
+app.insert_resource(Localization::<Translations>::new(spanish))
+    .add_plugins(plugin);
+```
+
+Generated `Locale` normalizes tags. `es-ar` and `es-AR` name the same
+language. An external tag uses `Locale::Custom(_)`, while `Locale::iter()`
+still lists only compiled languages. The application tracks installed packs.
+Parsing a tag neither finds files nor adds a language to the manifest.
+Use `from_bytes` or `from_loader` for extra languages. A change to the
+typed message contract still requires a rebuild.
+
+### Accept an incomplete translation
+
+Enable partial acceptance only at sources where you want to keep usable
+messages from an older pack. For retained bytes use `from_bytes_partial`.
+For callbacks, wrap the individual loader in `partial`. Here the application
+supplies three async functions taking `(Locale, &'static str)` and returning
+`Result<Vec<u8>, E>`.
+
+```rust,ignore
+use bevy_fluent_typed::{LocalizationPlugin, partial};
+use texts::{Translations, presentation::Hud};
+
+let plugin = LocalizationPlugin::<Translations>::from_loader(partial(load_pack))
+    .with_fallback_loader_for::<Hud>(load_cached_hud)?
+    .with_fallback_loader(load_shipped)?;
+app.add_plugins(plugin);
+```
+
+For each language and path, the plugin tries applicable sources in order
+until all requested consumers have data or the list is exhausted.
+While a source is pending it waits. After a read or validation error it
+tries the next one. The HUD filter skips unrelated paths. Use a leaf with
+its own parser from the same catalog. Group filters without a parser return
+`LoaderRegistrationError::NoParser`. Adding either kind of loader to
+`new(manifest)` returns `LoaderRegistrationError::Manifest`.
+
+An accepted partial file must have usable messages. The checked view reports
+excluded calls as `FormatError::Excluded`. For example, an older menu might
+translate `play` as “Empezar” and omit `settings`. A button can show “Empezar”
+immediately. A separate `Res<Menu>` reader can receive “Jugar” from a later
+complete source. The missing `settings` call never searches later sources for
+just that key. Use a [language fallback](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/bindings.md#choose-a-fallback)
+on its binding.
+
+If only a complete resource was requested, the first accepted partial file
+is retained for later demand. Until then its view stays `Unloaded`. A failed
+replacement preserves each consumer's own usable version of that language.
+Reloading starts a fresh pass. Unloading drops unpublished candidates.
+
 <a name="without-code-generation"></a>
 
 ## Custom Bevy providers
@@ -1041,6 +1199,35 @@ Register a checked parser with `Module::new_with_error` and supply bytes with
 `from_bytes` or `from_loader`. The example uses `L10nLanguage::new_external`
 to validate a whole language as one module. If you already have a complete
 provider, you can omit the build dependency and the build script.
+
+For a provider that accepts only complete files, keep the defaults for
+`SEPARATE_VIEW` and `assemble_limited`. Add these members to its
+`FluentScope` implementation alongside `Catalog`, `module_paths` and `assemble`.
+
+```rust,ignore
+type Limited = Self;
+type Checked<'a> = &'a Self;
+
+fn checked(&self) -> Self::Checked<'_> {
+    self
+}
+
+fn checked_limited(value: &Self::Limited) -> Self::Checked<'_> {
+    value
+}
+
+fn limit(&self) -> Self::Limited {
+    self.clone()
+}
+```
+
+The [handwritten adapter](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/fluent_typed/src/texts.rs)
+shares an `Arc` on clone. Its `try_hello` returns the original `L10nError`.
+The binding maps that error with `.map_err(Into::into)`. Supplying partial
+bytes to a complete-only parser keeps its existing validation rules.
+The default `FluentCatalog` accepts declared languages only. To support
+other tags, implement `external_view` to return an empty navigation view
+for supported locales without I/O or retention.
 
 Enabling `manifest` adds the generator's runtime manifest API. See the
 [feature table](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/build.md#features)
@@ -1125,12 +1312,10 @@ Ship the complete FTL files for each language.
 
 ## Upgrade an application
 
-For the transition from 0.5.0, start with the
-[0.6.0 migration guide](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/migrations/migration-0.5.0.md).
-Review optional reads, startup dependencies and publication timing even if
-the application still compiles. Use the
-[migration index](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/migrations/README.md)
-for earlier versions.
+Start with the [0.6.0 migration guide](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/migrations/README.md).
+Replace explicit closure arguments such as `&Hud` with `&View<'_, Hud>`,
+handle the result of manual renders and use `..` in notification patterns.
+Review startup dependencies and publication timing.
 
 Keep the default `Lazy` mode for inserted bindings and registered resource
 consumers. Select `Full` to preserve eager loading, for example if existing

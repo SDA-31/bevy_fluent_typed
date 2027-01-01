@@ -83,9 +83,11 @@ pub(crate) struct LocaleSlot<C: FluentCatalog> {
 	pub(crate) data: Option<LocaleData<C>>,
 	requested: HashMap<TypeId, &'static [&'static str]>,
 	leases: LeaseRequests,
-	pub(crate) automatic: Arc<BTreeSet<&'static str>>,
+	pub(crate) retained: BTreeSet<&'static str>,
 	/// Cached union of fixed requests only.
 	pub(crate) fixed: Arc<BTreeSet<&'static str>>,
+	/// Active root counters include selected branches in other languages.
+	observed: Arc<BTreeSet<&'static str>>,
 	/// Physical demand, including following consumers when this slot is active/prepared.
 	pub(crate) desired: Arc<BTreeSet<&'static str>>,
 }
@@ -97,8 +99,9 @@ impl<C: FluentCatalog> LocaleSlot<C> {
 			data,
 			requested: HashMap::new(),
 			leases: LeaseRequests::default(),
-			automatic: Arc::default(),
+			retained: BTreeSet::new(),
 			fixed: Arc::default(),
+			observed: Arc::default(),
 			desired: Arc::default(),
 		}
 	}
@@ -110,7 +113,6 @@ impl<C: FluentCatalog> LocaleSlot<C> {
 			.copied()
 			.chain(self.leases.paths())
 			.flat_map(|paths| paths.iter().copied())
-			.chain(self.automatic.iter().copied())
 			.collect();
 
 		if *self.fixed != next {
@@ -137,25 +139,28 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 			})
 	}
 
-	pub(crate) fn set_fixed_automatic(&mut self, paths: Vec<Arc<BTreeSet<&'static str>>>) {
-		for (slot, paths) in self.fixed.iter_mut().zip(paths) {
-			if slot.automatic == paths {
-				continue;
-			}
-
-			slot.automatic = paths;
-			slot.rebuild();
-			self.fixed_dirty = true;
-			self.views_changed = true;
-		}
-	}
-
 	/// Active physical demand, including fixed owners of the active language.
 	pub(crate) fn progress_desired(&self) -> &Arc<BTreeSet<&'static str>> {
 		self.fixed
 			.iter()
 			.find(|slot| slot.locale == self.locale() && !slot.fixed.is_empty())
-			.map_or(&self.desired, |slot| &slot.desired)
+			.map_or(&self.desired, |slot| &slot.observed)
+	}
+
+	pub(crate) fn ensure_locale(&mut self, locale: C::Locale) -> usize {
+		if let Some(index) = self.fixed.iter().position(|slot| slot.locale == locale) {
+			return index;
+		}
+
+		assert!(
+			C::accepts_locale(locale),
+			"locale must belong to the provider"
+		);
+		let data = (locale != self.locale() && self.prepared_locale() != Some(locale))
+			.then(|| LocaleData::empty(self.store.empty_for(locale)));
+		self.fixed.push(LocaleSlot::new(locale, data));
+		self.fixed_dirty = true;
+		self.fixed.len() - 1
 	}
 
 	pub(crate) fn locale_index(&self, locale: C::Locale) -> usize {
@@ -165,9 +170,9 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 			.expect("locale must belong to the provider")
 	}
 
-	pub(crate) fn locale_store(&self, locale: C::Locale) -> &ModuleStore<C> {
+	pub(crate) fn locale_store(&self, locale: C::Locale) -> Option<&ModuleStore<C>> {
 		if self.locale() == locale {
-			return &self.store;
+			return Some(&self.store);
 		}
 
 		if let Some(target) = self
@@ -175,18 +180,18 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 			.as_deref()
 			.filter(|target| target.locale() == locale)
 		{
-			return &target.store;
+			return Some(&target.store);
 		}
 
-		&self.fixed[self.locale_index(locale)]
-			.data
-			.as_ref()
-			.expect("inactive locale data")
-			.store
+		self.fixed
+			.iter()
+			.find(|slot| slot.locale == locale)
+			.and_then(|slot| slot.data.as_ref())
+			.map(|data| &data.store)
 	}
 
 	pub(crate) fn take_locale(&mut self, locale: C::Locale) -> Option<LocaleData<C>> {
-		let index = self.locale_index(locale);
+		let index = self.ensure_locale(locale);
 		self.fixed_dirty = true;
 		self.views_changed = true;
 		self.fixed[index].data.take()
@@ -194,7 +199,8 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 
 	pub(crate) fn retain_locale(&mut self, mut data: LocaleData<C>) {
 		let index = self.locale_index(data.store.locale());
-		let desired = self.fixed[index].fixed.clone();
+		let slot = &self.fixed[index];
+		let desired = Arc::new(slot.fixed.union(&slot.retained).copied().collect());
 		crate::loading::release_state(&mut data.acquisition(desired));
 		crate::resources::assemble_store(&mut data.store);
 		self.fixed[index].data = Some(data);
@@ -245,7 +251,7 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 	}
 
 	/// Rebuild unions only after demand or role changes; Idle retains the shared sets.
-	fn synchronize_fixed(&mut self) {
+	pub(crate) fn synchronize_fixed(&mut self) {
 		for slot in &mut self.fixed {
 			if slot.leases.has_releases() && slot.leases.release_dropped() {
 				slot.rebuild();
@@ -258,45 +264,59 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 			return;
 		}
 
+		// Releasing the last ordinary pin can leave an exact preview in place.
+		// Its physical reads stay unchanged while its projection must disappear.
+		self.views_changed |= self.requests_changed && self.rules.revision != 0;
 		let active = self.locale();
-		let prepared = self.prepared_locale();
+		let mut reads = self.reads();
+
+		for plan in &reads {
+			self.ensure_locale(plan.locale);
+		}
 
 		for slot in &mut self.fixed {
-			let following = slot.locale == active || prepared == Some(slot.locale);
-			let next = if following && !slot.fixed.is_empty() {
-				Arc::new(
-					self.desired
-						.iter()
-						.chain(slot.fixed.iter())
-						.copied()
-						.collect(),
-				)
-			} else if following {
-				self.desired.clone()
-			} else {
-				slot.fixed.clone()
-			};
+			let plan = reads
+				.iter()
+				.position(|plan| plan.locale == slot.locale)
+				.map(|index| reads.swap_remove(index));
+			let (mut full, view, retained) = plan
+				.map(|plan| (plan.full, plan.view, plan.retained))
+				.unwrap_or_default();
+			full.extend(slot.fixed.iter().copied());
+			slot.retained = retained;
 
-			if slot.desired == next {
-				continue;
+			if slot.locale == active && !slot.fixed.is_empty() {
+				let observed = self.desired.union(&slot.fixed).copied().collect();
+
+				if *slot.observed != observed {
+					slot.observed = Arc::new(observed);
+				}
 			}
 
-			slot.desired = next;
+			let next = full.union(&view).copied().collect();
 
-			if slot.locale == active {
-				self.requests_changed = true;
-			}
-
-			if let Some(target) = self
+			let (store, dirty) = if slot.locale == active {
+				(&mut self.store, &mut self.requests_changed)
+			} else if let Some(target) = self
 				.preparation
 				.as_mut()
 				.filter(|target| target.locale() == slot.locale)
 			{
-				target.requests_changed = true;
+				(&mut target.store, &mut target.requests_changed)
+			} else if let Some(data) = slot.data.as_mut() {
+				(&mut data.store, &mut data.requests_changed)
+			} else {
+				continue;
+			};
+
+			if C::SEPARATE_VIEW && (store.view_demand != view || store.full_demand != full) {
+				store.set_progress_demand(full, view);
+				*dirty = true;
 			}
 
-			if let Some(data) = &mut slot.data {
-				data.requests_changed = true;
+			if *slot.desired != next {
+				slot.desired = Arc::new(next);
+				*dirty = true;
 			}
 		}
 
@@ -316,7 +336,9 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 		let desired = self.fixed[active].desired.clone();
 		let mut state = Acquisition::controller(self);
 		state.desired = desired;
+		let before = state.store.revision;
 		visit(&mut state);
+		let mut changed = before != state.store.revision;
 
 		let target_index = self
 			.prepared_locale()
@@ -327,15 +349,33 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 			let target = self.preparation.as_mut().expect("prepared locale");
 			let mut state = Acquisition::controller(target);
 			state.desired = desired;
+			let before = state.store.revision;
 			visit(&mut state);
-			self.update_publication();
+			changed |= before != state.store.revision;
 		}
 
 		for slot in &mut self.fixed {
 			let Some(data) = &mut slot.data else {
 				continue;
 			};
+			let before = data.store.revision;
 			visit(&mut data.acquisition(slot.desired.clone()));
+			changed |= before != data.store.revision;
 		}
+
+		if changed
+			&& (self.rules.revision != 0
+				|| self
+					.bindings
+					.iter()
+					.any(|binding| binding.fallback.is_some()))
+		{
+			self.fixed_dirty = true;
+			// A newly authorized fallback can be the old active language. Keep
+			// its handles before an automatic transition exchanges the stores.
+			self.synchronize_fixed();
+		}
+
+		self.update_publication();
 	}
 }

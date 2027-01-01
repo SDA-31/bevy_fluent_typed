@@ -17,8 +17,8 @@ impl<T: LocalizationTarget, S: FluentScope> Binding for Localized<T, S> {
 			.run_system_cached(changed_selections::<S, T>)
 			.expect("valid binding ownership query");
 
-		for (entity, locale) in changes {
-			let consumer = crate::demand::acquire_binding::<S>(world, locale);
+		for (entity, locale, fallback) in changes {
+			let consumer = crate::demand::acquire_binding::<S>(world, locale, fallback);
 
 			if let Some(mut state) = world.get_mut::<State<S, T>>(entity) {
 				state.bypass_change_detection().consumer = Some(consumer);
@@ -67,21 +67,22 @@ impl<T: LocalizationTarget, S: FluentScope> Binding for Localized<T, S> {
 	}
 }
 
+type Selection<L> = (Entity, Option<L>, Option<Option<L>>);
+
 /// Changed bindings update demand once; unchanged frames allocate no owner list entries.
 fn changed_selections<S: FluentScope, T: LocalizationTarget>(
 	world: &mut World,
 	mut bindings: Local<SelectionChanges<S, T>>,
-) -> Vec<(Entity, Option<<S::Catalog as crate::FluentCatalog>::Locale>)> {
+) -> Vec<Selection<<S::Catalog as crate::FluentCatalog>::Locale>> {
 	bindings
 		.query
 		.iter(world)
 		.filter(|(_, binding, state)| {
-			state
-				.consumer
-				.as_ref()
-				.is_none_or(|consumer| !consumer.matches_locale::<S::Catalog>(binding.locale))
+			state.consumer.as_ref().is_none_or(|consumer| {
+				!consumer.matches_locale::<S::Catalog>(binding.locale, binding.fallback)
+			})
 		})
-		.map(|(entity, binding, _)| (entity, binding.locale))
+		.map(|(entity, binding, _)| (entity, binding.locale, binding.fallback))
 		.collect()
 }
 

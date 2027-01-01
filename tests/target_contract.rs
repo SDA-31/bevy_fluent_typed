@@ -18,6 +18,20 @@ struct Catalog(String);
 
 impl FluentScope for Catalog {
 	type Catalog = Self;
+	type Limited = Self;
+	type Checked<'a> = &'a Self;
+
+	fn checked(&self) -> &Self {
+		self
+	}
+
+	fn checked_limited(value: &Self) -> &Self {
+		value
+	}
+
+	fn limit(&self) -> Self {
+		self.clone()
+	}
 
 	fn module_paths() -> &'static [&'static str] {
 		&[]
@@ -66,9 +80,9 @@ fn app(policy: CachePolicy) -> App {
 
 fn message(calls: &Arc<AtomicUsize>) -> Msg<Catalog> {
 	let calls = Arc::clone(calls);
-	Msg::new(move |catalog: &Catalog| {
+	Msg::new(move |catalog: &bevy_fluent_typed::View<'_, Catalog>| {
 		calls.fetch_add(1, Ordering::Relaxed);
-		catalog.0.clone()
+		Ok(catalog.0.clone())
 	})
 }
 

@@ -93,11 +93,7 @@ pub(crate) fn check(source: &Path, options: &Options, version: &str, host: &str)
 		serde_json::to_vec_pretty(&graph)?,
 	)?;
 	let mut runtime = dependency_tree(&fixture, "bevy_fluent_typed", &format!("{backend},watch"))?;
-	runtime.extend(dependency_tree(
-		&fixture,
-		"bevy_fluent_typed",
-		&format!("{backend},watch,diagnostics"),
-	)?);
+	runtime.extend(dependency_tree(&fixture, "bevy_fluent_typed", &backend)?);
 	let host = dependency_tree(&fixture, "bevy_fluent_typed", "build")?;
 
 	if host
@@ -183,8 +179,8 @@ pub(crate) fn check(source: &Path, options: &Options, version: &str, host: &str)
 	for features in [
 		format!("{backend},watch"),
 		format!("{backend},manifest,watch"),
-		format!("{backend},watch,diagnostics"),
-		format!("{backend},manifest,watch,diagnostics"),
+		backend.clone(),
+		format!("{backend},manifest"),
 	] {
 		fixture.success(&[
 			"test",

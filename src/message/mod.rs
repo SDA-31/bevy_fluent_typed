@@ -1,6 +1,9 @@
 mod deferred;
+mod view;
 
-pub use deferred::{CatalogUpdate, CatalogUpdateReader, Msg, ReloadCatalogs};
+pub use view::View;
+
+pub use deferred::{CatalogUpdate, CatalogUpdateReader, Msg, ReloadCatalogs, UpdateTarget};
 
 pub(crate) use deferred::MsgIdentity;
 

@@ -53,6 +53,10 @@ Runtime directory/origin may differ from build inputs. Source/default language
 metadata must be compatible with the compiled schema. Paths are validated and
 mapped exactly. Each request reads one complete module for the selected locale.
 If the file is missing, the load fails even if a parent locale is available.
+A binding can explicitly [retry in another language](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/bindings.md#choose-a-fallback).
+For partial files or several sources per language, start with
+[byte loaders](https://github.com/SDA-31/bevy_fluent_typed/blob/main/GUIDE.md#accept-an-incomplete-translation).
+`LocalizationPlugin::new(manifest)` rejects extra loader registrations.
 
 The source owns transport, decompression, caching and change notifications.
 Archive support requires an appropriate reader; a source name is not a built-in

@@ -141,7 +141,6 @@ fn changed_failure_details_do_not_tick_unchanged_loading_counts() {
 			.last_changed(),
 		tick
 	);
-	#[cfg(feature = "diagnostics")]
 	assert_eq!(
 		app.world()
 			.resource::<Localization<Root, Manual>>()

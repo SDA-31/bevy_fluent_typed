@@ -14,8 +14,8 @@ a message to a `Text` entity.
 Localized::<Text, Hud>::new(|hud| hud.msg_title())
 ```
 
-In the default `Lazy` mode, the binding keeps the HUD catalog loaded while attached.
-When the language changes, the plugin updates the same `Text` component.
+In the default `Lazy` mode, the binding keeps a checked view of the HUD while
+attached. The plugin updates the same `Text` component on language changes.
 
 The quickstart uses [fluent_typed_codegen](https://github.com/SDA-31/fluent_typed_codegen)
 to generate `Hud` and `msg_title()` from [Fluent](https://projectfluent.org/) files
@@ -163,9 +163,22 @@ with `title = Listo` and rebuild. To switch at runtime, call
 `localization.set_locale(texts::Locale::Es)` from a system that takes
 `mut localization: ResMut<bevy_fluent_typed::Localization<texts::Translations>>`.
 
-The current language stays active until the requested catalogs are ready.
-If loading fails, the old text stays visible.
+The current language stays active until the switch can complete.
 [Follow one entity through three languages](examples/codegen/README.md).
+
+Inside the binding, `hud` is a `&View<'_, Hud>`. Its `msg_title()` returns
+`Result<String, FormatError>`. To [retry the label in another language](docs/bindings.md#choose-a-fallback)
+and show a placeholder while waiting, replace the binding above with
+
+```rust,ignore
+Localized::<Text, Hud>::new(|hud| hud.msg_title())
+    .with_fallback_locale(texts::Locale::En)
+    .with_placeholder("—")
+```
+
+A system reading `Res<Hud>` requests a complete module separately. It can
+share a complete translation with the binding. A partial translation can
+serve the binding only. See [external language packs](GUIDE.md#install-an-external-language).
 
 In `Lazy` mode, despawning a menu releases its labels' requests. Hiding
 the menu keeps them active. In a language picker, use
@@ -177,7 +190,7 @@ to keep “English” and “Español” visible in their own languages.
 For localized numbers, it's recommended to use [ICU4X](https://docs.rs/icu/) or
 [ICU](https://unicode-org.github.io/icu/userguide/format_parse/).
 Keep the original value in the binding and share formatters through a Bevy
-resource. When the binding runs, choose the formatter for `catalog.locale()`
+resource. When the binding runs, choose the formatter for the leaf's `locale()`
 and pass the formatted string to Fluent.
 
 In the [ICU4X example](examples/icu/README.md#run), switching from English to

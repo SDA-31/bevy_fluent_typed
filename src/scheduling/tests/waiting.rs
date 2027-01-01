@@ -306,6 +306,20 @@ struct OtherCatalog;
 
 impl FluentScope for OtherCatalog {
 	type Catalog = Self;
+	type Limited = Self;
+	type Checked<'a> = &'a Self;
+
+	fn checked(&self) -> &Self {
+		self
+	}
+
+	fn checked_limited(value: &Self) -> &Self {
+		value
+	}
+
+	fn limit(&self) -> Self {
+		self.clone()
+	}
 
 	fn module_paths() -> &'static [&'static str] {
 		&["other.ftl"]

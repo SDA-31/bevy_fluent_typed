@@ -4,7 +4,7 @@ use crate::{Localized, Msg, bindings};
 
 #[test]
 fn deferred_messages_refresh_and_clear_existing_ui_and_world_labels() {
-	let message = Msg::<TestCatalog>::new(|catalog| catalog.0.clone());
+	let message = Msg::<TestCatalog>::new(|catalog| Ok(catalog.0.clone()));
 	let cloned = message.clone();
 	let binding = Localized::<Text, _>::from(message.clone());
 	let mut app = App::new();
@@ -24,7 +24,7 @@ fn deferred_messages_refresh_and_clear_existing_ui_and_world_labels() {
 	app.update();
 	assert_eq!(app.world().get::<Text>(ui).unwrap().0, "es");
 	assert_eq!(app.world().get::<Text2d>(world).unwrap().0, "es");
-	assert_eq!(cloned.render(app.world().resource()), "es");
+	assert_eq!(cloned.render(app.world().resource()).unwrap(), "es");
 	app.world_mut().remove_resource::<TestCatalog>();
 	app.update();
 	assert!(app.world().get::<Text>(ui).unwrap().0.is_empty());
@@ -35,7 +35,7 @@ fn deferred_messages_refresh_and_clear_existing_ui_and_world_labels() {
 fn native_bindings_require_the_selected_target_without_creating_components() {
 	let mut app = App::new();
 	bindings::register::<TestCatalog>(&mut app, false);
-	let binding = Localized::<Text, TestCatalog>::new(|catalog| catalog.0.clone());
+	let binding = Localized::<Text, TestCatalog>::new(|catalog| Ok(catalog.0.clone()));
 	let implicit = app.world_mut().spawn(binding.clone()).id();
 	let ui = app
 		.world_mut()
@@ -44,14 +44,14 @@ fn native_bindings_require_the_selected_target_without_creating_components() {
 	let world = app
 		.world_mut()
 		.spawn((
-			Localized::<Text2d, TestCatalog>::new(|catalog| catalog.0.clone()),
+			Localized::<Text2d, TestCatalog>::new(|catalog| Ok(catalog.0.clone())),
 			Text2d::default(),
 		))
 		.id();
 	let late_world = app
 		.world_mut()
 		.spawn(Localized::<Text2d, TestCatalog>::new(|catalog| {
-			catalog.0.clone()
+			Ok(catalog.0.clone())
 		}))
 		.id();
 	app.world_mut()

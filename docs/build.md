@@ -68,7 +68,8 @@ Applications handle number formatting and plural categories at runtime.
 
 With `fluent-typed` 0.11.0, moving a marked `(Element)` variable or term into a
 select expression can pass generation and runtime validation, then panic when
-the generated accessor formats the message. Keep markers in their original
+the direct accessor formats the message. Use checked views in bindings
+to propagate formatting errors. Keep markers in their original
 order at the top level of each translation. Test the accessor on every
 translation you distribute, including replacements loaded after compilation.
 
@@ -81,7 +82,6 @@ translation you distribute, including replacements loaded after compilation.
 | `build` alone, defaults disabled | Host generation without Bevy |
 | `manifest` with a backend | Read a TOML document explicitly with `parse` or `from_file` |
 | `watch` | Bevy asset-source file watching; does not watch custom byte loaders |
-| `diagnostics` with a backend | Explicit per-module detail queries only; disabled by default, no additional dependencies |
 
 Loading counters and passive per-scope `progress` queries are available with
 every runtime backend, including the minimal byte-source configuration. Native
@@ -90,8 +90,10 @@ tracking is enabled with `LocalizationProgressPlugin<Scope>` through ordinary
 progress plugin, no native view or recurring tracker is installed. Scopes of one
 provider share a dispatcher. Selecting the root includes all registered views;
 a group includes its descendants, and a leaf selects itself. Generated providers
-supply hierarchy metadata automatically. The `diagnostics` feature only enables
-on-demand module details and does not activate tracking.
+supply hierarchy metadata automatically. All backends provide `diagnostics`
+queries for [full resources and checked views](https://github.com/SDA-31/bevy_fluent_typed/blob/main/GUIDE.md#optional-module-details).
+Remove the former `diagnostics` feature from Cargo dependencies and commands.
+Calling a diagnostic method leaves tracking and loading unchanged.
 
 Every backend uses the runtime types from `fluent_typed_codegen`.
 The build script chooses how to generate the typed methods.
@@ -142,6 +144,13 @@ its package-relative location. At startup the plugin maps the directory
 containing the languages to [Bevy's asset root](asset-sources.md#file-paths).
 The application can ship the FTL files without the TOML file.
 
+Generated `Locale::iter()` and `Translations::locales()` list the build-time
+languages. Parse a language tag such as `"es-AR"` into `texts::Locale` for
+an external pack. Match `Locale::Custom(_)` as well as the generated variants.
+Use [byte sources](https://github.com/SDA-31/bevy_fluent_typed/blob/main/GUIDE.md#install-an-external-language)
+to install that language without rebuilding. The application owns its list
+of installed packs. Manifest loading uses the build-time languages.
+
 No generated FTL payload is embedded unless the application
 explicitly invokes `embed_manifest!`, including a declaration such as
 `texts::embed_manifest! { const HUD = presentation::Hud; }`.
@@ -150,12 +159,20 @@ generator; declared constants require no additional import, adapter or conversio
 
 ## Verify a language pack
 
-For partial translations, [export the prepared files](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/cli.md#export-complete-files)
+For translations that inherit entries at build time, [export the prepared files](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/cli.md#export-complete-files)
 before packaging them as assets. `embed_manifest!` includes prepared files
 directly. Ship each locale with a complete FTL file for every module the game may request.
 For example, a request for `es/ui/hud.ftl` reads that file alone. An installed
-`en/ui/hud.ftl` cannot repair a missing Spanish module. Use the typed failure
+`en/ui/hud.ftl` is used only if the application selects English or sets
+an explicit language fallback. Use the typed failure
 stage to tell an unavailable file (`Load`) from invalid text (`Parse`).
+
+Keep exported `# @arg` comments with the translated entries. A conflicting
+type fails strict validation. With [partial acceptance](https://github.com/SDA-31/bevy_fluent_typed/blob/main/GUIDE.md#accept-an-incomplete-translation)
+it can exclude the message and its dependents. Older files without markers
+may still load, but a change of argument type under the same name can go
+undetected. Check the [exported argument types](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/cli.md#argument-types-in-exported-files)
+and rebuild when changing the Rust contract.
 
 From the [asset source example](https://github.com/SDA-31/bevy_fluent_typed/tree/main/examples/asset_source)
 directory, run this headless test to exercise both failures.
@@ -206,7 +223,7 @@ as docs.rs. This includes the runtime, `translations!`, build functions,
 file watching and module diagnostics for Bevy 0.20.
 
 ```sh
-cargo doc --locked --no-deps --features manifest,watch,build,diagnostics --open
+cargo doc --locked --no-deps --features manifest,watch,build --open
 ```
 
 To browse it again, open `target/doc/bevy_fluent_typed/index.html`.

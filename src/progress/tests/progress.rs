@@ -1,9 +1,10 @@
 use crate::bevy::{ecs as bevy_ecs, prelude::*};
 use crate::tests::TestCatalog;
 use crate::{
-	CatalogUpdate, CatalogUpdateReader, FluentScope, Localization, LocalizationPlugin,
-	LocalizationProgress, LocalizationProgressPlugin, Localized, Manual, Module, ModuleFailure,
-	ModuleFailureStage, ModuleStatus, ModuleStore, PreparationStatus, ReloadCatalogs,
+	CatalogUpdate, CatalogUpdateReader, FluentCatalog, FluentScope, Localization,
+	LocalizationPlugin, LocalizationProgress, LocalizationProgressPlugin, Localized, Manual,
+	Module, ModuleFailure, ModuleFailureStage, ModuleStatus, ModuleStore, PreparationStatus,
+	ReloadCatalogs, ScopeRegistration, View,
 };
 use std::{
 	error::Error,
@@ -17,6 +18,20 @@ struct Repeated;
 
 impl FluentScope for Repeated {
 	type Catalog = TestCatalog;
+	type Limited = Self;
+	type Checked<'a> = &'a Self;
+
+	fn checked(&self) -> &Self {
+		self
+	}
+
+	fn checked_limited(value: &Self) -> &Self {
+		value
+	}
+
+	fn limit(&self) -> Self {
+		self.clone()
+	}
 
 	fn module_paths() -> &'static [&'static str] {
 		&["ui.ftl", "unknown.ftl", "ui.ftl"]
@@ -32,6 +47,20 @@ struct Empty;
 
 impl FluentScope for Empty {
 	type Catalog = TestCatalog;
+	type Limited = Self;
+	type Checked<'a> = &'a Self;
+
+	fn checked(&self) -> &Self {
+		self
+	}
+
+	fn checked_limited(value: &Self) -> &Self {
+		value
+	}
+
+	fn limit(&self) -> Self {
+		self.clone()
+	}
 
 	fn module_paths() -> &'static [&'static str] {
 		&[]
@@ -51,7 +80,6 @@ fn inspection_deduplicates_paths_and_does_not_request_unknown_or_empty_scopes() 
 	assert_eq!(progress.unloaded, 2);
 	assert_eq!(progress.ready + progress.loading + progress.failed, 0);
 	assert_eq!(progress.available, 0);
-	#[cfg(feature = "diagnostics")]
 	{
 		let modules = state.diagnostics::<Repeated>();
 		assert_eq!(modules.len(), 2);
@@ -72,7 +100,6 @@ fn inspection_deduplicates_paths_and_does_not_request_unknown_or_empty_scopes() 
 		0
 	);
 	assert_eq!(empty.available, 0);
-	#[cfg(feature = "diagnostics")]
 	assert!(state.diagnostics::<Empty>().is_empty());
 	assert!(state.requested.is_empty());
 	assert!(state.entries.is_empty());
@@ -87,7 +114,6 @@ fn inspection_deduplicates_paths_and_does_not_request_unknown_or_empty_scopes() 
 	assert_eq!(progress.ready, 1);
 	assert_eq!(progress.unloaded, 1);
 	assert_eq!(progress.available, 1);
-	#[cfg(feature = "diagnostics")]
 	{
 		let modules = state.diagnostics::<Repeated>();
 		assert!(modules[0].usable);
@@ -144,6 +170,8 @@ fn debug_does_not_call_loaders_or_formatters_or_expose_buffers() {
 	let bytes = b"sensitive content\xff".to_vec();
 	let exposed = format!("{bytes:?}");
 	let event = CatalogUpdate::<TestCatalog>::Rejected {
+		target: crate::UpdateTarget::Module,
+		failures: std::sync::Arc::default(),
 		locale: Some("es"),
 		path: "ui.ftl".into(),
 		error: ModuleFailure::new(
@@ -192,6 +220,7 @@ fn same_message_retries_retain_distinct_causes_in_progress_and_rejections() {
 					locale,
 					path,
 					error,
+					..
 				} = event
 				{
 					records
@@ -343,7 +372,6 @@ fn failed_reload_diagnostics_keep_errors_and_last_good_availability_until_unload
 		};
 		assert_eq!(error.to_string(), expected);
 
-		#[cfg(feature = "diagnostics")]
 		{
 			let modules = state.diagnostics::<TestCatalog>();
 			assert_eq!(modules[0].path, "ui.ftl");
@@ -351,21 +379,30 @@ fn failed_reload_diagnostics_keep_errors_and_last_good_availability_until_unload
 			assert!(modules[0].usable);
 		}
 		assert_eq!(state.modules().get::<TestCatalog>().unwrap().0, "first");
+		assert_eq!(
+			state.status::<View<TestCatalog>>(),
+			state.status::<TestCatalog>()
+		);
+		assert_eq!(state.progress::<View<TestCatalog>>(), progress);
+		assert_eq!(
+			state.diagnostics::<View<TestCatalog>>(),
+			state.diagnostics::<TestCatalog>()
+		);
 	}
 
 	app.world_mut()
 		.resource_mut::<Localization<TestCatalog, Manual>>()
 		.unload::<TestCatalog>();
 	app.update();
-	let progress = app
-		.world()
-		.resource::<Localization<TestCatalog, Manual>>()
-		.progress::<TestCatalog>();
+	let state = app.world().resource::<Localization<TestCatalog, Manual>>();
+	let progress = state.progress::<TestCatalog>();
+	assert_eq!(state.status::<View<TestCatalog>>(), ModuleStatus::Unloaded);
+	assert_eq!(state.progress::<View<TestCatalog>>(), progress);
+	assert!(!state.diagnostics::<View<TestCatalog>>()[0].usable);
 	assert_eq!(progress.total, 1);
 	assert_eq!(progress.unloaded, 1);
 	assert_eq!(progress.failed, 0);
 	assert_eq!(progress.available, 0);
-	#[cfg(feature = "diagnostics")]
 	assert!(
 		!app.world()
 			.resource::<Localization<TestCatalog, Manual>>()
@@ -374,7 +411,6 @@ fn failed_reload_diagnostics_keep_errors_and_last_good_availability_until_unload
 	);
 }
 
-#[cfg(feature = "diagnostics")]
 #[test]
 fn a_passive_diagnostic_observer_neither_starts_nor_retains_requests() {
 	use std::sync::atomic::{AtomicUsize, Ordering};
@@ -393,6 +429,11 @@ fn a_passive_diagnostic_observer_neither_starts_nor_retains_requests() {
 		if observe {
 			app.add_systems(Update, |state: Res<State>| {
 				let _ = state.diagnostics::<TestCatalog>();
+				let _ = state.status::<View<TestCatalog>>();
+				let _ = state.progress::<View<TestCatalog>>();
+				let _ = state.for_locale("es").diagnostics::<View<TestCatalog>>();
+				let _ = state.preparation_progress::<View<TestCatalog>>();
+				let _ = state.preparation_diagnostics::<View<TestCatalog>>();
 			});
 		}
 
@@ -410,4 +451,241 @@ fn a_passive_diagnostic_observer_neither_starts_nor_retains_requests() {
 		pump(&mut app, |world| !world.contains_resource::<TestCatalog>());
 		assert_eq!(calls.load(Ordering::Relaxed), 1);
 	}
+}
+
+#[derive(Resource, Clone)]
+struct Split;
+
+impl FluentScope for Split {
+	const SEPARATE_VIEW: bool = true;
+
+	type Catalog = Self;
+	type Limited = Self;
+	type Checked<'a> = &'a Self;
+
+	fn checked(&self) -> &Self {
+		self
+	}
+
+	fn checked_limited(value: &Self) -> &Self {
+		value
+	}
+
+	fn limit(&self) -> Self {
+		self.clone()
+	}
+
+	fn module_paths() -> &'static [&'static str] {
+		&["menu.ftl"]
+	}
+
+	fn assemble(store: &ModuleStore<Self>) -> Option<Self> {
+		store.get::<Self>().ok().cloned()
+	}
+}
+
+impl FluentCatalog for Split {
+	type Locale = &'static str;
+	type Modules<'a> = ();
+
+	fn locales() -> &'static [Self::Locale] {
+		&["es"]
+	}
+
+	fn external_view<'a>(locale: Self::Locale) -> Option<Self::Modules<'a>> {
+		(locale == "fr").then_some(())
+	}
+
+	fn default_locale() -> Self::Locale {
+		"es"
+	}
+
+	fn modules() -> Vec<Module<Self>> {
+		vec![Module::new::<Self>("menu.ftl", |_, _| Ok(Self))]
+	}
+
+	fn scopes() -> Vec<ScopeRegistration<Self>> {
+		vec![ScopeRegistration::new::<Self>()]
+	}
+
+	fn view(_: &ModuleStore<Self>) -> Self::Modules<'_> {}
+}
+
+fn insert_view(store: &mut ModuleStore<Split>) {
+	store.revision += 1;
+	store.limited.insert(
+		store.leaves["menu.ftl"],
+		crate::scope::ReadyScope {
+			value: Arc::new(Split),
+			signature: vec![("menu.ftl", store.revision)],
+			revision: store.revision,
+		},
+	);
+	store.set_view_status("menu.ftl", ModuleStatus::Ready);
+}
+
+#[test]
+fn independent_attempts_and_working_copies_are_visible_without_demand() {
+	let mut state = Localization::<Split, Manual>::default();
+	let slots = state.fixed.len();
+	let external = state.for_locale("fr");
+	assert_eq!(external.status::<View<Split>>(), ModuleStatus::Unloaded);
+	assert_eq!(external.progress::<View<Split>>().unloaded, 1);
+	assert_eq!(
+		external.diagnostics::<View<Split>>(),
+		external.diagnostics::<Split>()
+	);
+	assert_eq!(external.diagnostics::<View<Split>>()[0].path, "menu.ftl");
+	assert_eq!(state.fixed.len(), slots);
+	assert!(state.preparation_progress::<View<Split>>().is_none());
+	assert!(state.preparation_diagnostics::<View<Split>>().is_none());
+
+	insert_view(&mut state.store);
+	let error = ModuleStatus::Failed(ModuleFailure::new(ModuleFailureStage::Load, "offline"));
+	state.store.set_view_status("menu.ftl", error.clone());
+	assert_eq!(state.status::<Split>(), ModuleStatus::Unloaded);
+	assert_eq!(state.progress::<Split>().available, 0);
+	assert_eq!(state.status::<View<Split>>(), error);
+	assert_eq!(state.progress::<View<Split>>().failed, 1);
+	assert_eq!(state.progress::<View<Split>>().available, 1);
+	assert_eq!(
+		state.for_locale("es").diagnostics::<View<Split>>(),
+		state.diagnostics::<View<Split>>()
+	);
+	assert!(state.diagnostics::<View<Split>>()[0].usable);
+
+	state.prepare_locale("fr");
+	let target = &mut state.preparation.as_mut().unwrap().store;
+	target.insert_leaf("menu.ftl", Arc::new(Split));
+	target.set_view_status("menu.ftl", error.clone());
+	let target = state.for_locale("fr");
+	assert_eq!(target.status::<Split>(), ModuleStatus::Ready);
+	assert_eq!(target.status::<View<Split>>(), error);
+	assert_eq!(target.progress::<View<Split>>().available, 0);
+	assert_eq!(target.progress::<Split>().available, 1);
+	assert_eq!(
+		state.preparation_progress::<View<Split>>(),
+		Some(target.progress::<View<Split>>())
+	);
+	assert_eq!(
+		state.preparation_diagnostics::<View<Split>>(),
+		Some(target.diagnostics::<View<Split>>())
+	);
+	assert_eq!(
+		state.preparation_progress::<Split>(),
+		Some(target.progress::<Split>())
+	);
+	assert!(state.desired().is_empty());
+	assert!(state.entries.is_empty());
+	assert!(!state.store.progress_version.enabled());
+}
+
+#[test]
+fn native_subscription_counts_both_sides_once_and_tracks_changes_with_stable_paths() {
+	type Controller = Localization<Split, Manual>;
+	type Progress = LocalizationProgress<Split>;
+	let mut app = App::new();
+	app.add_plugins((
+		MinimalPlugins,
+		LocalizationPlugin::<Split, Manual>::from_loader(
+			|_, _| -> std::future::Ready<Result<Vec<u8>, String>> {
+				panic!("observer started I/O")
+			},
+		),
+		LocalizationProgressPlugin::<Split>::new(),
+	));
+	let world = app.world_mut();
+	assert_eq!(world.resource::<Progress>().active().total, 0);
+	assert_eq!(world.resource::<Controller>().progress::<Split>().total, 1);
+	let mut state = world.resource_mut::<Controller>();
+	state.load::<Split>();
+	let paths = Split::module_paths()
+		.iter()
+		.copied()
+		.collect::<std::collections::BTreeSet<_>>();
+	state
+		.store
+		.set_progress_demand(paths.clone(), paths.clone());
+	insert_view(&mut state.store);
+	state.store.set_status("menu.ftl", ModuleStatus::Loading);
+	crate::progress::publish::<Split, Manual>(world);
+	let counts = world.resource::<Progress>().active();
+	assert_eq!(counts.total, 1);
+	assert_eq!(counts.loading, 1);
+	assert_eq!(counts.available, 0);
+
+	let failed = ModuleStatus::Failed(ModuleFailure::new(ModuleFailureStage::Load, "offline"));
+	world
+		.resource_mut::<Controller>()
+		.store
+		.set_view_status("menu.ftl", failed.clone());
+	crate::progress::publish::<Split, Manual>(world);
+	assert_eq!(world.resource::<Progress>().active().loading, 1);
+	world
+		.resource_mut::<Controller>()
+		.store
+		.set_status("menu.ftl", failed);
+	crate::progress::publish::<Split, Manual>(world);
+	let counts = world.resource::<Progress>().active();
+	assert_eq!(counts.failed, 1);
+	assert_eq!(counts.available, 0);
+
+	world
+		.resource_mut::<Controller>()
+		.store
+		.insert_leaf("menu.ftl", Arc::new(Split));
+	crate::progress::publish::<Split, Manual>(world);
+	let counts = world.resource::<Progress>().active();
+	assert_eq!(counts.failed, 1);
+	assert_eq!(counts.available, 1);
+
+	world
+		.resource_mut::<Controller>()
+		.store
+		.set_progress_demand(paths.clone(), Default::default());
+	crate::progress::publish::<Split, Manual>(world);
+	assert_eq!(world.resource::<Progress>().active().ready, 1);
+	world
+		.resource_mut::<Controller>()
+		.store
+		.set_progress_demand(Default::default(), paths.clone());
+	crate::progress::publish::<Split, Manual>(world);
+	assert_eq!(world.resource::<Progress>().active().failed, 1);
+
+	world
+		.resource_mut::<Controller>()
+		.store
+		.set_view_status("menu.ftl", ModuleStatus::Ready);
+	crate::progress::publish::<Split, Manual>(world);
+	let counts = world.resource::<Progress>().active();
+	assert_eq!(counts.ready, 1);
+	assert_eq!(counts.available, 1);
+
+	let mut state = world.resource_mut::<Controller>();
+	state.store.limited.clear();
+	state.store.revision += 1;
+	crate::progress::publish::<Split, Manual>(world);
+	assert_eq!(world.resource::<Progress>().active().available, 0);
+
+	let mut state = world.resource_mut::<Controller>();
+	state.prepare_locale("fr");
+	let target = &mut state.preparation.as_mut().unwrap().store;
+	target.set_progress_demand(paths.clone(), paths);
+	insert_view(target);
+	target.set_status("menu.ftl", ModuleStatus::Loading);
+	crate::progress::publish::<Split, Manual>(world);
+	let counts = world.resource::<Progress>().preparation().unwrap();
+	assert_eq!(counts.locale, "fr");
+	assert_eq!(counts.total, 1);
+	assert_eq!(counts.loading, 1);
+	assert_eq!(counts.available, 0);
+
+	let mut state = world.resource_mut::<Controller>();
+	let target = &mut state.preparation.as_mut().unwrap().store;
+	target.insert_leaf("menu.ftl", Arc::new(Split));
+	crate::progress::publish::<Split, Manual>(world);
+	let counts = world.resource::<Progress>().preparation().unwrap();
+	assert_eq!(counts.ready, 1);
+	assert_eq!(counts.available, 1);
+	assert_eq!(world.resource::<Progress>().active().available, 0);
 }

@@ -22,6 +22,8 @@ If you misspell `$name`, the last valid text stays visible until you fix the fil
 
 Run the same application without `--watch` to see the label in English, Spanish
 and Russian. The application exits after the last language.
+`hud_ready` checks `language.status::<View<Hud>>()` because the label
+requests a checked view independently of any complete resource.
 
 ```sh
 cargo run --locked --manifest-path examples/live_reload/Cargo.toml
@@ -48,8 +50,19 @@ even if you changed `default-language` for `--watch`. It reads
 `Translations → Presentation → Hud` at startup, then switches to Spanish.
 The HUD resource and the existing label both change.
 
-Rebuild to pick up file edits in this binary. For Bevy 0.16.1 or 0.17, use the
-[startup helper](../../GUIDE.md#older-bevy-backends) to register `show_hud`.
+Rebuild to pick up file edits in this binary.
+
+On [Bevy 0.16.1 and 0.17](../../GUIDE.md#older-bevy-backends), import
+`bevy_fluent_typed::LocalizationAppExt` and register both catalog readers
+with the helpers below. The startup system releases the full catalog after
+it runs. The label keeps a checked view, while `switch_language` needs
+its own `Res<Hud>` for the next language.
+
+```rust
+app.add_localized_startup_systems(show_hud)
+    .add_localized_systems(Last, switch_language);
+```
+
 On 0.16.1, use `EventWriter<AppExit>` in place of `MessageWriter<AppExit>`
 in both binaries.
 

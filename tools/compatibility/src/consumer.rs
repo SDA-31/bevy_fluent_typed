@@ -11,6 +11,12 @@ use texts::{Translations, presentation::Hud};
 const HANDLERS: &str = r#"
 fn observe(_: Option<PassiveCatalog<Hud>>) {}
 
+fn checked(hud: &Hud) -> Result<String, FormatError> {
+    let message = Msg::new(|view: &View<'_, Hud>| view.msg_title());
+    let _binding = Localized::<Text, _>::from(message.clone());
+    message.render(hud)
+}
+
 fn update(event: &CatalogUpdate<Translations>) {
     if let CatalogUpdate::Rejected { error, .. } = event {
         eprintln!("{error}");
@@ -37,7 +43,9 @@ fn main() {
 
 pub(crate) fn check(fixture: &Fixture<'_>, scenes: bool) -> Result<()> {
 	let mut modifiers = vec![
-		"Localized::<Text, Hud>::new(|_| String::new()).with_locale(texts::Locale::Es)",
+		"Localized::<Text, Hud>::new(|_| Ok(String::new())).with_locale(texts::Locale::Es)",
+		"Localized::<Text, Hud>::new(|hud| hud.msg_title()).with_fallback_locale(texts::Locale::Es)",
+		"Localized::<Text, Hud>::new(|hud| hud.msg_title()).with_placeholder(\"—\")",
 		"LocalizationPlugin::<Translations>::new(texts::manifest()).with_cache_policy(CachePolicy::None)",
 		"ScopeRegistration::<Translations>::new::<Hud>().with_parent::<texts::Presentation>()",
 	];
@@ -54,6 +62,30 @@ pub(crate) fn check(fixture: &Fixture<'_>, scenes: bool) -> Result<()> {
 		.collect::<String>();
 	let valid = format!("{HANDLERS}\nfn configured() {{ {used} }}");
 	probe(fixture, &valid, None)?;
+	probe(
+		fixture,
+		"fn main() { let _ = Msg::<Hud>::new(|hud: &Hud| Ok(hud.msg_title())); }",
+		Some(("E0631", 1)),
+	)?;
+	probe(
+		fixture,
+		"fn main() { let _ = Msg::<Hud>::new(|view| { let _: &Hud = view; view.msg_title() }); }",
+		Some(("E0308", 1)),
+	)?;
+	probe(
+		fixture,
+		"fn main() { let _ = Msg::<Hud>::new(|view| { let _ = view.dsc_title().owner(); view.msg_title() }); }",
+		Some(("E0599", 1)),
+	)?;
+	probe(
+		fixture,
+		r#"fn foreign<S: FluentScope>(plugin: LocalizationPlugin<Translations>) {
+    let _ = plugin.with_fallback_loader_for::<S>(|_, _| async { Ok::<_, String>(Vec::<u8>::new()) });
+}
+
+fn main() {}"#,
+		Some(("E0271", 1)),
+	)?;
 	probe(
 		fixture,
 		r#"fn main() { let _ = LocalizationManifest::parse("", "localization.toml"); }"#,

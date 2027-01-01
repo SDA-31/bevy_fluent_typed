@@ -1,6 +1,7 @@
 use super::{
 	deferred::{self, Deferred},
 	parallel::{MIN_FORMATTING_BINDINGS, MIN_REPAIR_BINDINGS, should_parallelize},
+	selection::{Language, Policy, Route},
 	state::State,
 };
 use crate::bevy::{
@@ -70,9 +71,10 @@ pub(super) fn unregister<S: FluentScope, T: LocalizationTarget>(world: &mut Worl
 
 /// Catalog snapshot and invalidation clocks shared by one complete query pass.
 struct Refresh<'a, S: FluentScope> {
+	policy: &'a Policy<Language<S>>,
 	snapshots: &'a Option<Arc<Vec<LocaleSnapshot<S>>>>,
 	stamp: Option<SnapshotStamp>,
-	catalog: &'a Option<S>,
+	catalog: &'a Option<S::Limited>,
 	changed: bool,
 	sources_changed: bool,
 	previous: u64,
@@ -86,7 +88,18 @@ impl<S: FluentScope> Refresh<'_, S> {
 		binding: &Localized<T, S>,
 		state: &State<S, T>,
 	) -> bool {
-		!state.current(&binding.message, self.previous) || state.locale != binding.locale
+		!state.current(&binding.message, self.previous)
+			|| state.locale != binding.locale
+			|| state.placeholder != binding.placeholder
+			|| state
+				.route
+				.as_ref()
+				.is_none_or(|old| self.route(binding).changed(old, state.backup.is_some()))
+	}
+
+	fn route<T: LocalizationTarget>(&self, binding: &Localized<T, S>) -> Route<Language<S>> {
+		self.policy
+			.route(binding, self.snapshots.as_deref().map(Vec::as_slice))
 	}
 
 	/// Unvisited rows stay invalidated until consumed; clean rows need no lookup
@@ -104,7 +117,7 @@ impl<S: FluentScope> Refresh<'_, S> {
 	fn selected<T: LocalizationTarget>(
 		&self,
 		binding: &Localized<T, S>,
-	) -> Option<(&S, SnapshotStamp)> {
+	) -> Option<(&S::Limited, SnapshotStamp)> {
 		match binding.locale {
 			None => self.catalog.as_ref().zip(self.stamp),
 			Some(locale) => self
@@ -137,7 +150,8 @@ fn needs_update<S: FluentScope, T: LocalizationTarget>(
 	let changed = invalidated || state.pending;
 	let update =
 		LocalizationUpdate::cached(changed, "").observe(State::observed(state), frame.this_run);
-	let needed = T::needs_update(data, &update);
+	let needed = T::needs_update(data, &update)
+		|| binding.requested.is_none() && state.observed_result.is_some();
 
 	// A predicate can suspend work across catalog changes. Keep the old visit
 	// until that invalidation is handled, so a later pass uses the latest value.
@@ -165,7 +179,48 @@ fn update<S: FluentScope, T: LocalizationTarget, const CACHE: bool>(
 	let invalidated = frame.binding_changed(binding, state)
 		|| frame.sources_changed && state.snapshot != snapshot;
 	state.pending |= invalidated;
-	let render = || selected.map_or_else(String::new, |(scope, _)| binding.message.render(scope));
+	let route = frame.route(binding);
+	if invalidated {
+		state.prepared = None;
+	}
+
+	if !state.pending
+		&& binding.requested.is_none()
+		&& let Some(outcome) = state.observed_result.clone()
+	{
+		let update = LocalizationUpdate::cached(false, "").observe(observed, this_run);
+		if !T::needs_update(&data, &update) {
+			state.pass = current;
+			return (
+				None,
+				Some(Deferred {
+					entity,
+					locale: binding.locale,
+					snapshot,
+					message: binding.message.identity(),
+					changed: false,
+					text: None,
+					read: true,
+					applied: true,
+					direct: true,
+					outcome: Some(outcome),
+					route: Some(route),
+				}),
+			);
+		}
+	}
+
+	let captured = std::cell::Cell::new(None);
+	let render = || {
+		let (text, outcome) = route.format(
+			&binding.message,
+			selected.map(|(scope, _)| scope),
+			frame.snapshots.as_deref().map(Vec::as_slice),
+			&binding.placeholder,
+		);
+		captured.set(Some(outcome));
+		text
+	};
 
 	let fresh = (CACHE && (invalidated || state.text.is_none())).then(render);
 
@@ -182,19 +237,40 @@ fn update<S: FluentScope, T: LocalizationTarget, const CACHE: bool>(
 	let result = T::update(data, &mut context);
 	context.prepare_cache();
 	let read = context.was_read();
-	let deferred = match result {
-		UpdateResult::Done => None,
-		UpdateResult::Deferred => Some(Deferred {
-			entity,
-			locale: binding.locale,
-			snapshot,
-			message: binding.message.identity(),
-			changed: state.pending,
-			text: context.into_owned(),
-			read,
-			applied: false,
-		}),
-	};
+	let mut outcome = captured.take().or_else(|| state.prepared.take());
+
+	if CACHE && !read {
+		state.prepared = outcome.clone();
+	}
+
+	if outcome.is_none() && binding.requested.is_none() && !invalidated {
+		outcome = state.observed_result.clone();
+	}
+	let direct = matches!(result, UpdateResult::Done);
+	let publish = read
+		&& outcome.as_ref().is_some_and(|outcome| {
+			binding.requested != Some(outcome.requested)
+				|| binding.status != outcome.status
+				|| state.backup.as_ref().map(|(l, _)| *l) != outcome.retain
+		});
+	let deferred = (!direct || publish).then(|| Deferred {
+		entity,
+		locale: binding.locale,
+		snapshot,
+		message: binding.message.identity(),
+		changed: state.pending,
+		text: if direct { None } else { context.into_owned() },
+		read,
+		applied: direct,
+		direct,
+		outcome,
+		route: Some(route.clone()),
+	});
+
+	state.route = Some(route);
+	if state.placeholder != binding.placeholder {
+		state.placeholder.clone_from(&binding.placeholder);
+	}
 
 	if read && matches!(result, UpdateResult::Done) {
 		state.pending = false;
@@ -251,7 +327,7 @@ fn refresh_bindings<S: FluentScope, T: LocalizationTarget, const CACHE: bool>(
 	mut commands: Commands,
 ) {
 	// Resource entities can also occur in user Data. End that resource borrow first.
-	let (catalog, changed, snapshots, sources_changed, stamp) = {
+	let (catalog, changed, snapshots, sources_changed, stamp, policy) = {
 		let (resource, snapshots) = params.p0();
 		let changed = versions.active.is_some() != resource.is_some()
 			|| resource.as_ref().is_some_and(|value| value.is_changed());
@@ -262,14 +338,31 @@ fn refresh_bindings<S: FluentScope, T: LocalizationTarget, const CACHE: bool>(
 		let sources_changed = versions.active != stamp || versions.fixed != fixed;
 		versions.active = stamp;
 		versions.fixed = fixed;
+		let policy = Policy::new::<S>(snapshots.as_deref());
+		let selected = snapshots.as_ref().and_then(|table| table.selected.clone());
 		let snapshots = snapshots.map(|table| table.ready.clone());
-		(
-			resource.as_deref().cloned(),
-			changed,
-			snapshots,
-			sources_changed,
-			stamp,
-		)
+		if S::SEPARATE_VIEW {
+			let selected = selected.as_ref();
+			let stamp = selected.map(|row| row.stamp);
+			let catalog = selected.map(|row| row.value.clone());
+			(
+				catalog,
+				sources_changed,
+				snapshots,
+				sources_changed,
+				stamp,
+				policy,
+			)
+		} else {
+			(
+				resource.as_deref().map(S::limit),
+				changed,
+				snapshots,
+				sources_changed,
+				stamp,
+				policy,
+			)
+		}
 	};
 
 	let mut bindings = params.p1();
@@ -282,6 +375,7 @@ fn refresh_bindings<S: FluentScope, T: LocalizationTarget, const CACHE: bool>(
 	let this_run = ticks.this_run().get();
 
 	let frame = Refresh {
+		policy: &policy,
 		snapshots: &snapshots,
 		stamp,
 		catalog: &catalog,

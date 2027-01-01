@@ -33,7 +33,7 @@ fn ui_and_world_spans_follow_catalog_lifetime_without_becoming_roots() {
 	let observed = calls.clone();
 	let binding = Localized::<TextSpan, TestCatalog>::new(move |catalog| {
 		observed.fetch_add(1, Ordering::Relaxed);
-		catalog.0.clone()
+		Ok(catalog.0.clone())
 	});
 
 	let plugin = LocalizationPlugin::<TestCatalog, Manual>::from_bytes([
@@ -93,7 +93,7 @@ fn ui_and_world_spans_follow_catalog_lifetime_without_becoming_roots() {
 	app.world_mut()
 		.entity_mut(spans[0])
 		.insert(Localized::<TextSpan, TestCatalog>::new(|catalog| {
-			format!("new {}", catalog.0)
+			Ok(format!("new {}", catalog.0))
 		}));
 	pump(&mut app, Some("new Spanish"), &spans[..1]);
 	assert_eq!(app.world().get::<TextSpan>(spans[1]).unwrap().0, "Spanish");
@@ -115,12 +115,12 @@ fn automatic_spans_and_manual_pins_retain_and_release_independently() {
 			.unwrap();
 	let mut app = App::new();
 	app.add_plugins((MinimalPlugins, plugin));
-	let binding = Localized::<TextSpan, TestCatalog>::new(|catalog| catalog.0.clone());
+	let binding = Localized::<TextSpan, TestCatalog>::new(|catalog| Ok(catalog.0.clone()));
 	let root = app
 		.world_mut()
 		.spawn((
 			Text::default(),
-			Localized::<Text, TestCatalog>::new(|catalog| catalog.0.clone()),
+			Localized::<Text, TestCatalog>::new(|catalog| Ok(catalog.0.clone())),
 		))
 		.id();
 	let span = app
@@ -177,7 +177,7 @@ fn failed_switch_keeps_active_span_and_diagnostics_until_explicit_retry() {
 			ChildOf(parent),
 			Localized::<TextSpan, TestCatalog>::new(move |catalog| {
 				observed.fetch_add(1, Ordering::Relaxed);
-				catalog.0.clone()
+				Ok(catalog.0.clone())
 			}),
 		))
 		.id();
@@ -198,7 +198,6 @@ fn failed_switch_keeps_active_span_and_diagnostics_until_explicit_retry() {
 		app.world().resource::<Localization<TestCatalog>>().locale(),
 		"ja"
 	);
-	#[cfg(feature = "diagnostics")]
 	{
 		let progress = app
 			.world()

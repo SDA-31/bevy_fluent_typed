@@ -7,6 +7,8 @@ For application setup, follow the
 
 ```sh
 cargo test --locked --manifest-path tests/consumer/Cargo.toml
+cargo test --locked --manifest-path tests/consumer/Cargo.toml --test catalog external::
+cargo test --locked --manifest-path tests/consumer/Cargo.toml --features parser --test catalog external::
 ```
 
 This package tests a renamed dependency, `localization_runtime`, in both
@@ -15,6 +17,12 @@ Cargo dependency sections. For application code, start with the
 
 - [catalog.rs](catalog.rs): discovered languages, source metadata, embedded and
   external parsing, deferred messages and include-scope isolation.
+- [catalog/external.rs](catalog/external.rs) uses a separate [menu schema](external/localization.toml)
+  and controlled responses for external languages. See the
+  [older pack walkthrough](../../examples/codegen/README.md#recover-an-older-language-pack)
+  for the expected fallback report and recovery.
+- [catalog/bindings.rs](catalog/bindings.rs) exercises shared messages,
+  checked view lifetime and loader registration.
 - [catalog/contracts.rs](catalog/contracts.rs): strict key, argument and reference
   validation in both engine-free and Bevy-generated catalogs.
 - [catalog/macros.rs](catalog/macros.rs): renamed dependencies, caller-name
@@ -29,7 +37,8 @@ Cargo dependency sections. For application code, start with the
 - [catalog/reload.rs](catalog/reload.rs): real filesystem watching, rejection,
   recovery and per-frame resource/`Text`/`Text2d` consistency.
 - [catalog/plurals.rs](catalog/plurals.rs): application-owned ICU formatting,
-  deferred decimal/plural arguments, visible precision and native Fluent selectors.
+  deferred decimal/plural arguments, visible precision, native Fluent selectors
+  and reformatting on a fallback to an external language.
 - [raw_catalog.rs](raw_catalog.rs): engine-free generated output included at the
   crate root; that scope is intentionally distinct from the other targets.
 

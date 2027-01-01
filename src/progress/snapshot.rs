@@ -1,5 +1,7 @@
 //! Loading counts without collecting per-module details or requesting data.
-use crate::{FluentCatalog, ModuleStatus, ModuleStore};
+use crate::observation::Attempt;
+use crate::{FluentCatalog, ModuleStatus, ModuleStore, Observation};
+use std::collections::BTreeSet;
 
 /// Latest attempts and usable snapshots across unique logical module paths.
 ///
@@ -10,7 +12,7 @@ use crate::{FluentCatalog, ModuleStatus, ModuleStore};
 /// counts current physical demand instead.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoadingProgress<L> {
-	/// Compiled locale represented by this snapshot.
+	/// Selected locale represented by this snapshot.
 	pub locale: L,
 	/// Number of unique logical modules being inspected.
 	pub total: usize,
@@ -26,34 +28,79 @@ pub struct LoadingProgress<L> {
 	pub available: usize,
 }
 
-pub(crate) fn inspect<C: FluentCatalog>(
-	store: &ModuleStore<C>,
-	paths: impl ExactSizeIterator<Item = &'static str>,
+impl<L> LoadingProgress<L> {
+	fn empty(locale: L, total: usize) -> Self {
+		Self {
+			locale,
+			total,
+			ready: 0,
+			loading: 0,
+			failed: 0,
+			unloaded: 0,
+			available: 0,
+		}
+	}
+
+	fn record(&mut self, attempt: Attempt<'_>) {
+		match attempt.status {
+			ModuleStatus::Ready => self.ready += 1,
+			ModuleStatus::Loading => self.loading += 1,
+			ModuleStatus::Failed(_) => self.failed += 1,
+			ModuleStatus::Unloaded => self.unloaded += 1,
+		}
+
+		self.available += usize::from(attempt.usable);
+	}
+}
+
+/// Passive scope queries always cover the whole schema, even for a new locale.
+pub(crate) fn inspect<C: FluentCatalog, S: Observation<C>>(
+	store: Option<&ModuleStore<C>>,
+	locale: C::Locale,
 ) -> LoadingProgress<C::Locale> {
-	let mut progress = LoadingProgress {
-		locale: store.locale,
-		total: paths.len(),
-		ready: 0,
-		loading: 0,
-		failed: 0,
-		unloaded: 0,
-		available: 0,
+	let paths: BTreeSet<_> = S::paths().iter().copied().collect();
+	let mut progress = LoadingProgress::empty(locale, paths.len());
+
+	let Some(store) = store else {
+		progress.unloaded = progress.total;
+		return progress;
 	};
 
 	for path in paths {
-		let usable = store
-			.leaves
-			.get(path)
-			.is_some_and(|id| store.values.contains_key(id));
+		progress.record(store.attempt(path, S::VIEW));
+	}
 
-		match store.states.get(path) {
-			Some(ModuleStatus::Ready) => progress.ready += 1,
-			Some(ModuleStatus::Loading) => progress.loading += 1,
-			Some(ModuleStatus::Failed(_)) => progress.failed += 1,
-			Some(ModuleStatus::Unloaded) | None => progress.unloaded += 1,
+	progress
+}
+
+/// Native subscriptions count a path once across all its consumers.
+pub(super) fn aggregate<C: FluentCatalog>(
+	store: &ModuleStore<C>,
+	paths: &BTreeSet<&'static str>,
+) -> LoadingProgress<C::Locale> {
+	let mut progress = LoadingProgress::empty(store.locale, paths.len());
+
+	for path in paths {
+		let view = C::SEPARATE_VIEW && store.view_demand.contains(path);
+		let mut attempt = store.attempt(path, view);
+
+		if view && store.full_demand.contains(path) {
+			let full = store.attempt(path, false);
+			attempt.usable &= full.usable;
+			// A terminal error on one side does not finish the other side's I/O.
+			attempt.status = match (attempt.status, full.status) {
+				(ModuleStatus::Loading, _) | (_, ModuleStatus::Loading) => &ModuleStatus::Loading,
+				(failed @ ModuleStatus::Failed(_), _) | (_, failed @ ModuleStatus::Failed(_)) => {
+					failed
+				}
+				(ModuleStatus::Unloaded, _) | (_, ModuleStatus::Unloaded) => {
+					&ModuleStatus::Unloaded
+				}
+				(ModuleStatus::Ready, ModuleStatus::Ready) => &ModuleStatus::Ready,
+			};
 		}
 
-		progress.available += usize::from(usable);
+		progress.record(attempt);
 	}
 
 	progress

@@ -43,7 +43,7 @@ fn cache_policy_covers_child_scopes_and_keeps_other_providers_independent() {
 			Text::default(),
 			Localized::<Text, Hud>::new(move |hud| {
 				observed.fetch_add(1, Ordering::Relaxed);
-				hud.0.as_str().to_owned()
+				Ok(hud.0.as_str().to_owned())
 			}),
 		))
 		.id();
@@ -54,7 +54,7 @@ fn cache_policy_covers_child_scopes_and_keeps_other_providers_independent() {
 			Text::default(),
 			Localized::<Text, TestCatalog>::new(move |catalog| {
 				observed.fetch_add(1, Ordering::Relaxed);
-				catalog.0.clone()
+				Ok(catalog.0.clone())
 			}),
 		))
 		.id();
@@ -96,7 +96,7 @@ fn uncached_plugin_adopts_bindings_inserted_before_configuration() {
 			Text::default(),
 			Localized::<Text, TestCatalog>::new(move |catalog| {
 				observed.fetch_add(1, Ordering::Relaxed);
-				catalog.0.clone()
+				Ok(catalog.0.clone())
 			}),
 		))
 		.id();

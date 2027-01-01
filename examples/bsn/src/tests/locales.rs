@@ -1,11 +1,11 @@
 //! Fixed-language BSN bindings share catalogs and keep their selection across scene conversion.
-use super::{Interface, native, pump, reload, test_app, texts};
+use super::{Interface, native, pump, reload, test_app, texts, view_status};
 use bevy::{
 	a11y::AccessibilityNode,
 	prelude::{AccessibleLabel, Entity, Text, Text2d, TextSpan, World, bsn},
 	scene::WorldSceneExt,
 };
-use bevy_fluent_typed::{Localization, Localized, Msg};
+use bevy_fluent_typed::{Localization, Localized, ModuleStatus, Msg, View};
 
 fn starts_with(world: &World, entity: Entity, prefix: &str) -> bool {
 	world
@@ -17,9 +17,8 @@ fn fixed_ready(world: &World) -> bool {
 	world
 		.resource::<Localization<texts::Translations>>()
 		.for_locale(texts::Locale::Es)
-		.presentation()
-		.hud()
-		.is_ok()
+		.status::<View<Interface>>()
+		== ModuleStatus::Ready
 }
 
 #[test]
@@ -27,13 +26,25 @@ fn fixed_bsn_language_and_generated_navigation_share_the_provider() {
 	let (mut app, _) = test_app();
 	let message = Msg::<Interface>::new(|hud| hud.msg_hello("Ada"));
 	let manual = message.clone();
+	// The navigation check needs a complete HUD in addition to the bound view.
+	app.world_mut()
+		.resource_mut::<Localization<texts::Translations>>()
+		.for_locale_mut(texts::Locale::Es)
+		.load::<Interface>();
 	let entity = app
 		.world_mut()
 		.spawn_scene(native::fixed_scene(message, texts::Locale::Es))
 		.unwrap()
 		.id();
 
-	pump(&mut app, |world| starts_with(world, entity, "Hola"));
+	pump(&mut app, |world| {
+		starts_with(world, entity, "Hola")
+			&& world
+				.resource::<Localization<texts::Translations>>()
+				.for_locale(texts::Locale::Es)
+				.status::<Interface>()
+				== ModuleStatus::Ready
+	});
 
 	let localization = app.world().resource::<Localization<texts::Translations>>();
 	let hud = localization
@@ -49,7 +60,10 @@ fn fixed_bsn_language_and_generated_navigation_share_the_provider() {
 		.unwrap();
 
 	assert!(std::ptr::eq(hud, direct));
-	assert!(manual.render(hud).starts_with("Hola"));
+	assert_eq!(
+		manual.render(hud).unwrap(),
+		app.world().get::<Text>(entity).unwrap().0
+	);
 	assert_eq!(localization.locale(), texts::Locale::En);
 	assert!(!app.world().contains_resource::<Interface>());
 }
@@ -97,7 +111,7 @@ fn fixed_scene_keeps_its_language_during_switch_reload_and_release() {
 	pump(&mut app, |world| !fixed_ready(world));
 
 	assert!(starts_with(app.world(), following, "Привет"));
-	assert!(app.world().contains_resource::<Interface>());
+	assert_eq!(view_status(app.world()), ModuleStatus::Ready);
 }
 
 #[test]

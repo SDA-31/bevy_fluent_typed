@@ -1,12 +1,10 @@
 //! Run once without a GPU, or use --watch and edit this example's FTL files.
 mod console;
 
-use bevy_fluent_typed::bevy::{
-	app::ScheduleRunnerPlugin, asset::AssetPlugin,
-	ecs::schedule::common_conditions::resource_exists_and_changed, prelude::*,
-};
+use bevy_fluent_typed::bevy::{app::ScheduleRunnerPlugin, asset::AssetPlugin, prelude::*};
 use bevy_fluent_typed::{
-	FluentCatalog, Localization, LocalizationManifest, LocalizationPlugin, Localized,
+	FluentCatalog, Localization, LocalizationManifest, LocalizationPlugin, Localized, ModuleStatus,
+	View,
 };
 use std::{path::Path, time::Duration};
 use texts::{Translations, presentation::Hud};
@@ -42,10 +40,7 @@ fn main() -> Result<AppExit, String> {
 		app.insert_resource(Localization::<Translations>::new(
 			Translations::locales()[0],
 		))
-		.add_systems(
-			Last,
-			console::next_language.run_if(resource_exists_and_changed::<Hud>),
-		)
+		.add_systems(Last, console::next_language.run_if(hud_ready))
 		.add_systems(Update, console::report_failure);
 	}
 
@@ -53,6 +48,10 @@ fn main() -> Result<AppExit, String> {
 		.add_systems(Startup, spawn_label);
 
 	Ok(app.run())
+}
+
+fn hud_ready(language: Res<Localization<Translations>>) -> bool {
+	language.status::<View<Hud>>() == ModuleStatus::Ready
 }
 
 fn spawn_label(mut commands: Commands) {

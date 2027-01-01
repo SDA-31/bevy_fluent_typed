@@ -1,8 +1,9 @@
 //! World-owned consumer demand, independent of controller and catalog lifetimes.
 use crate::bevy::{ecs as bevy_ecs, prelude::*};
+use crate::state::BindingOwner;
 use crate::{FluentCatalog, FluentScope, LoadingMode, Localization};
 use std::{
-	any::TypeId,
+	any::{Any, TypeId},
 	collections::{BTreeSet, HashMap},
 	sync::{
 		Arc, Weak,
@@ -10,23 +11,26 @@ use std::{
 	},
 };
 
-/// Lifetime token for one automatically retained scope.
-/// Release and Drop are idempotent; a shared dirty flag invalidates provider unions.
+/// Preserve the identity of the requesting scope and its language policy until
+/// preparation and fallback have been resolved. Only physical reads are merged.
 pub(crate) struct Consumer {
 	root: TypeId,
-	locale: Option<usize>,
+	binding: Option<Box<dyn Any + Send + Sync>>,
 	paths: &'static [&'static str],
 	active: AtomicBool,
 	dirty: Arc<AtomicBool>,
 }
 
 impl Consumer {
-	/// Compare a binding's selection with the token's compiled catalog locale.
-	pub(crate) fn matches_locale<C: FluentCatalog>(&self, locale: Option<C::Locale>) -> bool {
-		match self.locale {
-			Some(index) => locale.is_some_and(|locale| C::locales().get(index) == Some(&locale)),
-			None => locale.is_none(),
-		}
+	pub(crate) fn matches_locale<C: FluentCatalog>(
+		&self,
+		locale: Option<C::Locale>,
+		fallback: Option<Option<C::Locale>>,
+	) -> bool {
+		self.binding
+			.as_ref()
+			.and_then(|owner| owner.downcast_ref::<BindingOwner<C::Locale>>())
+			.is_some_and(|owner| owner.locale == locale && owner.fallback == fallback)
 	}
 
 	pub(crate) fn release(&self) {
@@ -42,14 +46,17 @@ impl Drop for Consumer {
 	}
 }
 
-/// World-owned weak registry of active consumer tokens.
-/// Cached per-provider leaf unions rebuild only after ownership changes, without
-/// extending system or entity lifetimes.
+#[derive(PartialEq, Eq, Hash)]
+struct Selection {
+	scope: TypeId,
+	locale: Option<Arc<str>>,
+	fallback: Option<Option<Arc<str>>>,
+}
+
 #[derive(Resource, Default)]
 struct Demands {
 	consumers: Vec<Weak<Consumer>>,
-	paths: HashMap<(TypeId, Option<usize>), Arc<BTreeSet<&'static str>>>,
-	bindings: HashMap<(TypeId, Option<usize>), Weak<Consumer>>,
+	bindings: HashMap<Selection, Weak<Consumer>>,
 	dirty: Arc<AtomicBool>,
 	revision: u64,
 }
@@ -60,56 +67,50 @@ impl Demands {
 			return;
 		}
 
-		let mut paths: HashMap<(TypeId, Option<usize>), BTreeSet<&'static str>> = HashMap::new();
 		self.consumers.retain(|owner| {
-			let Some(owner) = owner.upgrade() else {
-				return false;
-			};
-
-			if !owner.active.load(Ordering::Acquire) {
-				return false;
-			}
-
-			paths
-				.entry((owner.root, owner.locale))
-				.or_default()
-				.extend(owner.paths.iter().copied());
-			true
+			owner
+				.upgrade()
+				.is_some_and(|owner| owner.active.load(Ordering::Acquire))
 		});
-		self.paths = paths
-			.into_iter()
-			.map(|(root, paths)| (root, Arc::new(paths)))
-			.collect();
-		self.revision += 1;
+		self.bindings.retain(|_, owner| owner.strong_count() != 0);
+		self.revision = self.revision.wrapping_add(1);
+	}
+
+	fn acquire<S: FluentScope>(
+		&mut self,
+		binding: Option<Box<dyn Any + Send + Sync>>,
+	) -> Arc<Consumer> {
+		let consumer = Arc::new(Consumer {
+			root: TypeId::of::<S::Catalog>(),
+			binding,
+			paths: S::module_paths(),
+			active: AtomicBool::new(true),
+			dirty: self.dirty.clone(),
+		});
+		self.consumers.push(Arc::downgrade(&consumer));
+		self.dirty.store(true, Ordering::Release);
+		consumer
 	}
 }
 
 pub(crate) fn acquire<S: FluentScope>(world: &mut World) -> Arc<Consumer> {
 	world.init_resource::<Demands>();
-	let mut demands = world.resource_mut::<Demands>();
-	let consumer = Arc::new(Consumer {
-		root: TypeId::of::<S::Catalog>(),
-		locale: None,
-		paths: S::module_paths(),
-		active: AtomicBool::new(true),
-		dirty: demands.dirty.clone(),
-	});
-	demands.consumers.push(Arc::downgrade(&consumer));
-	demands.dirty.store(true, Ordering::Release);
-	consumer
+	world.resource_mut::<Demands>().acquire::<S>(None)
 }
+
+type Locale<S> = <<S as FluentScope>::Catalog as FluentCatalog>::Locale;
 
 pub(crate) fn acquire_binding<S: FluentScope>(
 	world: &mut World,
-	locale: Option<<S::Catalog as FluentCatalog>::Locale>,
+	locale: Option<Locale<S>>,
+	fallback: Option<Option<Locale<S>>>,
 ) -> Arc<Consumer> {
-	let locale = locale.map(|selected| {
-		<S::Catalog as FluentCatalog>::locales()
-			.iter()
-			.position(|locale| *locale == selected)
-			.expect("compiled locale")
-	});
-	let key = (TypeId::of::<S>(), locale);
+	let tag = |lang: Locale<S>| Arc::<str>::from(lang.as_ref());
+	let key = Selection {
+		scope: TypeId::of::<S>(),
+		locale: locale.map(tag),
+		fallback: fallback.map(|rule| rule.map(tag)),
+	};
 	world.init_resource::<Demands>();
 
 	if let Some(consumer) = world
@@ -122,26 +123,19 @@ pub(crate) fn acquire_binding<S: FluentScope>(
 	}
 
 	let mut demands = world.resource_mut::<Demands>();
-	let consumer = Arc::new(Consumer {
-		root: TypeId::of::<S::Catalog>(),
-		locale,
+	let owner = BindingOwner {
+		scope: key.scope,
 		paths: S::module_paths(),
-		active: AtomicBool::new(true),
-		dirty: demands.dirty.clone(),
-	});
-	demands.consumers.push(Arc::downgrade(&consumer));
+		locale,
+		fallback,
+	};
+	let consumer = demands.acquire::<S>(Some(Box::new(owner)));
 	demands.bindings.insert(key, Arc::downgrade(&consumer));
-	demands.dirty.store(true, Ordering::Release);
 	consumer
 }
 
 pub(crate) fn synchronize<C: FluentCatalog, M: LoadingMode>(world: &mut World) {
 	world.flush();
-
-	if !M::AUTOMATIC && !M::FULL {
-		return;
-	}
-
 	crate::bindings::synchronize_consumers::<C>(world);
 
 	let Some(mut demands) = world.get_resource_mut::<Demands>() else {
@@ -155,25 +149,45 @@ pub(crate) fn synchronize<C: FluentCatalog, M: LoadingMode>(world: &mut World) {
 		return;
 	}
 
-	let paths = world
+	let mut selectors = Vec::new();
+	let mut resources = BTreeSet::new();
+	let mut automatic = BTreeSet::new();
+
+	for owner in world
 		.resource::<Demands>()
-		.paths
-		.get(&(TypeId::of::<C>(), None))
-		.cloned()
-		.unwrap_or_default();
-	let fixed = C::locales()
+		.consumers
 		.iter()
-		.enumerate()
-		.map(|(index, _)| {
-			world
-				.resource::<Demands>()
-				.paths
-				.get(&(TypeId::of::<C>(), Some(index)))
-				.cloned()
-				.unwrap_or_default()
-		})
-		.collect::<Vec<_>>();
-	let mut localization = world.resource_mut::<Localization<C, M>>();
-	localization.set_automatic(paths, revision);
-	localization.set_fixed_automatic(fixed);
+		.filter_map(Weak::upgrade)
+	{
+		if owner.root != TypeId::of::<C>() || !owner.active.load(Ordering::Acquire) {
+			continue;
+		}
+
+		if let Some(binding) = owner
+			.binding
+			.as_ref()
+			.and_then(|value| value.downcast_ref::<BindingOwner<C::Locale>>())
+		{
+			selectors.push(*binding);
+
+			if M::AUTOMATIC && binding.locale.is_none() {
+				automatic.extend(binding.paths.iter().copied());
+			}
+		} else if M::AUTOMATIC {
+			resources.extend(owner.paths.iter().copied());
+			automatic.extend(owner.paths.iter().copied());
+		}
+	}
+
+	let mut state = world.resource_mut::<Localization<C, M>>();
+
+	if state.bindings != selectors || state.following_resources != resources {
+		state.bindings = selectors;
+		state.following_resources = resources;
+		state.requests_changed = true;
+		state.fixed_dirty = true;
+		state.views_changed = true;
+	}
+
+	state.set_automatic(Arc::new(automatic), revision);
 }

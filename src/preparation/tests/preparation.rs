@@ -58,7 +58,7 @@ fn exercise_bytes<M: LoadingMode>() {
 		.world_mut()
 		.spawn((
 			Text::default(),
-			Localized::<Text, TestCatalog>::new(|catalog| catalog.0.clone()),
+			Localized::<Text, TestCatalog>::new(|catalog| Ok(catalog.0.clone())),
 		))
 		.id();
 	let calls = Arc::new(AtomicUsize::new(0));
@@ -454,6 +454,20 @@ struct SecondCatalog(String);
 
 impl crate::FluentScope for SecondCatalog {
 	type Catalog = Self;
+	type Limited = Self;
+	type Checked<'a> = &'a Self;
+
+	fn checked(&self) -> &Self {
+		self
+	}
+
+	fn checked_limited(value: &Self) -> &Self {
+		value
+	}
+
+	fn limit(&self) -> Self {
+		self.clone()
+	}
 
 	fn module_paths() -> &'static [&'static str] {
 		&["ui.ftl"]

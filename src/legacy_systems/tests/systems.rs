@@ -45,7 +45,7 @@ fn setup(_: Res<TestCatalog>, mut commands: Commands, mut observed: ResMut<Obser
 	observed.setups += 1;
 	commands.spawn((
 		Text::default(),
-		Localized::<Text, TestCatalog>::new(|catalog| catalog.0.clone()),
+		Localized::<Text, TestCatalog>::new(|catalog| Ok(catalog.0.clone())),
 	));
 }
 

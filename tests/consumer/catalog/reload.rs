@@ -138,6 +138,10 @@ fn watched_modules_publish_independently_and_failed_locale_switch_keeps_active_s
 	))
 	.init_resource::<Outcomes>()
 	.add_systems(PreUpdate, record.after(LocalizationSystems::Publish));
+	// Check complete resources and bound text independently after each file event.
+	app.world_mut()
+		.resource_mut::<Localization<Translations>>()
+		.load::<Translations>();
 	app.world_mut().spawn((
 		Text::default(),
 		Localized::<Text, Translations>::new(|catalog| catalog.presentation().hud().msg_title()),
@@ -338,4 +342,190 @@ fn first_parse_failure_retains_the_generated_error_after_retry() {
 	assert_eq!(cause.utf8_error().unwrap().valid_up_to(), 8);
 	assert_eq!(app.world().resource::<Outcomes>().failures.len(), 1);
 	assert_eq!(calls.load(Ordering::Relaxed), 2);
+}
+
+#[track_caller]
+fn advance(app: &mut App, ready: impl Fn(&World) -> bool) {
+	let deadline = Instant::now() + Duration::from_secs(15);
+
+	loop {
+		app.update();
+
+		if ready(app.world()) {
+			return;
+		}
+
+		assert!(Instant::now() < deadline, "catalog preparation timed out");
+		std::thread::yield_now();
+	}
+}
+
+#[test]
+fn a_confirmed_switch_reports_each_rejection_even_after_the_first_withdraws_confirmation() {
+	use localization_runtime::{
+		LoaderFailure, Manual, ModuleFailureStage, ModuleStatus, PreparationStatus, UpdateTarget,
+		View,
+	};
+	use std::{
+		future::poll_fn,
+		sync::{Arc, Mutex},
+		task::{Poll, Waker},
+	};
+	use texts::{
+		Presentation,
+		presentation::{Hud, Panel},
+	};
+
+	type State = Localization<Translations, Manual>;
+
+	#[derive(Default, Resource)]
+	struct History(Vec<(String, Arc<[LoaderFailure]>)>);
+
+	let gate = Arc::new(Mutex::new((false, None::<Waker>)));
+	let blocked = gate.clone();
+	let plugin = LocalizationPlugin::<Translations, Manual>::from_loader(|locale, path| {
+		std::future::ready(if locale == Locale::En {
+			Ok(super::EMBEDDED
+				.read(locale.as_ref(), path)
+				.unwrap()
+				.into_owned())
+		} else {
+			Err(std::io::Error::other("offline"))
+		})
+	})
+	.with_fallback_loader(move |_, path| {
+		let blocked = blocked.clone();
+
+		poll_fn(move |cx| {
+			if path == Panel::PATH {
+				let mut gate = blocked.lock().unwrap();
+
+				if !gate.0 {
+					gate.1 = Some(cx.waker().clone());
+					return Poll::Pending;
+				}
+			}
+
+			Poll::Ready(Err::<Vec<u8>, _>(format!("missing {path}")))
+		})
+	})
+	.unwrap();
+
+	let mut app = App::new();
+	app.add_plugins((MinimalPlugins, plugin))
+		.init_resource::<History>()
+		.add_systems(
+			Update,
+			|mut reader: CatalogUpdateReader<Translations>, mut history: ResMut<History>| {
+				for event in reader.read() {
+					let CatalogUpdate::Rejected {
+						locale,
+						path,
+						target,
+						failures,
+						error,
+					} = event
+					else {
+						continue;
+					};
+
+					assert_eq!(*locale, Some(Locale::Es));
+					assert_eq!(*target, UpdateTarget::Module);
+					assert!(event.affects::<Presentation>());
+					assert!(event.affects::<Translations>());
+					assert!(!event.affects::<View<Presentation>>());
+					assert!(!event.affects::<texts::Ui>());
+					assert_eq!(failures.last().unwrap().error, *error);
+					history.0.push((path.clone(), failures.clone()));
+				}
+			},
+		);
+	app.finish();
+	app.cleanup();
+
+	app.world_mut().resource_mut::<State>().load::<Hud>();
+	advance(&mut app, |world| world.contains_resource::<Hud>());
+	app.world_mut()
+		.resource_mut::<State>()
+		.prepare_locale(Locale::Es);
+	advance(&mut app, |world| {
+		matches!(
+			world.resource::<State>().preparation_status(),
+			PreparationStatus::Failed(_)
+		)
+	});
+	app.update();
+	assert!(app.world().resource::<History>().0.is_empty());
+
+	let mut state = app.world_mut().resource_mut::<State>();
+	state.cancel_preparation();
+	state.unload::<Hud>();
+	app.update();
+
+	let mut state = app.world_mut().resource_mut::<State>();
+	state.prepare_locale(Locale::Es);
+	state.commit_locale().unwrap();
+	state.load::<Presentation>();
+
+	advance(&mut app, |world| {
+		!world.resource::<History>().0.is_empty() && gate.lock().unwrap().1.is_some()
+	});
+	assert_eq!(app.world().resource::<History>().0.len(), 1);
+	assert_eq!(app.world().resource::<History>().0[0].0, Hud::PATH);
+	assert!(matches!(
+		app.world().resource::<State>().preparation_status(),
+		PreparationStatus::Failed(_)
+	));
+
+	let wake = {
+		let mut gate = gate.lock().unwrap();
+		gate.0 = true;
+		gate.1.take().unwrap()
+	};
+	wake.wake();
+	advance(&mut app, |world| world.resource::<History>().0.len() >= 2);
+	let state = app.world().resource::<State>();
+	assert_eq!(state.locale(), Locale::En);
+	assert_eq!(
+		state.preparation_progress::<Presentation>().unwrap().failed,
+		2
+	);
+	let failures = state.preparation_diagnostics::<Presentation>().unwrap();
+
+	let mut state = app.world_mut().resource_mut::<State>();
+	state.cancel_preparation();
+	state.unload::<Presentation>();
+	app.update();
+
+	assert_eq!(
+		app.world()
+			.resource::<State>()
+			.for_locale(Locale::Es)
+			.status::<Presentation>(),
+		ModuleStatus::Unloaded
+	);
+	let history = &app.world().resource::<History>().0;
+	assert_eq!(history.len(), 2);
+
+	for ((path, attempts), expected) in history.iter().zip([Hud::PATH, Panel::PATH]) {
+		assert_eq!(path, expected);
+		assert_eq!(attempts.len(), 2);
+		assert_eq!(attempts[0].source, 1);
+		assert_eq!(attempts[1].source, 2);
+		assert!(
+			attempts
+				.iter()
+				.all(|failure| failure.stage() == ModuleFailureStage::Load)
+		);
+		assert!(attempts[0].error.as_error().is::<std::io::Error>());
+		assert_eq!(attempts[1].error.to_string(), format!("missing {expected}"));
+		let diagnostic = failures
+			.iter()
+			.find(|entry| entry.path == expected)
+			.unwrap();
+		assert_eq!(
+			diagnostic.status,
+			ModuleStatus::Failed(attempts[1].error.clone())
+		);
+	}
 }

@@ -1,5 +1,10 @@
 //! Loading identities and mutation stamps for cheap publication guards.
-use std::{collections::BTreeSet, ops::Deref, sync::Arc};
+use crate::ModuleStatus;
+use std::{
+	collections::{BTreeMap, BTreeSet},
+	ops::Deref,
+	sync::Arc,
+};
 
 /// Opt-in progress clock with an allocation identity distinguishing replacement stores.
 /// Without a progress subscription, mutations do not allocate or advance this clock.
@@ -24,6 +29,20 @@ impl StoreVersion {
 		if self.enabled() {
 			self.revision = self.revision.wrapping_add(1);
 		}
+	}
+
+	/// Use the same invalidation rule for both sides, including distinct failures.
+	pub(crate) fn record(
+		&mut self,
+		states: &mut BTreeMap<&'static str, ModuleStatus>,
+		path: &'static str,
+		status: ModuleStatus,
+	) {
+		if self.enabled() && states.get(path) != Some(&status) {
+			self.changed();
+		}
+
+		states.insert(path, status);
 	}
 }
 

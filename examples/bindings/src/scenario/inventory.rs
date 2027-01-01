@@ -3,7 +3,7 @@ use crate::{
 	widgets::{inventory_row, item_label},
 };
 use bevy_fluent_typed::bevy::prelude::*;
-use bevy_fluent_typed::{Localization, Msg, PassiveCatalog};
+use bevy_fluent_typed::{Localization, ModuleStatus, Msg, View};
 
 #[derive(Resource)]
 pub(super) struct Inventory {
@@ -16,7 +16,7 @@ pub(super) struct Inventory {
 enum Stage {
 	Open,
 	Closed,
-	Hidden,
+	Hidden(String),
 	Removed,
 }
 
@@ -37,13 +37,11 @@ pub(super) fn open(mut commands: Commands, mut language: ResMut<Localization<Tra
 	language.set_locale(Locale::En);
 }
 
-// Only the world label and the row own requests. After both disappear,
-// the passive catalog lets us observe the module being released.
+// Only the world label and row own requests. Inspecting View status retains neither.
 pub(super) fn update(
 	mut commands: Commands,
 	mut inventory: ResMut<Inventory>,
 	mut language: ResMut<Localization<Translations>>,
-	items: Option<PassiveCatalog<Items>>,
 	labels: Query<(&Text2d, &Transform)>,
 	rows: Query<(&Text, &TextColor)>,
 ) {
@@ -51,25 +49,28 @@ pub(super) fn update(
 		return;
 	}
 
-	let Some(items) = items else {
-		if matches!(inventory.stage, Stage::Removed) {
+	let status = language.status::<View<Items>>();
+
+	if status != ModuleStatus::Ready {
+		if matches!(inventory.stage, Stage::Removed) && status == ModuleStatus::Unloaded {
 			commands.write_message(AppExit::Success);
 		}
 
 		return;
-	};
+	}
 
-	match inventory.stage {
+	match &inventory.stage {
 		Stage::Open => {
 			let (caption, position) = labels.get(inventory.label).unwrap();
 			let (title, color) = rows.get(inventory.row).unwrap();
-			assert_eq!(caption.0, items.msg_health_potion());
+			assert!(!caption.0.is_empty());
 			assert_eq!(caption.0, title.0);
 			assert_eq!(position, &POSITION);
 			assert_eq!(color.0, COLOR);
-			println!("item/{}: {} | {}", items.locale(), caption.0, title.0);
+			println!("item/{}: {} | {}", language.locale(), caption.0, title.0);
 
-			match items.locale() {
+			match language.locale() {
+				Locale::Custom(_) => unreachable!("this example cycles through bundled languages"),
 				Locale::En => language.set_locale(Locale::Ru),
 				Locale::Ru => {
 					commands.entity(inventory.row).despawn();
@@ -79,7 +80,7 @@ pub(super) fn update(
 				Locale::Es => {
 					commands.entity(inventory.row).insert(Visibility::Hidden);
 					commands.entity(inventory.label).despawn();
-					inventory.stage = Stage::Hidden;
+					inventory.stage = Stage::Hidden(title.0.clone());
 					language.set_locale(Locale::En);
 				}
 			}
@@ -92,9 +93,11 @@ pub(super) fn update(
 			inventory.row = row;
 			inventory.stage = Stage::Open;
 		}
-		Stage::Hidden => {
+		Stage::Hidden(previous) => {
 			let (text, _) = rows.get(inventory.row).unwrap();
-			assert_eq!(text.0, items.msg_health_potion());
+
+			assert!(!text.0.is_empty());
+			assert_ne!(&text.0, previous);
 			commands.entity(inventory.row).despawn();
 			inventory.stage = Stage::Removed;
 		}

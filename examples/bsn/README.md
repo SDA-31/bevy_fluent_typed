@@ -29,7 +29,8 @@ For application dependencies and the native syntax for each backend, see the
 4. [app.rs](src/app.rs) installs the asset, scene and localization plugins. Lazy
    loading uses the generated manifest helper.
 5. [main.rs](src/main.rs) spawns the scene and prints its label after the required
-   `Res<Interface>` is ready and text refresh has run.
+   `Res<Interface>` is ready and text refresh has run. This reader requests
+   a complete resource independently of the scene binding's checked view.
 
 [buttons.rs](src/buttons.rs) demonstrates Msg-taking buttons: visible text
 lives on a child, while an explicit `AccessibleLabel` and its binding supply the

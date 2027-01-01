@@ -1,6 +1,8 @@
 //! Deferred typed messages and catalog reload notifications.
 use crate::bevy::ecs as bevy_ecs;
-use crate::{FluentCatalog, FluentScope, ModuleFailure};
+use crate::{FluentCatalog, FluentScope, FormatError, ModuleFailure, View};
+
+type Formatter<C> = dyn Fn(&View<'_, C>) -> Result<String, FormatError> + Send + Sync;
 use std::{
 	fmt,
 	marker::PhantomData,
@@ -31,7 +33,7 @@ use std::{
 /// [numeric arguments](https://github.com/SDA-31/fluent_typed_codegen/blob/3ee2e7aad1109a8267ad1656cf8c4aa961382f5a/docs/formatting.md#choose-a-selector)
 /// also work. Changing an external resource does not invalidate a captured
 /// value. Replace the binding when the value or formatting options change.
-pub struct Msg<C: FluentScope>(Arc<dyn Fn(&C) -> String + Send + Sync>);
+pub struct Msg<C: FluentScope>(Arc<Formatter<C>>);
 
 /// Deprecated name for [`Msg`]; constructors and binding conversions are unchanged.
 #[deprecated(note = "use `Msg` instead")]
@@ -39,7 +41,7 @@ pub type Message<C> = Msg<C>;
 
 /// Weak formatter identity used to invalidate bindings without retaining captures.
 /// Its control block prevents allocation-address reuse until the identity retires.
-pub(crate) struct MsgIdentity<C: FluentScope>(Weak<dyn Fn(&C) -> String + Send + Sync>);
+pub(crate) struct MsgIdentity<C: FluentScope>(Weak<Formatter<C>>);
 
 impl<C: FluentScope> MsgIdentity<C> {
 	pub(crate) fn matches(&self, message: &Msg<C>) -> bool {
@@ -57,7 +59,9 @@ impl<C: FluentScope> Clone for Msg<C> {
 
 impl<C: FluentScope> Msg<C> {
 	/// Store a thread-safe formatting closure; cloning shares the closure via `Arc`.
-	pub fn new(format: impl Fn(&C) -> String + Send + Sync + 'static) -> Self {
+	pub fn new(
+		format: impl Fn(&View<'_, C>) -> Result<String, FormatError> + Send + Sync + 'static,
+	) -> Self {
 		Self(Arc::new(format))
 	}
 
@@ -72,12 +76,24 @@ impl<C: FluentScope> Msg<C> {
 
 	/// Store fixed text returned unchanged for every locale and catalog snapshot.
 	pub fn literal(value: &'static str) -> Self {
-		Self::new(move |_| value.into())
+		Self::new(move |_| Ok(value.into()))
 	}
 
 	/// Invoke the stored formatter with this catalog; results are not cached.
-	pub fn render(&self, catalog: &C) -> String {
-		(self.0)(catalog)
+	///
+	/// # Errors
+	/// Returns the closure's error unchanged. Binding fallbacks apply only
+	/// when this message is attached to a target.
+	pub fn render(&self, catalog: &C) -> Result<String, FormatError> {
+		(self.0)(&View::new(catalog))
+	}
+
+	/// Render once against a borrowed full or limited version.
+	///
+	/// # Errors
+	/// Returns the closure's error without retrying.
+	pub fn render_view(&self, view: &View<'_, C>) -> Result<String, FormatError> {
+		(self.0)(view)
 	}
 }
 
@@ -85,6 +101,17 @@ impl<C: FluentScope> fmt::Debug for Msg<C> {
 	fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
 		formatter.write_str("Msg(<typed formatter>)")
 	}
+}
+
+/// Which readers received the result of one acquisition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpdateTarget {
+	/// A complete catalog resource.
+	Module,
+	/// A checked binding.
+	View,
+	/// The same response served both sides.
+	Both,
 }
 
 /// The host application decides how to present successful/rejected acquisitions.
@@ -102,6 +129,10 @@ pub enum CatalogUpdate<C: FluentCatalog> {
 		locale: C::Locale,
 		/// Logical module whose checked candidate was published.
 		path: String,
+		/// Readers that received this result.
+		target: UpdateTarget,
+		/// Ordered failures that preceded this outcome, including a final rejection.
+		failures: Arc<[crate::LoaderFailure]>,
 	},
 	/// A load failed. Same-language reloads retain the last good leaf; failed
 	/// target preparation keeps the active locale's resources usable.
@@ -110,15 +141,33 @@ pub enum CatalogUpdate<C: FluentCatalog> {
 		locale: Option<C::Locale>,
 		/// Logical module path; source errors may also contain the concrete asset address.
 		path: String,
+		/// Readers that received this result.
+		target: UpdateTarget,
+		/// Ordered failures that preceded this outcome, including a final rejection.
+		failures: Arc<[crate::LoaderFailure]>,
 		/// The failed attempt shared with [`crate::ModuleStatus::Failed`].
 		error: ModuleFailure,
 	},
 }
 
+impl<C: FluentCatalog> CatalogUpdate<C> {
+	/// Whether this changed the selected side of the given leaf or a child of the group.
+	pub fn affects<S: crate::Observation<C>>(&self) -> bool {
+		let (path, target) = match self {
+			Self::Loaded { path, target, .. } | Self::Rejected { path, target, .. } => {
+				(path, target)
+			}
+		};
+
+		(*target == UpdateTarget::Both || (*target == UpdateTarget::View) == S::VIEW)
+			&& S::paths().contains(&path.as_str())
+	}
+}
+
 impl<C: FluentCatalog> fmt::Debug for CatalogUpdate<C> {
 	fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
 		match self {
-			Self::Loaded { locale, path } => formatter
+			Self::Loaded { locale, path, .. } => formatter
 				.debug_struct("Loaded")
 				.field("locale", &locale.as_ref())
 				.field("path", path)
@@ -127,6 +176,7 @@ impl<C: FluentCatalog> fmt::Debug for CatalogUpdate<C> {
 				locale,
 				path,
 				error,
+				..
 			} => formatter
 				.debug_struct("Rejected")
 				.field("locale", &locale.as_ref().map(AsRef::as_ref))

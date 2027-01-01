@@ -2,7 +2,7 @@
 mod texts;
 
 use bevy_fluent_typed::fluent_typed::L10nError;
-use bevy_fluent_typed::{FluentCatalog, FluentScope};
+use bevy_fluent_typed::{FluentCatalog, FluentScope, Msg};
 use texts::{L10n, Texts};
 
 #[test]
@@ -15,7 +15,10 @@ fn generated_greeting_accepts_the_name_at_render_time() {
 
 	for name in ["Ada", "Grace"] {
 		let text = texts.msg_hello(name);
+		let greeting = Msg::<Texts>::new(move |texts| texts.try_hello(name).map_err(Into::into));
+
 		assert_eq!(text, format!("Hello, \u{2068}{name}\u{2069}!"));
+		assert_eq!(greeting.render(&texts).unwrap(), text);
 	}
 
 	assert_eq!(Texts::locales(), &[L10n::En, L10n::Es, L10n::Ru]);

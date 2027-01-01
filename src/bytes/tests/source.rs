@@ -50,7 +50,7 @@ fn bytes_publish_checked_resources_and_bindings_without_asset_plugin() {
 		.world_mut()
 		.spawn((
 			Text::default(),
-			Localized::<Text, TestCatalog>::new(|text| text.0.clone()),
+			Localized::<Text, TestCatalog>::new(|text| Ok(text.0.clone())),
 		))
 		.id();
 	let runs = Arc::new(AtomicUsize::new(0));
@@ -370,5 +370,218 @@ fn loader_releases_input_after_parse_and_unload_releases_its_snapshot() {
 			.resource::<Localization<TestCatalog, Manual>>()
 			.pending,
 		0
+	);
+}
+
+#[test]
+fn source_chain_stops_at_the_first_usable_reply() {
+	for success in [1, 2, 3, 8, 32] {
+		let calls = Arc::new(Mutex::new(Vec::new()));
+		let source = |index: usize| {
+			let calls = calls.clone();
+
+			move |_: &'static str, _: &'static str| {
+				calls.lock().unwrap().push(index);
+				std::future::ready(if index == success {
+					Ok(index.to_string())
+				} else {
+					Err(std::io::Error::other("unavailable"))
+				})
+			}
+		};
+
+		let mut plugin = LocalizationPlugin::<TestCatalog>::from_loader(source(1));
+
+		for index in 2..=32 {
+			plugin = plugin.with_fallback_loader(source(index)).unwrap();
+		}
+
+		let mut app = app(plugin);
+		app.update();
+		assert!(calls.lock().unwrap().is_empty());
+		app.world_mut()
+			.resource_mut::<Localization<TestCatalog>>()
+			.load::<TestCatalog>();
+		pump(&mut app, |world| world.contains_resource::<TestCatalog>());
+
+		assert_eq!(app.world().resource::<TestCatalog>().0, success.to_string());
+		assert_eq!(*calls.lock().unwrap(), (1..=success).collect::<Vec<_>>());
+	}
+}
+
+#[test]
+fn source_chain_waits_for_the_pending_loader_and_retries_after_bad_bytes() {
+	let gate = Arc::new(Gate::default());
+	let pending = gate.clone();
+	let fallback = Arc::new(AtomicUsize::new(0));
+	let calls = fallback.clone();
+	let plugin = LocalizationPlugin::<TestCatalog>::from_loader(crate::partial(move |_, _| {
+		let gate = pending.clone();
+
+		async move {
+			gate.wait().await;
+			Ok::<_, String>(vec![0xff])
+		}
+	}))
+	.with_fallback_loader_for::<TestCatalog>(move |locale, path| {
+		assert_eq!(path, "ui.ftl");
+		calls.fetch_add(1, Ordering::Relaxed);
+		std::future::ready(Ok::<_, std::io::Error>(locale.as_bytes()))
+	})
+	.unwrap();
+
+	let mut app = app(plugin);
+	app.world_mut()
+		.resource_mut::<Localization<TestCatalog>>()
+		.load::<TestCatalog>();
+	pump(&mut app, |_| gate.0.lock().unwrap().1.is_some());
+
+	for _ in 0..3 {
+		app.update();
+	}
+
+	assert_eq!(fallback.load(Ordering::Relaxed), 0);
+	gate.release();
+	pump(&mut app, |world| world.contains_resource::<TestCatalog>());
+	assert_eq!(app.world().resource::<TestCatalog>().0, "ja");
+	assert_eq!(fallback.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn source_chain_partial_bytes_preserve_validation_and_accept_fallback() {
+	let valid = ("ja", "ui.ftl", b"data".as_slice());
+
+	for modules in [
+		vec![("xx", valid.1, valid.2)],
+		vec![(valid.0, "typo.ftl", valid.2)],
+		vec![valid, valid],
+	] {
+		let strict = LocalizationPlugin::<TestCatalog>::from_bytes(modules.clone()).unwrap_err();
+		let partial = LocalizationPlugin::<TestCatalog>::from_bytes_partial(modules).unwrap_err();
+		assert_eq!(strict, partial);
+	}
+
+	let plugin = LocalizationPlugin::<TestCatalog>::from_bytes_partial([("es", valid.1, valid.2)])
+		.unwrap()
+		.with_fallback_loader(|locale, _| std::future::ready(Ok::<_, String>(locale.as_bytes())))
+		.unwrap();
+	let mut app = app(plugin);
+	app.world_mut()
+		.resource_mut::<Localization<TestCatalog>>()
+		.load::<TestCatalog>();
+	pump(&mut app, |world| world.contains_resource::<TestCatalog>());
+	assert_eq!(app.world().resource::<TestCatalog>().0, "ja");
+}
+
+#[test]
+fn source_chain_skips_unrelated_filters_and_preserves_original_causes() {
+	use crate::bevy::tasks::futures_lite::future::block_on;
+	use crate::bytes::ByteLoader;
+	use crate::{FluentCatalog, ModuleFailure, partial};
+
+	async fn unavailable(_: &'static str, _: &'static str) -> Result<Vec<u8>, std::io::Error> {
+		Err(std::io::Error::other("unavailable"))
+	}
+
+	let module = TestCatalog::modules().remove(0);
+	let mut loader = ByteLoader::<TestCatalog>::new(unavailable);
+	loader.push(
+		Some(TypeId::of::<Text>()),
+		|_, _| -> std::future::Ready<Result<String, String>> {
+			panic!("a different leaf's loader must not run")
+		},
+	);
+	loader.push(
+		Some(TypeId::of::<TestCatalog>()),
+		partial(|_, _| async { Ok::<_, String>(vec![0xff]) }),
+	);
+	loader.push(None, |_, _| async { Err::<Vec<u8>, _>("no data") });
+	let accept = |partial: bool, bytes| {
+		assert!(partial);
+		String::from_utf8(bytes)
+			.map_err(|error| ModuleFailure::new(ModuleFailureStage::Parse, error))
+	};
+
+	let exhausted = block_on(loader.attempt("ja", &module, 0, Vec::new(), accept));
+	assert_eq!(exhausted.cursor, 4);
+	let failures = exhausted.failures;
+	assert_eq!(
+		failures.iter().map(|f| f.source).collect::<Vec<_>>(),
+		[1, 3, 4]
+	);
+	assert_eq!(failures[0].stage(), ModuleFailureStage::Load);
+	assert!(failures[0].error.as_error().is::<std::io::Error>());
+	assert_eq!(failures[1].stage(), ModuleFailureStage::Parse);
+	assert!(
+		failures[1]
+			.error
+			.as_error()
+			.is::<std::string::FromUtf8Error>()
+	);
+	assert_eq!(failures[2].stage(), ModuleFailureStage::Load);
+	assert_eq!(failures[2].error.to_string(), "no data");
+	assert_eq!(exhausted.candidate.unwrap_err(), failures[2].error);
+
+	loader.push(None, |_, _| async { Ok::<_, String>("ready".to_owned()) });
+	let resumed = block_on(loader.attempt(
+		"ja",
+		&module,
+		3,
+		failures[..2].to_vec(),
+		|partial, bytes| {
+			assert!(!partial);
+			Ok(bytes)
+		},
+	));
+	assert_eq!(resumed.cursor, 5);
+	assert_eq!(resumed.candidate.unwrap(), b"ready");
+	assert_eq!(resumed.failures.len(), 3);
+	assert_eq!(resumed.failures[..2], failures[..2]);
+	assert_ne!(resumed.failures[2].error, failures[2].error);
+}
+
+#[test]
+fn source_chain_rejects_a_group_even_if_its_paths_match_one_leaf() {
+	use crate::bevy::ecs as bevy_ecs;
+	use crate::{FluentScope, ModuleStore};
+
+	#[derive(Clone, Resource)]
+	struct Group;
+
+	impl FluentScope for Group {
+		type Catalog = TestCatalog;
+		type Limited = Self;
+		type Checked<'a> = &'a Self;
+
+		fn checked(&self) -> &Self {
+			self
+		}
+
+		fn checked_limited(value: &Self) -> &Self {
+			value
+		}
+
+		fn limit(&self) -> Self {
+			self.clone()
+		}
+
+		fn module_paths() -> &'static [&'static str] {
+			TestCatalog::module_paths()
+		}
+
+		fn assemble(_: &ModuleStore<Self::Catalog>) -> Option<Self> {
+			None
+		}
+	}
+
+	let loader = |_, _| std::future::ready(Ok::<_, String>(String::new()));
+	let error = LocalizationPlugin::<TestCatalog>::from_loader(loader)
+		.with_fallback_loader_for::<Group>(loader)
+		.unwrap_err();
+	assert_eq!(
+		error,
+		crate::LoaderRegistrationError::NoParser {
+			scope: std::any::type_name::<Group>()
+		}
 	);
 }

@@ -14,7 +14,7 @@ fn new_lease_delays_a_queued_commit_and_existing_owners_survive_publication() {
 		.world_mut()
 		.spawn((
 			Text::default(),
-			Localized::<Text, Hud>::new(|hud| hud.0.as_str().to_owned()),
+			Localized::<Text, Hud>::new(|hud| Ok(hud.0.as_str().to_owned())),
 		))
 		.id();
 	pump(&mut app, |_| source.count() == 1);
@@ -215,4 +215,98 @@ fn queued_reload_does_not_hide_the_failure_that_revoked_confirmation() {
 		.unwrap();
 	app.update();
 	assert_eq!(app.world().resource::<State>().locale(), "es");
+}
+
+#[test]
+fn pinning_a_ready_branch_during_preparation_survives_cancellation_and_commit() {
+	use crate::ScopeCommand;
+	type State = Localization<Root, Manual>;
+
+	for commit in [false, true] {
+		let (mut app, source) = controlled();
+		let _hud = app.world_mut().resource_mut::<State>().hold::<Hud>();
+		let _panel = app.world_mut().resource_mut::<State>().hold::<Panel>();
+		pump(&mut app, |_| source.count() == 2);
+		source.release::<Hud>("en", 0);
+		let english = source.release::<Panel>("en", 0);
+		pump(&mut app, |world| {
+			world.contains_resource::<super::Presentation>()
+		});
+		app.world_mut().resource_mut::<State>().prepare_locale("es");
+		pump(&mut app, |_| source.count() == 4);
+		let spanish = source.release::<Hud>("es", 0);
+		let panel = source.release::<Panel>("es", 0);
+		pump(&mut app, |world| {
+			world.resource::<State>().preparation_status() == PreparationStatus::Ready
+		});
+		app.world_mut()
+			.commands()
+			.queue(ScopeCommand::<Hud>::__primary(Some("es")));
+		app.update();
+		assert_eq!(*app.world().resource::<Hud>().0, spanish);
+		assert_eq!(*app.world().resource::<Panel>().0, english);
+		let mut state = app.world_mut().resource_mut::<State>();
+		assert_eq!(state.locale(), "en");
+		assert_eq!(state.preparation_status(), PreparationStatus::Ready);
+
+		if commit {
+			state.commit_locale().unwrap();
+		} else {
+			state.cancel_preparation();
+		}
+
+		app.update();
+		let world = app.world();
+		assert_eq!(*world.resource::<Hud>().0, spanish);
+		assert_eq!(
+			*world.resource::<Panel>().0,
+			if commit { panel } else { english }
+		);
+		assert_eq!(
+			world.resource::<State>().preparation_status(),
+			PreparationStatus::Idle
+		);
+		assert_eq!(source.count(), 4);
+	}
+}
+
+#[test]
+fn each_binding_must_permit_its_own_reserve_before_the_locale_can_change() {
+	use crate::{CachePolicy, Lazy, cache_policy::ProviderCachePolicy};
+	type State = Localization<Root>;
+
+	for policy in [CachePolicy::Rendered, CachePolicy::None] {
+		let (mut app, source) = super::controlled_mode::<Lazy>();
+		app.insert_resource(ProviderCachePolicy::<Root>::new(policy));
+		let message = || Localized::<Text, Hud>::new(|hud| Ok(hud.0.to_string()));
+		let allowed = app
+			.world_mut()
+			.spawn((Text::default(), message().with_fallback_locale("en")))
+			.id();
+		let blocked = app
+			.world_mut()
+			.spawn((Text::default(), message().without_fallback_locale()))
+			.id();
+		pump(&mut app, |_| source.count() == 1);
+		let english = source.release::<Hud>("en", 0);
+		pump(&mut app, |world| {
+			world.get::<Text>(allowed).unwrap().0 == english
+		});
+		app.world_mut().resource_mut::<State>().set_locale("es");
+		pump(&mut app, |_| source.count() == 2);
+		source.fail::<Hud>("es", 0);
+		pump(&mut app, |world| {
+			matches!(
+				world.resource::<State>().preparation_status(),
+				PreparationStatus::Failed(_)
+			)
+		});
+		assert_eq!(app.world().resource::<State>().locale(), "en");
+		assert_eq!(app.world().get::<Text>(blocked).unwrap().0, english);
+		app.world_mut().despawn(blocked);
+		pump(&mut app, |world| world.resource::<State>().locale() == "es");
+		let state = app.world().resource::<State>();
+		assert_eq!(*state.for_locale("en").get::<Hud>().unwrap().0, english);
+		assert_eq!(source.count(), 2);
+	}
 }

@@ -13,6 +13,20 @@ struct Catalog;
 
 impl FluentScope for Catalog {
 	type Catalog = Self;
+	type Limited = Self;
+	type Checked<'a> = &'a Self;
+
+	fn checked(&self) -> &Self {
+		self
+	}
+
+	fn checked_limited(value: &Self) -> &Self {
+		value
+	}
+
+	fn limit(&self) -> Self {
+		self.clone()
+	}
 
 	fn module_paths() -> &'static [&'static str] {
 		&[]
@@ -157,7 +171,7 @@ fn passive_observer_follows_two_independent_owners_without_retaining_the_catalog
 		.world_mut()
 		.spawn((
 			Text::default(),
-			Localized::<Text, TestCatalog>::new(|catalog| catalog.0.clone()),
+			Localized::<Text, TestCatalog>::new(|catalog| Ok(catalog.0.clone())),
 		))
 		.id();
 	pump(&mut app, |world| world.resource::<Observed>().0.len() == 2);

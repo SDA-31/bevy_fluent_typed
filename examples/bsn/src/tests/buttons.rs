@@ -1,6 +1,6 @@
-use super::{Interface, native, pump, test_app, texts};
+use super::{Interface, native, pump, test_app, texts, view_status};
 use bevy::{a11y::AccessibilityNode, prelude::*, ui_widgets::Button};
-use bevy_fluent_typed::{Localization, Localized, Msg};
+use bevy_fluent_typed::{Localization, Localized, ModuleStatus, Msg};
 
 #[test]
 fn button_and_caption_slot_follow_visible_and_accessible_translations() {
@@ -73,10 +73,10 @@ fn button_and_caption_slot_follow_visible_and_accessible_translations() {
 
 	app.world_mut().despawn(button);
 	app.update();
-	assert!(app.world().contains_resource::<Interface>());
+	assert_eq!(view_status(app.world()), ModuleStatus::Ready);
 	app.world_mut().despawn(slotted);
 	app.update();
-	assert!(!app.world().contains_resource::<Interface>());
+	assert_eq!(view_status(app.world()), ModuleStatus::Unloaded);
 }
 
 #[test]
@@ -129,5 +129,5 @@ fn native_button_sugar_and_scene_list_slots_preserve_deferred_bindings() {
 	app.world_mut().despawn(slotted);
 	app.world_mut().despawn(icon_only);
 	app.update();
-	assert!(!app.world().contains_resource::<Interface>());
+	assert_eq!(view_status(app.world()), ModuleStatus::Unloaded);
 }

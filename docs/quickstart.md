@@ -119,11 +119,25 @@ fn spawn_title(mut commands: Commands) {
 }
 ```
 
-The binding keeps the HUD loaded. When the language changes, the plugin
-calls the closure again and updates the existing `Text`. The
+The binding retains a checked `View<Hud>` independently of `Res<Hud>`.
+Inside the closure, `hud.msg_title()` returns `Result<String, FormatError>`.
+When the language changes, the plugin calls the closure again and updates
+the existing `Text`. The
 [codegen example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/codegen/README.md)
 uses the same Cargo features and `build.rs` as `minimal`. It embeds the
 translations and calls `set_locale` to show three languages on one entity.
+
+To [retry in another language](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/bindings.md#choose-a-fallback)
+and show a placeholder while waiting, replace the binding above with
+
+```rust,ignore
+Localized::<Text, Hud>::new(|hud| hud.msg_title())
+    .with_fallback_locale(texts::Locale::En)
+    .with_placeholder("—")
+```
+
+This rule takes effect when the primary language differs from English.
+You can also [install a language after building](https://github.com/SDA-31/bevy_fluent_typed/blob/main/GUIDE.md#install-an-external-language).
 
 # Bevy versions
 
@@ -146,7 +160,8 @@ The binding in `spawn_title` works with ordinary `Startup` on every backend.
 - [Embed translations](https://github.com/SDA-31/bevy_fluent_typed/blob/main/README.md#explicit-embedding), use a [custom asset source](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/asset-sources.md) or [reload files](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/live_reload/README.md).
 - [Number formatting](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/formatting.md) and the [ICU4X example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/icu/README.md) show decimals and percentages that follow the language.
 - [Custom components](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/bindings.md) and [BSN scenes](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/bsn.md) extend the text example. BSN requires Bevy 0.19 or 0.20.
-- The [feature guide](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/build.md#features) covers `watch`, `diagnostics` and [custom providers](https://github.com/SDA-31/bevy_fluent_typed/blob/main/GUIDE.md#custom-bevy-providers).
+- The [feature guide](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/build.md#features) covers `watch`, `manifest` and [custom providers](https://github.com/SDA-31/bevy_fluent_typed/blob/main/GUIDE.md#custom-bevy-providers).
+- [Inspect a label](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/bindings.md#inspect-a-label) or a [module](https://github.com/SDA-31/bevy_fluent_typed/blob/main/GUIDE.md#optional-module-details) on any backend.
 - [Use fluent-typed directly](https://github.com/SDA-31/bevy_fluent_typed/tree/main/examples/fluent_typed) to generate message methods and supply your own Bevy provider.
 - [Catalog settings](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/configuration.md#catalog-settings) and [generated methods](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/catalogs.md) are documented in [fluent_typed_codegen](https://docs.rs/fluent_typed_codegen/).
 - [Troubleshooting](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/troubleshooting.md) covers build errors, missing labels and [known limits](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/troubleshooting.md#known-limits).

@@ -1,6 +1,6 @@
 localization_runtime::translations!(pub mod texts);
 
-use localization_runtime::{FluentCatalog, Localization, LocalizationManifest, Msg};
+use localization_runtime::{FluentCatalog, Localization, LocalizationManifest, Msg, View};
 use texts::{Locale, Translations};
 
 texts::embed_manifest! {
@@ -9,8 +9,12 @@ texts::embed_manifest! {
 
 #[path = "catalog/bindings.rs"]
 mod bindings;
+#[path = "catalog/commands.rs"]
+mod commands;
 #[path = "catalog/contracts.rs"]
 mod contracts;
+#[path = "catalog/external.rs"]
+mod external;
 #[path = "catalog/lazy.rs"]
 mod lazy;
 #[path = "catalog/macros.rs"]
@@ -170,7 +174,11 @@ fn generated_modules_preserve_paths_and_text_for_each_language() {
 		assert_eq!(modules.len(), 11);
 		let ui = modules.iter().find(|(path, _)| *path == "ui.ftl").unwrap();
 		// Assembly can terminate an entry with LF even in a CRLF checkout.
-		assert_eq!(ui.1.replace("\r\n", "\n"), expected.replace("\r\n", "\n"));
+		let expected = expected.replace("\r\n", "\n").replace(
+			"example-greeting =",
+			"# @arg $name (String)\nexample-greeting =",
+		);
+		assert_eq!(ui.1.replace("\r\n", "\n"), expected);
 	}
 }
 
@@ -213,9 +221,30 @@ fn generated_accessors_and_deferred_arguments_work_for_every_discovered_locale()
 	for &locale in Translations::locales() {
 		let source = modules(locale);
 		let external = Translations::from_modules(locale, &source).unwrap();
-		assert_eq!(message.render(&external), message.render(&load(locale)));
-		assert!(message.render(&external).contains("Ada"));
+		let rendered = message.render(&external).unwrap();
+
+		assert_eq!(rendered, message.render(&load(locale)).unwrap());
+		assert!(rendered.contains("Ada"));
 	}
+}
+
+#[test]
+fn checked_views_compose_a_group_and_preserve_structured_message_fields() {
+	let message = Msg::new(|catalog: &View<'_, Translations>| {
+		let hud = catalog.presentation().hud();
+		let title = hud.msg_title()?;
+		let prompt = hud.msg_prompt()?;
+
+		Ok(format!("{title} · {}[A]{}", prompt.s0, prompt.s1))
+	});
+	let spanish = load(Locale::Es);
+	let hud = spanish.presentation().hud();
+	let prompt = hud.msg_prompt();
+
+	assert_eq!(
+		message.render(&spanish).unwrap(),
+		format!("{} · {}[A]{}", hud.msg_title(), prompt.s0, prompt.s1)
+	);
 }
 
 #[test]

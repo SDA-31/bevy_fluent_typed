@@ -29,7 +29,10 @@ pub(super) fn implementation(scopes: &[Scope]) -> Item {
 		.filter_map(|scope| {
 			let path = scope.module_path.as_deref()?;
 			let ty = &scope.type_path;
-			Some(parse_quote!(__fluent_runtime::Module::new_with_error::<#ty, _>(#path, #ty::new)))
+			Some(parse_quote!(
+				__fluent_runtime::Module::new_with_error::<#ty, _>(#path, #ty::new)
+					.with_partial::<#ty, _>(#ty::__accept, |limited| limited.report().clone())
+			))
 		})
 		.collect();
 	let registrations: Vec<Expr> = scopes
@@ -69,7 +72,14 @@ pub(super) fn implementation(scopes: &[Scope]) -> Item {
 			}
 
 			fn view(modules: &__fluent_runtime::ModuleStore<Self>) -> Self::Modules<'_> {
-				__bevy_views::Scope0 { modules }
+				__bevy_views::Scope0 { modules: Some(modules), locale: modules.locale() }
+			}
+
+			fn external_view<'a>(locale: Locale) -> ::std::option::Option<Self::Modules<'a>> {
+				matches!(locale, Locale::Custom(_)).then_some(__bevy_views::Scope0 {
+					modules: ::std::option::Option::None,
+					locale,
+				})
 			}
 		}
 	}

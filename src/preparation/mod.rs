@@ -1,4 +1,5 @@
 mod locale;
+mod selection;
 
 pub use locale::{CommitLocaleError, PreparationStatus};
 

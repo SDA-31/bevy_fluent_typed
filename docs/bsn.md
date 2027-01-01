@@ -56,7 +56,9 @@ no `template(...)` callback or default localized message is needed. A scene
 that omits its message constructor returns an error rather than an empty binding.
 
 Scene construction needs no ready `Res<Interface>`. With default Lazy, inserting
-the scene's `Localized<Text, Interface>` component requests and retains its scope.
+the scene's `Localized<Text, Interface>` component requests a checked view.
+The closure receives `&View<'_, Interface>` and returns the result of
+`msg_hello`. A separate full reader can request `Res<Interface>`.
 Removing the last binding releases its demand unless another consumer, manual
 pin or lease still needs the module. Constructing a scene or cloning a binding before
 insertion is passive. Explicit Full loads every module; explicit Manual still uses
@@ -80,8 +82,11 @@ fn spawn_notice(mut commands: Commands) {
 }
 ```
 
-The scope is inferred from `Msg<Interface>`; BSN still needs explicit target
-and scope parameters: `::<Text, _>`.
+The scope is inferred from `Msg<Interface>`. BSN still needs `::<Text, _>`.
+For a [fallback and placeholder](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/bindings.md#choose-a-fallback)
+on either backend, prepare `Localized::<Text, Interface>::from(message)`
+in Rust, chain `.with_default_fallback().with_placeholder("—")` and pass
+the result to `Localized::<Text, Interface>::from(binding)` inside the scene.
 
 When several entities need the same message, keeping a separate `Msg` and
 cloning it can be convenient. You can construct each `Localized` where it is

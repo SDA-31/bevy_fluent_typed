@@ -11,7 +11,7 @@ use writeable::Writeable;
 use crate::texts::presentation::Hud;
 use crate::texts::{Locale, Translations};
 
-/// Application services, created once for each compiled catalog locale.
+/// Application services, created once for each installed locale.
 pub(crate) struct LocaleFormats {
 	decimal: DecimalFormatter,
 	percent: PercentFormatter<DecimalFormatter>,
@@ -22,11 +22,19 @@ pub(crate) struct LocaleFormats {
 pub(crate) struct NumberFormats(Arc<HashMap<Locale, LocaleFormats>>);
 
 impl NumberFormats {
-	/// Configure ICU in the application, without changing any localization-library API.
+	/// This example ships the entire embedded catalog.
 	pub(crate) fn try_new(grouping: GroupingStrategy) -> Result<Self, Box<dyn std::error::Error>> {
+		Self::for_locales(Translations::locales().iter().copied(), grouping)
+	}
+
+	/// Include external packs and fallback languages when preparing the application.
+	pub(crate) fn for_locales(
+		installed: impl IntoIterator<Item = Locale>,
+		grouping: GroupingStrategy,
+	) -> Result<Self, Box<dyn std::error::Error>> {
 		let mut formats = HashMap::new();
 
-		for &locale in Translations::locales() {
+		for locale in installed {
 			// Numbering preferences are explicit; the message language remains `ar`.
 			let language: IcuLocale = match locale {
 				Locale::Ar => "ar-EG-u-nu-arab",
@@ -74,9 +82,13 @@ pub(crate) fn spawn_labels(mut commands: Commands, formats: Res<NumberFormats>) 
 pub(crate) fn damage_text(amount: Decimal, formats: &NumberFormats) -> Localized<Text, Hud> {
 	let formats = Arc::clone(&formats.0);
 
-	Localized::<Text, _>::new(move |catalog: &Hud| {
-		let formatter = &formats[&catalog.locale()].decimal;
-		let text = formatter.format_to_string(&amount);
+	Localized::<Text, Hud>::new(move |catalog| {
+		// Hide a number if its pack arrived before the application configured ICU.
+		let Some(service) = formats.get(&catalog.locale()) else {
+			return Ok(String::new());
+		};
+
+		let text = service.decimal.format_to_string(&amount);
 
 		catalog.msg_damage(text)
 	})
@@ -86,12 +98,19 @@ pub(crate) fn damage_text(amount: Decimal, formats: &NumberFormats) -> Localized
 pub(crate) fn chance_text(ratio: Decimal, formats: &NumberFormats) -> Localized<Text2d, Hud> {
 	let formats = Arc::clone(&formats.0);
 
-	Localized::<Text2d, _>::new(move |catalog: &Hud| {
-		let formatter = &formats[&catalog.locale()].percent;
+	Localized::<Text2d, Hud>::new(move |catalog| {
+		let Some(service) = formats.get(&catalog.locale()) else {
+			return Ok(String::new());
+		};
+
 		let mut percent = ratio.clone();
 		percent.multiply_pow10(2); // Exact conversion: 0.125 of the whole is 12.5 percent.
 		percent.trim_start(); // Scaling also moves visible leading padding; do not display 012.5%.
-		let text = formatter.format(&percent).write_to_string().into_owned();
+		let text = service
+			.percent
+			.format(&percent)
+			.write_to_string()
+			.into_owned();
 
 		catalog.msg_chance(text)
 	})

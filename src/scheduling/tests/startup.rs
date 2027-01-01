@@ -218,7 +218,7 @@ fn native_startup_can_create_bindings_without_waiting_for_catalog() {
 		.add_systems(Startup, |mut commands: Commands| {
 			commands.spawn((
 				Text::default(),
-				Localized::<Text, TestCatalog>::new(|catalog| catalog.0.clone()),
+				Localized::<Text, TestCatalog>::new(|catalog| Ok(catalog.0.clone())),
 			));
 		})
 		.add_systems(PostStartup, post);
@@ -840,7 +840,7 @@ fn startup_commands_hand_off_demand_to_inserted_bindings_without_refetch() {
 	app.add_systems(Startup, |_: Res<TestCatalog>, mut commands: Commands| {
 		commands.spawn((
 			Text::default(),
-			Localized::<Text, TestCatalog>::new(|scope| scope.0.clone()),
+			Localized::<Text, TestCatalog>::new(|scope| Ok(scope.0.clone())),
 		));
 	})
 	.add_systems(PostStartup, post);

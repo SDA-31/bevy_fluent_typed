@@ -65,7 +65,7 @@ fn app() -> (App, Attempts, Entity) {
 		.world_mut()
 		.spawn((
 			Text::default(),
-			Localized::<Text, TestCatalog>::new(|catalog| catalog.0.clone()),
+			Localized::<Text, TestCatalog>::new(|catalog| Ok(catalog.0.clone())),
 		))
 		.id();
 	(app, attempts, label)
@@ -275,7 +275,7 @@ fn failed_target_is_observable_retains_text_and_manual_load_retries_it() {
 		.world_mut()
 		.spawn((
 			Text::default(),
-			Localized::<Text, TestCatalog>::new(|catalog| catalog.0.clone()),
+			Localized::<Text, TestCatalog>::new(|catalog| Ok(catalog.0.clone())),
 		))
 		.id();
 	pump(&mut app, |world| world.contains_resource::<TestCatalog>());
@@ -365,7 +365,7 @@ fn repeating_initial_selection_retries_failed_active_leaves_without_a_manual_pin
 		.world_mut()
 		.spawn((
 			Text::default(),
-			Localized::<Text, TestCatalog>::new(|catalog| catalog.0.clone()),
+			Localized::<Text, TestCatalog>::new(|catalog| Ok(catalog.0.clone())),
 		))
 		.id();
 	app.world_mut()
@@ -515,4 +515,51 @@ fn automatic_switch_with_a_cached_target_can_be_taken_over_or_cancelled() {
 	app.update();
 	assert_eq!(app.world().resource::<TestCatalog>().0, "ja");
 	assert_eq!(count(&attempts, "es"), 1);
+}
+
+#[test]
+fn a_missing_message_in_an_accepted_module_does_not_block_preparation() {
+	use crate::{CachePolicy, ModuleStatus, View, fluent_typed::L10nError};
+
+	type State = Localization<TestCatalog>;
+
+	for cache in [CachePolicy::Rendered, CachePolicy::None] {
+		let plugin = LocalizationPlugin::<TestCatalog>::from_loader(|locale, _| {
+			std::future::ready(Ok::<_, String>(locale.to_owned()))
+		})
+		.with_cache_policy(cache);
+		let mut app = App::new();
+		app.add_plugins((MinimalPlugins, plugin));
+		let text = Localized::<Text, TestCatalog>::new(|catalog| {
+			if catalog.0 == "es" {
+				return Err(L10nError::MessageNotFound {
+					id: "play".to_owned(),
+				}
+				.into());
+			}
+
+			Ok(catalog.0.clone())
+		})
+		.without_fallback_locale();
+		let label = app.world_mut().spawn((Text::default(), text)).id();
+		app.finish();
+		app.cleanup();
+		pump(&mut app, |world| {
+			world.get::<Text>(label).unwrap().0 == "ja"
+		});
+		app.world_mut().resource_mut::<State>().prepare_locale("es");
+		pump(&mut app, |world| {
+			world.resource::<State>().preparation_status() == PreparationStatus::Ready
+		});
+		assert_eq!(app.world().get::<Text>(label).unwrap().0, "ja");
+		app.world_mut()
+			.resource_mut::<State>()
+			.commit_locale()
+			.unwrap();
+		app.update();
+		let state = app.world().resource::<State>();
+		assert_eq!(state.locale(), "es");
+		assert_eq!(state.status::<View<TestCatalog>>(), ModuleStatus::Ready);
+		assert_eq!(state.preparation_status(), PreparationStatus::Idle);
+	}
 }

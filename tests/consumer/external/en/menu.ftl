@@ -1,0 +1,2 @@
+play = Play
+settings = Settings
