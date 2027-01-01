@@ -1,6 +1,6 @@
 # Migrate from bevy_fluent_typed 0.4.0 to 0.6.0
 
-The 0.6.0 checkout uses fluent-typed 0.10.1 and fluent_typed_codegen 0.4.0. The Rust
+The 0.6.0 checkout uses fluent-typed 0.11.0 and fluent_typed_codegen 0.4.0. The Rust
 minimum remains 1.97.1; the same Bevy 0.16.1–0.20 backends remain supported.
 
 [Migration Guide](README.md) · [Review the 0.6.0 behavior and API changes](migration-0.5.0.md)
@@ -18,8 +18,9 @@ bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["
 Keep `build.rs` and `translations!`. Review the
 [manifest settings](migration-0.5.0.md#check-regional-catalogs). Select a different
 backend only on the normal dependency, with default features disabled. No engine
-feature is needed on the build dependency. Handwritten providers retain their
-backend-only graph without the generator.
+feature is needed on the build dependency. With a handwritten provider you can omit
+the build dependency. Each Bevy backend still includes the runtime types
+re-exported by `fluent_typed_codegen`.
 
 If custom build extensions also depend directly on `fluent_typed_codegen`, update
 that dependency and any matching workspace patch to 0.4.0. Ordinary Bevy consumers
@@ -122,7 +123,7 @@ When using a custom source, verify cancellation and reacquisition with that sour
 
 ## Check names reported during generation
 
-fluent-typed 0.10.1 rejects message, argument and locale names that collide after
+fluent-typed 0.11.0 rejects message, argument and locale names that collide after
 Rust-name normalization. Fix the locations reported by generation. Locale
 folders must be canonical language identifiers with two- or three-letter
 language subtags. Hidden directories such as `.history` are ignored; symbolic

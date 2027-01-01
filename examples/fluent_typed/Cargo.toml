@@ -10,7 +10,7 @@ publish = false
 bevy_fluent_typed = { path = "../..", default-features = false }
 
 [build-dependencies]
-fluent-typed = { version = "0.10.1", features = ["build"] }
+fluent-typed = { version = "0.11.0", features = ["build"] }
 
 [features]
 default = ["bevy-0-20"]

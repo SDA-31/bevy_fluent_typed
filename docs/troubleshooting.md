@@ -129,7 +129,7 @@ in the executable.
 
 ### Formatting panics inside a generated method
 
-With `fluent-typed` 0.10.1, a translation can pass validation with an
+With `fluent-typed` 0.11.0, a translation can pass validation with an
 `(Element)` marker nested inside a select expression. Keep markers at the top
 level in the same order in every locale, including updates delivered after the
 build. The generator guide shows

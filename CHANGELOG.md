@@ -23,6 +23,10 @@ See the [migration from 0.5.0](docs/migrations/migration-0.5.0.md) for the
 
 ### Changed
 
+- **Breaking** [Update fluent-typed to 0.11.0](docs/migrations/migration-0.5.0.md#update-fluent-typed).
+  Checked loading rejects more invalid references. Generated methods can
+  now take arguments from referenced messages.
+
 - **Breaking** `texts::manifest()` now resolves the translation directory
   relative to [Bevy's asset root](docs/migrations/migration-0.5.0.md#check-the-asset-root).
   The default `assets/` layout works with `DefaultPlugins`. Explicit manifest

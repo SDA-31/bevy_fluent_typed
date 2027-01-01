@@ -1060,7 +1060,7 @@ uses these dependencies on Bevy 0.20.
 bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["bevy-0-20"] }
 
 [build-dependencies]
-fluent-typed = { version = "0.10.1", features = ["build"] }
+fluent-typed = { version = "0.11.0", features = ["build"] }
 ```
 
 The application's `build.rs` calls `fluent_typed::build_from_locales_folder`.

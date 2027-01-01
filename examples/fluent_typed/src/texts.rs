@@ -7,7 +7,7 @@ use bevy_fluent_typed::fluent_typed::L10nError;
 use bevy_fluent_typed::{FluentCatalog, FluentScope, Module, ModuleStore, ScopeRegistration};
 use std::sync::Arc;
 
-// fluent-typed 0.10.1 emits a manual Default implementation for L10n.
+// fluent-typed emits a manual Default implementation for L10n.
 #[allow(clippy::derivable_impls)]
 mod generated {
 	use bevy_fluent_typed::fluent_typed;

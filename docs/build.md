@@ -66,7 +66,7 @@ Applications handle number formatting and plural categories at runtime.
 
 ### Element markers in translations
 
-With `fluent-typed` 0.10.1, moving a marked `(Element)` variable or term into a
+With `fluent-typed` 0.11.0, moving a marked `(Element)` variable or term into a
 select expression can pass generation and runtime validation, then panic when
 the generated accessor formats the message. Keep markers in their original
 order at the top level of each translation. Test the accessor on every

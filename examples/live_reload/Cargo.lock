@@ -5499,9 +5499,9 @@ dependencies = [
 
 [[package]]
 name = "fluent-typed"
-version = "0.10.1"
+version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b389a6c714abfda4fdc11ee10705c24f829ed57b8ea24f9e1d0d0105544f4bd9"
+checksum = "34cb8d01fdc41d8615e48160b49c539b6f0114f2e5475a08158ec41a2fce5ca4"
 dependencies = [
  "fluent-bundle",
  "fluent-syntax",
@@ -5513,7 +5513,7 @@ dependencies = [
 [[package]]
 name = "fluent_typed_codegen"
 version = "0.4.0"
-source = "git+https://github.com/SDA-31/fluent_typed_codegen.git?branch=release%2F0.4.0#23eb123a199bf16c1812c8cc69f9b2fcec5ad071"
+source = "git+https://github.com/SDA-31/fluent_typed_codegen.git?rev=707516036eb689d7a26716aa1d764880b15f7db1#707516036eb689d7a26716aa1d764880b15f7db1"
 dependencies = [
  "fluent-syntax",
  "fluent-typed",

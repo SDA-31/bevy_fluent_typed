@@ -7,6 +7,18 @@ Read the behavior changes first, even if the application still compiles.
 
 ## Breaking changes
 
+### Update fluent-typed
+
+The facade uses `fluent_typed_codegen` 0.4.0 and `fluent-typed` 0.11.0.
+If your build script uses `fluent-typed` directly, update it to match.
+Remove any calls to `BuildOptions::with_allow_duplicate_keys` and resolve
+duplicate definitions. Projects using only the facade need no extra dependency.
+
+A message can now inherit typed arguments from another message. Rebuild
+your catalogs and check external translations for incompatible arguments
+before shipping them. See the [troubleshooting guide](../troubleshooting.md)
+for the remaining limitation with nested `(Element)` markers.
+
 ### Check the asset root
 
 `texts::manifest()` now maps the translation directory to the configured
@@ -308,7 +320,6 @@ Keep unknown notifications neutral. `ModuleStatus`, `CachePolicy`,
 Use version `0.6.0` for the runtime dependency, with one engine backend.
 When using code generation, update the build dependency to the same
 version with only `build` enabled and defaults disabled. Rust 1.97.1 remains the minimum.
-The facade now uses `fluent_typed_codegen` 0.4.0 with `fluent-typed` 0.10.1.
 
 - Handwritten parsers returning `String` can keep `Module::new::<Hud>`.
   To retain a typed error, use `Module::new_with_error::<Hud, _>(path, parse)`.
@@ -319,7 +330,7 @@ The facade now uses `fluent_typed_codegen` 0.4.0 with `fluent-typed` 0.10.1.
   the new binding takes ownership, or release the lease on cancellation.
   In `Manual` keep an explicit request. Fixed-language bindings and other
   providers keep their independent language choices.
-- **Known limitation.** In `fluent-typed` 0.10.1 an `(Element)` marker nested
+- **Known limitation.** In `fluent-typed` 0.11.0 an `(Element)` marker nested
   inside a select variant can pass `validate` and `new` yet panic when the
   generated accessor runs. Keep markers at the top level in the same order
   across translations. Exercise the accessor with embedded and replacement
