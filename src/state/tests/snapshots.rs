@@ -28,3 +28,40 @@ fn publication_wrap_preserves_ready_updates_and_removal() {
 			.is_empty()
 	);
 }
+
+#[test]
+fn blockers_follow_schema_order_until_the_current_attempt_recovers() {
+	use crate::{ModuleFailure, ModuleFailureStage};
+
+	let a = (
+		"hud.ftl",
+		ModuleFailure::new(ModuleFailureStage::Load, "hud"),
+	);
+	let b = (
+		"panel.ftl",
+		ModuleFailure::new(ModuleFailureStage::Load, "panel"),
+	);
+	let mut world = World::new();
+	let select = |world: &mut World, errors: Vec<_>| {
+		LocaleSnapshots::<TestCatalog>::configure(
+			world,
+			"es",
+			None,
+			[("es".to_owned(), errors)].into(),
+		);
+		let table = world.resource::<LocaleSnapshots<TestCatalog>>();
+		(table.failures.get("es").cloned(), table.version())
+	};
+
+	let (failed, first) = select(&mut world, vec![b.clone()]);
+	assert_eq!(failed, Some(b.clone()));
+	assert_eq!(
+		select(&mut world, vec![a.clone(), b.clone()]),
+		(Some(b.clone()), first)
+	);
+	let (failed, second) = select(&mut world, vec![a.clone()]);
+	assert_ne!(first, second);
+	assert_eq!(failed, Some(a.clone()));
+	assert!(select(&mut world, Vec::new()).0.is_none());
+	assert_eq!(select(&mut world, vec![a.clone(), b]).0, Some(a));
+}

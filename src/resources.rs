@@ -37,8 +37,12 @@ fn synchronize_scope<C: FluentCatalog, M: LoadingMode>(
 	scope: &ScopeRegistration<C>,
 ) {
 	let Some(value) = localization.selected_store().values.get(&scope.id) else {
-		localization.published.remove(&scope.id);
-		(scope.remove)(world);
+		// A provider with no input files can supply its own Bevy resource.
+		// Synchronization only retires such a scope if we published it.
+		if localization.published.remove(&scope.id).is_some() || !scope.paths.is_empty() {
+			(scope.remove)(world);
+		}
+
 		return;
 	};
 	let revision = value.revision;

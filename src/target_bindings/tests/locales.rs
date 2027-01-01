@@ -492,3 +492,75 @@ fn full_exposes_the_same_fixed_language_request_used_by_automatic_bindings() {
 	);
 	assert_eq!(app.world().resource::<TestCatalog>().0, "ja");
 }
+
+#[test]
+fn the_last_owner_releases_its_backup_and_replacing_the_message_clears_stale_numbers() {
+	use crate::{BindingFailure, BindingStatus, fluent_typed::L10nError};
+
+	type Label = Localized<Text, TestCatalog>;
+
+	for policy in [CachePolicy::None, CachePolicy::Rendered] {
+		let mut app = App::new();
+		let loads = Arc::new(AtomicUsize::new(0));
+		let reads = loads.clone();
+		let plugin = LocalizationPlugin::<TestCatalog>::from_loader(move |locale, _| {
+			reads.fetch_add(1, Ordering::Relaxed);
+			std::future::ready(Ok::<_, String>(locale.as_bytes().to_vec()))
+		})
+		.with_cache_policy(policy);
+		app.add_plugins((MinimalPlugins, plugin));
+
+		let label = |value: u32| {
+			Label::new(move |m| {
+				if m.0 == "es" {
+					return Ok(value.to_string());
+				}
+				Err(L10nError::MessageNotFound { id: "ammo".into() }.into())
+			})
+			.with_fallback_locale("es")
+			.with_placeholder("—")
+		};
+		let first = app.world_mut().spawn((Text::default(), label(10))).id();
+		let second = app.world_mut().spawn((Text::default(), label(10))).id();
+		pump(&mut app, |world| {
+			world.get::<Text>(first).unwrap().0 == "10"
+				&& world.get::<Text>(second).unwrap().0 == "10"
+		});
+		assert_eq!(loads.load(Ordering::Relaxed), 2);
+
+		app.world_mut()
+			.entity_mut(first)
+			.insert(label(0).without_fallback_locale());
+		app.update();
+		assert_eq!(app.world().get::<Text>(first).unwrap().0, "—");
+		let BindingStatus::Failed { failures } = app.world().get::<Label>(first).unwrap().status()
+		else {
+			panic!("disabled fallback must not reuse an earlier number")
+		};
+		assert!(matches!(
+			failures,
+			[BindingFailure::Message { locale: "ja", .. }]
+		));
+		assert_eq!(app.world().get::<Text>(second).unwrap().0, "10");
+
+		app.world_mut().entity_mut(first).insert(label(0));
+		app.update();
+		assert_eq!(app.world().get::<Text>(first).unwrap().0, "0");
+		app.world_mut().despawn(second);
+		app.update();
+		assert_eq!(loads.load(Ordering::Relaxed), 2);
+		app.world_mut()
+			.entity_mut(first)
+			.insert(label(0).with_default_fallback());
+		app.update();
+		assert_eq!(app.world().get::<Text>(first).unwrap().0, "—");
+		pump(&mut app, |world| {
+			world
+				.resource::<Localization<TestCatalog>>()
+				.for_locale("es")
+				.status::<TestCatalog>()
+				== crate::ModuleStatus::Unloaded
+		});
+		assert_eq!(loads.load(Ordering::Relaxed), 2);
+	}
+}
