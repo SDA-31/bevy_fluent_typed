@@ -238,3 +238,87 @@ fn a_repeated_failure_has_one_notification_until_the_call_site_changes() {
 		assert_eq!(app.world().resource::<Failures>().0.len(), 2);
 	}
 }
+
+#[test]
+fn one_hundred_live_failures_notify_once_each_and_recover_in_two_steps() {
+	use crate::bevy::prelude::{App, Last, MinimalPlugins, Text};
+	use crate::{LocalizationPlugin, binding_summary, fluent_typed::L10nError, tests::pump};
+	use std::collections::HashSet;
+
+	type Label = Localized<Text, TestCatalog>;
+
+	for policy in [CachePolicy::Rendered, CachePolicy::None] {
+		let mut app = App::new();
+		let plugin = LocalizationPlugin::<TestCatalog>::from_loader(|lang, _| {
+			std::future::ready(Ok::<_, String>(lang.as_bytes().to_vec()))
+		})
+		.with_cache_policy(policy);
+		app.add_plugins((MinimalPlugins, plugin))
+			.init_resource::<Failures>()
+			.add_systems(Last, collect);
+
+		let missing = || {
+			Label::new(|catalog| {
+				if catalog.0 == "es" {
+					return Ok("Ajustes".into());
+				}
+
+				Err(L10nError::MessageNotFound {
+					id: "settings".into(),
+				}
+				.into())
+			})
+			.with_placeholder("—")
+		};
+
+		let ids: Vec<_> = (0..100)
+			.map(|_| app.world_mut().spawn((Text::default(), missing())).id())
+			.collect();
+
+		let group_sizes = |world: &World| {
+			let summary =
+				binding_summary(ids.iter().map(|&id| (id, world.get::<Label>(id).unwrap())));
+			summary
+				.groups
+				.iter()
+				.map(|group| group.entities.len())
+				.collect::<Vec<_>>()
+		};
+
+		pump(&mut app, |world| {
+			world.resource::<Failures>().0.len() >= ids.len()
+		});
+		assert_eq!(group_sizes(app.world()), [100]);
+		let failures = &app.world().resource::<Failures>().0;
+		let notified: HashSet<_> = failures.iter().map(|event| event.entity).collect();
+		assert_eq!(notified, ids.iter().copied().collect());
+
+		for _ in 0..10 {
+			app.update();
+		}
+
+		assert_eq!(app.world().resource::<Failures>().0.len(), ids.len());
+
+		for &id in &ids[..70] {
+			app.world_mut()
+				.entity_mut(id)
+				.insert(missing().with_fallback_locale("es"));
+		}
+
+		pump(&mut app, |world| group_sizes(world) == [70, 30]);
+
+		for &id in &ids {
+			app.world_mut()
+				.entity_mut(id)
+				.insert(Label::new(|_| Ok("Ajustes".into())));
+		}
+
+		app.update();
+		assert!(group_sizes(app.world()).is_empty());
+		assert_eq!(app.world().resource::<Failures>().0.len(), ids.len());
+		assert!(
+			ids.iter()
+				.all(|&id| app.world().get::<Text>(id).unwrap().0 == "Ajustes")
+		);
+	}
+}

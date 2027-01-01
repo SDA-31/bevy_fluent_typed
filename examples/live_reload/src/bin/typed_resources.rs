@@ -1,7 +1,5 @@
 //! Typed catalog resources, chained borrows and language-switchable Bevy text.
-use bevy_fluent_typed::bevy::{
-	asset::AssetPlugin, ecs::schedule::common_conditions::resource_exists, prelude::*,
-};
+use bevy_fluent_typed::bevy::{asset::AssetPlugin, prelude::*};
 use bevy_fluent_typed::{
 	CatalogUpdate, CatalogUpdateReader, Localization, LocalizationPlugin, Localized,
 };

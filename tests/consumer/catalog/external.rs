@@ -337,7 +337,8 @@ fn controlled_menu(locale: Locale, next_source: bool) -> (App, Loader) {
 			LocalizationProgressPlugin::<Translations>::new(),
 		))
 		.init_resource::<Publications>()
-		.add_systems(Update, capture);
+		// Both PreUpdate and PostUpdate can publish before the frame ends.
+		.add_systems(Last, capture);
 	app.finish();
 	app.cleanup();
 	(app, loader)

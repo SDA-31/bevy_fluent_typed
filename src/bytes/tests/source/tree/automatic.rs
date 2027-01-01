@@ -1,5 +1,5 @@
 use super::{Hud, Other, Panel, Presentation, Root, controlled_mode, pump};
-use crate::bevy::prelude::*;
+use crate::bevy::{ecs as bevy_ecs, prelude::*};
 use crate::{Lazy, Localized};
 #[cfg(any(feature = "bevy-0-18", feature = "bevy-0-19", feature = "bevy-0-20"))]
 use std::sync::{
@@ -215,6 +215,31 @@ fn cancelling_a_future_screen_releases_its_last_lazy_owner() {
 	assert_eq!(source.count(), 2);
 }
 
+#[derive(Resource, Default)]
+struct Rejections {
+	modules: Vec<String>,
+	bindings: usize,
+}
+
+fn record_rejections(
+	mut loads: crate::CatalogUpdateReader<Root>,
+	mut bindings: crate::BindingFailedReader<Root>,
+	mut journal: ResMut<Rejections>,
+) {
+	for event in loads.read() {
+		if let crate::CatalogUpdate::Rejected {
+			locale: Some("en"),
+			path,
+			..
+		} = event
+		{
+			journal.modules.push(path.clone());
+		}
+	}
+
+	journal.bindings += bindings.read().count();
+}
+
 #[test]
 fn the_first_blocking_leaf_stays_visible_while_other_answers_arrive() {
 	use crate::{BindingFailure, BindingStatus, FluentScope};
@@ -227,6 +252,9 @@ fn the_first_blocking_leaf_stays_visible_while_other_answers_arrive() {
 
 	for panel_first in [true, false] {
 		let (mut app, source) = controlled_mode::<Lazy>();
+		app.init_resource::<Rejections>()
+			.add_systems(Last, record_rejections);
+
 		let count = Shared::new(Counter::new(0));
 		let calls = count.clone();
 		let label = Label::new(move |group| {
@@ -288,9 +316,99 @@ fn the_first_blocking_leaf_stays_visible_while_other_answers_arrive() {
 				&& matches!(state.status::<Panel>(), crate::ModuleStatus::Failed(_))
 		});
 		assert_eq!(tick, check(app.world()));
+		let journal = app.world().resource::<Rejections>();
+		let paths = [Hud::module_paths()[0], Panel::module_paths()[0]];
+		assert_eq!(journal.bindings, 0);
+		assert_eq!(journal.modules.len(), 2);
+		assert_eq!(journal.modules[0], path);
+		assert_ne!(journal.modules[0], journal.modules[1]);
+		assert!(
+			journal
+				.modules
+				.iter()
+				.all(|item| paths.contains(&item.as_str()))
+		);
+
+		let state = app.world().resource::<crate::Localization<Root>>();
+		let diagnostics = state.diagnostics::<Presentation>();
+		assert_eq!(diagnostics.len(), 2);
+		assert!(
+			diagnostics.iter().all(|row| paths.contains(&row.path)
+				&& matches!(row.status, crate::ModuleStatus::Failed(_)))
+		);
+
 		app.world_mut().despawn(backup);
 		app.update();
 		assert_eq!(app.world().get::<Text>(owner).unwrap().0, hud);
 		assert_eq!(source.count(), 4);
 	}
+}
+
+#[test]
+fn a_late_group_error_is_reported_without_repeating_the_final_binding_failure() {
+	use crate::{BindingFailure, BindingStatus, FluentScope, Localization};
+
+	type Label = Localized<Text, Presentation>;
+
+	let (mut app, source) = controlled_mode::<Lazy>();
+	app.init_resource::<Rejections>()
+		.add_systems(Last, record_rejections);
+	let owner = app
+		.world_mut()
+		.spawn((
+			Text::new("old"),
+			Label::new(|group| Ok(group.hud.0.to_string()))
+				.without_fallback_locale()
+				.with_placeholder("—"),
+		))
+		.id();
+
+	pump(&mut app, |_| source.count() == 2);
+	source.fail::<Panel>("en", 0);
+	pump(&mut app, |world| {
+		world.resource::<Rejections>().bindings == 1
+	});
+
+	let failed_path = |world: &World| {
+		let BindingStatus::Failed {
+			failures: [BindingFailure::Module { path, .. }],
+		} = world.get::<Label>(owner).unwrap().status()
+		else {
+			panic!("expected one blocking module")
+		};
+		*path
+	};
+
+	assert_eq!(failed_path(app.world()), Panel::module_paths()[0]);
+	source.fail::<Hud>("en", 0);
+	pump(&mut app, |world| {
+		world.resource::<Rejections>().modules.len() == 2
+	});
+	assert_eq!(app.world().resource::<Rejections>().bindings, 1);
+	assert_eq!(failed_path(app.world()), Panel::module_paths()[0]);
+	assert_eq!(app.world().get::<Text>(owner).unwrap().0, "—");
+
+	app.world_mut()
+		.resource_mut::<Localization<Root>>()
+		.load::<Panel>();
+	pump(&mut app, |_| source.count() == 3);
+	source.release::<Panel>("en", 1);
+	pump(&mut app, |world| world.contains_resource::<Panel>());
+	assert_eq!(failed_path(app.world()), Hud::module_paths()[0]);
+	assert_eq!(app.world().resource::<Rejections>().bindings, 2);
+
+	app.world_mut()
+		.resource_mut::<Localization<Root>>()
+		.load::<Hud>();
+	pump(&mut app, |_| source.count() == 4);
+	let hud = source.release::<Hud>("en", 1);
+	pump(&mut app, |world| world.get::<Text>(owner).unwrap().0 == hud);
+	assert!(matches!(
+		app.world().get::<Label>(owner).unwrap().status(),
+		BindingStatus::Ready {
+			locale: "en",
+			fallback_cause: None
+		}
+	));
+	assert_eq!(app.world().resource::<Rejections>().bindings, 2);
 }

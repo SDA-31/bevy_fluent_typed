@@ -113,6 +113,13 @@ impl<'a> Fixture<'a> {
 					".add_systems(Startup, show_hud)",
 					".add_localized_startup_systems(show_hud)",
 				),
+				// Startup releases its full scope. The label only keeps a checked
+				// view alive, so the recurring Res<Hud> reader needs its own demand.
+				(
+					"examples/live_reload/src/bin/typed_resources.rs",
+					".add_systems(Last, switch_language.run_if(resource_exists::<Hud>))",
+					".add_localized_systems(Last, switch_language)",
+				),
 				(
 					"examples/minimal/src/main.rs",
 					".add_systems(Startup, show_title)",
@@ -308,12 +315,15 @@ fn adapt_legacy_registration(path: &Path, native: &str, legacy: &str) -> Result<
 	} else {
 		"bevy_fluent_typed"
 	};
-	let source = source.replace(native, legacy);
-	// Append after existing crate-level inner documentation and attributes.
-	fs::write(
-		path,
-		format!("{source}\nuse {runtime}::LocalizationAppExt as _;\n"),
-	)?;
+	let mut source = source.replace(native, legacy);
+	// A file can contain both one-shot and recurring consumers.
+	let import = format!("use {runtime}::LocalizationAppExt as _;");
+
+	if !source.contains(&import) {
+		source.push_str(&format!("\n{import}\n"));
+	}
+
+	fs::write(path, source)?;
 	Ok(())
 }
 
@@ -445,6 +455,16 @@ mod tests {
 			assert_eq!(
 				registration.contains(".add_systems(Startup, show_hud)"),
 				native
+			);
+			assert_eq!(
+				registration.contains(".add_localized_systems(Last, switch_language)"),
+				!native
+			);
+			assert_eq!(
+				registration
+					.matches("use bevy_fluent_typed::LocalizationAppExt as _;")
+					.count(),
+				usize::from(!native)
 			);
 			assert_eq!(
 				fixture.path.join("examples/bsn").is_dir(),
