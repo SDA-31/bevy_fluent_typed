@@ -23,7 +23,7 @@ Replace the localization entries in your Cargo.toml:
 
 ```toml
 [dependencies]
-bevy_fluent_typed = { version = "0.6.0", features = ["codegen"] }
+bevy_fluent_typed = "0.6.0"
 
 [build-dependencies]
 bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["build"] }
@@ -38,7 +38,7 @@ Use Cargo resolver 2 or 3 and update localization metadata as shown in
 
 Remove development Git/path patches for the runtime, bridge and generator when
 switching to the registry. Standard consumers do not declare a bridge or generator
-dependency. Runtime 0.6.0 uses generator 0.3.0. If you rename the facade, use the
+dependency. Runtime 0.6.0 uses generator 0.4.0. If you rename the facade, use the
 same alias in both dependency sections.
 
 Keep your existing `build.rs`:
@@ -69,10 +69,9 @@ let manifest = texts::manifest();
 let plugin = bevy_fluent_typed::LocalizationPlugin::<texts::Translations>::new(manifest);
 ```
 
-The helper uses the build-configured TOML and its package-relative `CATALOG_PATH`,
-without reading files or embedding FTL. Set the application's `AssetPlugin` root
-so this origin resolves in the deployment layout. To change the runtime origin,
-construct a `LocalizationManifest` explicitly; see [custom sources](../asset-sources.md).
+The helper uses the build-time configuration without reading files or
+embedding FTL. The plugin resolves the language directory relative to
+[Bevy's asset root](../asset-sources.md#file-paths).
 
 The plugin no longer loads or watches the TOML itself. To supply runtime TOML,
 obtain its readable text before constructing this contract. `from_file` uses the
@@ -231,16 +230,15 @@ Skip this section when using `translations!`; the build facade generates these c
 Scopes implement `Resource + Clone`. Each scope lists its leaf paths and assembles
 from ready children through `ModuleStore`; assembly must not reread or reparse
 sources. Preserve contract validation in custom leaf parsers. Start from the
-[complete handwritten provider](../../examples/no_codegen/src/texts.rs), then register
+[Bevy provider for a fluent-typed bundle](../../examples/fluent_typed/src/texts.rs), then register
 all parent scopes before their children. Only one controller/plugin mode may own
 a root provider in an App.
 
 Direct bridge users should replace that dependency with `bevy_fluent_typed`:
-use `build` with defaults disabled in build-dependencies, and `codegen` with a
+use `build` with defaults disabled in build-dependencies, and select one
 backend in normal dependencies. The separate bridge package is no longer used.
-The public `build()` and `translations!` entrypoints stay the same. For manual
-providers using `default-features = false`, add `manifest` to retain file/manifest
-constructors, or switch to [byte sources](../../GUIDE.md#custom-byte-sources).
+The public `build()` and `translations!` entrypoints stay the same. Enable `manifest` for explicit TOML parsing. You can also supply
+[byte sources](../../GUIDE.md#custom-byte-sources).
 
 Run `cargo check` and application tests after migration. Exercise startup,
 language changes, invalid-file recovery and any screen unload/reload behavior.
@@ -249,33 +247,32 @@ language changes, invalid-file recovery and any screen unload/reload behavior.
 
 ## Catalog-only build configuration
 
-Merge the previous `asset-root` and
-`catalog` values into one path relative to the package's `Cargo.toml`:
+Combine the previous `asset-root` and `catalog` values into one path relative
+to `Cargo.toml`.
 
 ```toml
 [package.metadata.localization]
-catalog = "assets/localizations/localization.toml"
+manifest = "assets/localizations/localization.toml"
 ```
 
 Remove `asset-root`; unknown fields are ignored and no longer affect path
 resolution. Recognized fields are still validated. In explicit generator
-settings, keep only `Settings { catalog: ... }`. Generated `CATALOG_PATH` replaces
+settings, keep only `Settings { manifest: ... }`. Generated `MANIFEST_PATH` replaces
 `CATALOG_ASSET_PATH`, and `ASSET_ROOT` is removed. The catalog path may contain
 `..` to share source translations across packages. Runtime logical module paths
 and `translations-directory` still cannot escape their declared scope.
 
-Use runtime 0.6.0 with generator 0.3.0. See the
+Use runtime 0.6.0 with generator 0.4.0. See the
 [catalog path and embedding migration](migration-0.2.1.md) for the complete changes.
 
-`texts::manifest()` retains `CATALOG_PATH` verbatim. Configure the application's
-Bevy asset source root so that origin resolves, or supply a contract with the
-chosen runtime origin. With the standard `assets` source root, use:
+For the layout above, use `texts::manifest()` with `DefaultPlugins`.
+To set the address explicitly, pass the path relative to the asset root.
 
 ```rust,ignore
-let manifest = bevy_fluent_typed::LocalizationManifest::parse(
-    texts::CATALOG_CONFIG,
+let manifest = bevy_fluent_typed::LocalizationManifest::from_config(
+    texts::manifest().config().clone(),
     "localizations/localization.toml",
-)?;
+);
 ```
 
 Generation and explicit embedding do not depend on that engine address.

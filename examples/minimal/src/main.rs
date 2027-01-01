@@ -1,61 +1,51 @@
-//! Run once without a GPU, or use --watch and edit this example's FTL files.
-localization_runtime::translations!(pub mod texts);
+use bevy_fluent_typed::bevy::{app::AppExit, asset::AssetPlugin, prelude::*};
+use bevy_fluent_typed::{CatalogUpdate, CatalogUpdateReader, LocalizationPlugin, Localized};
+use texts::presentation::Hud;
 
-mod console;
+bevy_fluent_typed::translations!(mod texts);
 
-use localization_runtime::bevy::{asset::AssetPlugin, prelude::*};
-use localization_runtime::{
-	FluentCatalog, Localization, LocalizationPlugin, LocalizationSystems, Localized,
-};
-use std::path::Path;
-use texts::Translations;
+fn main() -> AppExit {
+	app().run()
+}
 
-fn main() -> Result<(), String> {
-	let watch = std::env::args().any(|argument| argument == "--watch");
-	let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-	// Unix watcher events can resolve symlinks (notably macOS /var -> /private/var).
-	// Give Bevy the same physical root so its prefix comparison remains valid.
-	#[cfg(unix)]
-	let root = root.canonicalize().map_err(|error| error.to_string())?;
-
+fn app() -> App {
 	let mut app = App::new();
+
 	app.add_plugins((
 		MinimalPlugins,
-		AssetPlugin {
-			file_path: root.to_string_lossy().into_owned(),
-			watch_for_changes_override: Some(watch),
-			..default()
-		},
+		AssetPlugin::default(),
+		LocalizationPlugin::<texts::Translations>::new(texts::manifest()),
 	))
-	.init_resource::<console::LoadStatus>()
-	.add_plugins(LocalizationPlugin::<Translations>::new(texts::manifest()))
-	.add_systems(
-		PreUpdate,
-		console::observe.after(LocalizationSystems::Publish),
-	);
-	app.finish();
-	app.cleanup();
-	let label = app
-		.world_mut()
-		.spawn((
-			Text::default(),
-			Localized::<Text, texts::Ui>::new(|ui| ui.msg_example_greeting("Ada")),
-		))
-		.id();
-	let locale = app
-		.world()
-		.resource::<Localization<Translations>>()
-		.locale();
-	console::run_until_loaded(&mut app, label, locale, watch)?;
+	.add_systems(Startup, spawn_title)
+	.add_systems(Startup, show_title)
+	.add_systems(Update, report_failure);
 
-	// The same entity and deferred argument survive each language switch.
-	for &locale in Translations::locales() {
-		app.world_mut()
-			.resource_mut::<Localization<Translations>>()
-			.set_locale(locale);
-		console::run_until_loaded(&mut app, label, locale, false)?;
-		println!("{locale}: {}", app.world().get::<Text>(label).unwrap().0);
-	}
-
-	Ok(())
+	app
 }
+
+fn spawn_title(mut commands: Commands) {
+	commands.spawn((
+		Text::default(),
+		Localized::<Text, Hud>::new(|hud| hud.msg_title()),
+	));
+}
+
+fn show_title(hud: Res<Hud>, mut exit: MessageWriter<AppExit>) {
+	println!("{}", hud.msg_title());
+	exit.write(AppExit::Success);
+}
+
+fn report_failure(
+	mut updates: CatalogUpdateReader<texts::Translations>,
+	mut exit: MessageWriter<AppExit>,
+) {
+	for update in updates.read() {
+		if let CatalogUpdate::Rejected { path, error, .. } = update {
+			eprintln!("{path} ({:?}): {error}", error.stage());
+			exit.write(AppExit::error());
+		}
+	}
+}
+
+#[cfg(test)]
+mod tests;

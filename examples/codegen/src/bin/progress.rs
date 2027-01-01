@@ -1,107 +1,36 @@
 //! Native progress observation with explicit control over locale publication.
 use bevy_fluent_typed::bevy::{
-	asset::AssetPlugin,
-	ecs::{self as bevy_ecs, schedule::common_conditions::resource_changed},
-	prelude::*,
+	app::ScheduleRunnerPlugin, asset::AssetPlugin,
+	ecs::schedule::common_conditions::resource_changed, prelude::*,
 };
 use bevy_fluent_typed::{
-	Localization, LocalizationPlugin, LocalizationProgress, LocalizationProgressPlugin,
+	Full, Localization, LocalizationPlugin, LocalizationProgress, LocalizationProgressPlugin,
 	LocalizationSystems, PreparationStatus,
 };
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use texts::{Locale, Translations, ui::Greeting};
 
 bevy_fluent_typed::translations!(mod texts);
 
-const LOAD_TIMEOUT: Duration = Duration::from_secs(10);
-const POLL_INTERVAL: Duration = Duration::from_millis(1);
-
-#[derive(Resource, Default)]
-struct ProgressUi {
-	updates: usize,
+fn main() -> AppExit {
+	App::new()
+		.add_plugins((
+			MinimalPlugins.set(ScheduleRunnerPlugin::run_loop(Duration::from_millis(16))),
+			AssetPlugin::default(),
+			LocalizationPlugin::<Translations, Full>::new(texts::manifest()),
+			LocalizationProgressPlugin::<Translations>::new(),
+		))
+		.add_systems(
+			PostUpdate,
+			observe_progress
+				.run_if(resource_changed::<LocalizationProgress<Greeting>>)
+				.after(LocalizationSystems::Progress),
+		)
+		.add_systems(Last, switch_language)
+		.run()
 }
 
-fn main() -> Result<(), String> {
-	let mut app = App::new();
-	app.add_plugins((
-		MinimalPlugins,
-		AssetPlugin {
-			file_path: env!("CARGO_MANIFEST_DIR").into(),
-			..default()
-		},
-		LocalizationPlugin::<texts::Translations, bevy_fluent_typed::Full>::new(texts::manifest()),
-	))
-	.add_plugins(LocalizationProgressPlugin::<texts::Translations>::new())
-	.init_resource::<ProgressUi>()
-	.add_systems(
-		PostUpdate,
-		observe_progress
-			.run_if(resource_changed::<LocalizationProgress<texts::ui::Greeting>>)
-			.after(LocalizationSystems::Progress),
-	);
-	app.finish();
-	app.cleanup();
-	wait(&mut app, |progress| progress.active().ready == 1)?;
-	println!(
-		"{}",
-		app.world().resource::<texts::ui::Greeting>().msg_hello()
-	);
-
-	app.world_mut()
-		.resource_mut::<Localization<texts::Translations, bevy_fluent_typed::Full>>()
-		.prepare_locale(texts::Locale::Es);
-	wait(&mut app, |progress| {
-		progress.preparation_status() == &PreparationStatus::Ready
-	})?;
-	assert_eq!(
-		app.world().resource::<texts::ui::Greeting>().locale(),
-		texts::Locale::En
-	);
-	{
-		let mut localization = app
-			.world_mut()
-			.resource_mut::<Localization<texts::Translations, bevy_fluent_typed::Full>>();
-		localization
-			.commit_locale()
-			.map_err(|error| error.to_string())?;
-		assert_eq!(
-			localization.preparation_status(),
-			PreparationStatus::CommitPending
-		);
-	}
-	wait(&mut app, |progress| {
-		progress.active().locale == texts::Locale::Es
-			&& progress.active().ready == 1
-			&& progress.preparation().is_none()
-	})?;
-	println!(
-		"{}",
-		app.world().resource::<texts::ui::Greeting>().msg_hello()
-	);
-
-	// Automatic selection never asks the application for confirmation.
-	app.world_mut()
-		.resource_mut::<Localization<texts::Translations, bevy_fluent_typed::Full>>()
-		.set_locale(texts::Locale::En);
-	wait(&mut app, |progress| {
-		assert_ne!(progress.preparation_status(), &PreparationStatus::Ready);
-		progress.active().locale == texts::Locale::En && progress.preparation().is_none()
-	})?;
-
-	let before = app.world().resource::<ProgressUi>().updates;
-
-	for _ in 0..5 {
-		app.update();
-	}
-
-	assert_eq!(app.world().resource::<ProgressUi>().updates, before);
-	Ok(())
-}
-
-fn observe_progress(
-	progress: Res<LocalizationProgress<texts::ui::Greeting>>,
-	mut ui: ResMut<ProgressUi>,
-) {
-	ui.updates += 1;
+fn observe_progress(progress: Res<LocalizationProgress<Greeting>>) {
 	let active = progress.active();
 	eprintln!(
 		"active {}: {}/{} ready, {} available",
@@ -119,36 +48,75 @@ fn observe_progress(
 	}
 }
 
-fn wait(
-	app: &mut App,
-	ready: impl Fn(&LocalizationProgress<texts::Translations>) -> bool,
-) -> Result<(), String> {
-	let deadline = Instant::now() + LOAD_TIMEOUT;
+#[derive(Default)]
+enum Step {
+	#[default]
+	ShowEnglish,
+	ConfirmSpanish,
+	ShowSpanish,
+	ReturnToEnglish,
+}
 
-	// This headless demo drives Bevy frames manually; normal apps use App::run().
-	// Each update lets Bevy publish completed loads and refresh localized text.
-	loop {
-		app.update();
-		let progress = app
-			.world()
-			.resource::<LocalizationProgress<texts::Translations>>();
+fn switch_language(
+	mut step: Local<Step>,
+	mut language: ResMut<Localization<Translations, Full>>,
+	progress: Res<LocalizationProgress<Translations>>,
+	time: Res<Time<Real>>,
+	mut exit: MessageWriter<AppExit>,
+) {
+	if let PreparationStatus::Failed(error) = progress.preparation_status() {
+		eprintln!("{error}");
+		exit.write(AppExit::error());
+		return;
+	}
 
-		if progress.active().failed > 0 {
-			return Err(format!("active load failed: {:?}", progress.active()));
+	if progress.active().failed > 0 || time.elapsed() >= Duration::from_secs(10) {
+		eprintln!("Could not finish loading: {:?}", progress.active());
+		exit.write(AppExit::error());
+		return;
+	}
+
+	let Some(catalog) = language.catalog() else {
+		return;
+	};
+
+	let greeting = catalog.ui().greeting();
+
+	match *step {
+		Step::ShowEnglish => {
+			println!("{}", greeting.msg_hello());
+			language.prepare_locale(Locale::Es);
+			*step = Step::ConfirmSpanish;
 		}
+		Step::ConfirmSpanish if progress.preparation_status() == &PreparationStatus::Ready => {
+			// The current catalog stays in English until publication.
+			assert_eq!(greeting.locale(), Locale::En);
 
-		if let PreparationStatus::Failed(error) = progress.preparation_status() {
-			return Err(error.to_string());
+			if let Err(error) = language.commit_locale() {
+				eprintln!("{error}");
+				exit.write(AppExit::error());
+				return;
+			}
+
+			assert_eq!(
+				language.preparation_status(),
+				PreparationStatus::CommitPending
+			);
+			*step = Step::ShowSpanish;
 		}
-
-		if ready(progress) {
-			return Ok(());
+		Step::ShowSpanish if greeting.locale() == Locale::Es => {
+			println!("{}", greeting.msg_hello());
+			language.set_locale(Locale::En);
+			*step = Step::ReturnToEnglish;
 		}
+		Step::ReturnToEnglish => {
+			// Automatic selection never asks for confirmation.
+			assert_ne!(progress.preparation_status(), &PreparationStatus::Ready);
 
-		if Instant::now() >= deadline {
-			return Err("progress example timed out".into());
+			if greeting.locale() == Locale::En && progress.preparation().is_none() {
+				exit.write(AppExit::Success);
+			}
 		}
-
-		std::thread::sleep(POLL_INTERVAL);
+		_ => {}
 	}
 }

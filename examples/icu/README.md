@@ -1,55 +1,63 @@
 # ICU4X formatters as Bevy resources
 
-A headless application that creates Decimal and percentage formatters once per
-catalog locale, shares them through a Bevy resource, and injects them into
-deferred `Localized<Text, texts::presentation::Hud>` bindings. English documentation and source-language FTL;
-English, Spanish, Russian and Arabic translations. No window, fonts or GPU needed.
+Switch languages and watch the same two Bevy entities display a damage
+amount and a percentage. The application uses ICU4X to format each value.
+Fluent supplies the surrounding words.
 
-This example uses the existing `bevy_fluent_typed` API. ICU is an **application
-dependency here only**, not a direct dependency or feature of the runtime or generator. There is no custom formatter trait to implement.
+| Language | UI text (`Text`) | World text (`Text2d`) |
+| --- | --- | --- |
+| English | Damage: 12,345.60 | Chance: 12.5% |
+| Spanish | Daño: 12.345,60 | Probabilidad: 12,5 % |
 
 ## Run
 
-From a checkout of this repository:
-
-These commands use generator 0.3.0 from the registry. When editing both libraries,
-configure the [local generator override](../../docs/build.md#work-on-local-checkouts).
-For a new application using this API, follow the [root quickstart](../../README.md#setup).
+Run these commands from the repository root. The program prints the labels
+in Arabic, English, Spanish and Russian without opening a window.
 
 ```sh
 cargo run --manifest-path examples/icu/Cargo.toml
 cargo test --manifest-path examples/icu/Cargo.toml
 ```
 
-Use `--locked --offline` after the initial dependency resolution. In the enclosing
-development workspace the package is named `localization-icu-example`.
-Repository-local paths in Cargo.toml test this checkout; external applications
-use the runtime's [application setup](../../README.md#setup).
-The build script explicitly calls `bevy_fluent_typed::build()`.
-
-Assets are ordinary modular FTL under
-`assets/localizations/translations/{en,es,ru,ar}/presentation/hud.ftl`.
-The generated tree exposes `texts::presentation::Hud` and
-`catalog.presentation().hud().msg_damage(text)`. Both displayed arguments are
-annotated `(String)` in English. The percent argument contains its own ICU-owned
-symbol and spacing; the FTL adds only the surrounding translated label.
+The program uses `texts::embed_manifest!()`. To compare embedded translations
+with files loaded through Bevy, run
+`cargo test --locked --manifest-path examples/icu/Cargo.toml --test formatting`.
+The [two loading tests](tests/formatting.rs) switch languages on the same
+entities. The file test installs only the prepared FTL files under a new
+asset root and uses the configuration from `texts::manifest()`. Neither
+source needs `localization.toml` at runtime.
 
 ## Follow the source
 
-- [main.rs](src/main.rs) registers the plugin and resource once, then changes
-  locales and reads the existing UI/world entities.
-- [formatting.rs](src/formatting.rs) owns the resource and binding implementation;
-  the library's Rustdoc links here instead of embedding the example's source.
-- [tests/formatting.rs](tests/formatting.rs) checks real `Text` / `Text2d` output, exact large
-  decimals, visible zeros, ratio scaling, Arabic digits and formatter replacement.
+1. Open [hud.ftl](assets/localizations/en/presentation/hud.ftl).
+   Both messages declare `$value` as a `String`. The percentage includes the
+   sign and any spaces, so the translator only places `{ $value }` in the label.
+2. In [main.rs](src/main.rs), the app creates `NumberFormats` once and inserts
+   it as a Bevy resource. `spawn_labels` receives it through `Res<NumberFormats>`.
+3. In [formatting.rs](src/formatting.rs), `damage_text` captures the original
+   decimal and an `Arc` shared by the bindings. Each time the binding runs,
+   it selects the formatter for `catalog.locale()` and passes the resulting
+   string to `catalog.msg_damage(text)`.
+4. In the same file, `chance_text` converts the ratio `0.125` to `12.5`
+   percent and calls `catalog.msg_chance(text)` with the formatted percentage.
+5. In `Last`, `show_labels` reads the two refreshed components and requests
+   the next language. [tests/formatting.rs](tests/formatting.rs) checks both
+   labels after a language switch and verifies that the entity IDs stay the same.
 
-`Res<NumberFormats>` is injected into the spawning system. Bindings capture an
-`Arc` of the full locale map and their original numeric values, not a borrowed
-`Res`, a preformatted string, or one formatter for the old language. On language
-changes or accepted catalog reloads the runtime rerenders using the current
-catalog. Default Lazy requests and retains the HUD while its bound entities
-exist; it does not require manual loading calls. The closure selects the matching
-formatter by `catalog.locale()`.
+[build.rs](build.rs) generates the typed `texts::presentation::Hud` catalog
+through `bevy_fluent_typed::build()`. See the [minimal example](../minimal/README.md)
+for the steps from a message key to a Rust method. [Cargo.toml](Cargo.toml)
+lists the ICU4X dependencies the application uses. For your own project,
+follow the [registry setup](../../README.md#setup). When working on both
+libraries, see the [local generator override](../../docs/build.md#work-on-local-checkouts).
+On Bevy 0.16.1, use `EventWriter<AppExit>` in place of `MessageWriter<AppExit>`.
+
+## Language and value changes
+
+In the default Lazy mode, the bindings keep the HUD loaded while the labels
+exist. Language changes and accepted catalog reloads rerun the bindings
+with the current catalog.
+
 For Arabic the application explicitly selects `ar-EG-u-nu-arab`; the catalog
 language remains `ar`. Real applications can configure their own regional and
 numbering-system preferences without deriving currency or units from a language.
@@ -66,8 +74,8 @@ formats exact `icu_decimal::input::Decimal` values, preserving visible precision
 This input is not `rust_decimal::Decimal` and the example never routes it through
 `f64`. Apply any rounding explicitly at the application boundary.
 
-[PercentFormatter](https://docs.rs/icu_experimental/0.6.0/icu_experimental/dimension/percent/formatter/struct.PercentFormatter.html)
-is currently experimental. Only this example pins `icu_experimental = "=0.6.0"`;
+[PercentFormatter](https://docs.rs/icu_experimental/0.7.0/icu_experimental/dimension/percent/formatter/struct.PercentFormatter.html)
+is currently experimental. Only this example pins `icu_experimental = "=0.7.0"`;
 applications should assess that stability separately. Its input is already in
 percent units: `12.5` formats as `12.5%` in English. This application stores a
 ratio, so it scales `0.125` by 100 exactly once with `Decimal::multiply_pow10(2)`
@@ -88,7 +96,7 @@ from startup. Demonstration values are bounded; validate arbitrary input and
 scaling/rounding limits according to your application's numeric domain.
 
 The app explicitly embeds source bytes and parses them during updates. It does
-not perform asynchronous file loading. The separate [integration suite](../minimal) tests real filesystem
+not perform asynchronous file loading. The separate [integration suite](../../tests/consumer/README.md) tests real filesystem
 hot reload. String assertions preserve Fluent isolation but do not prove visual
 RTL layout, glyph shaping, fonts or UI mirroring.
 

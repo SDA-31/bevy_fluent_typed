@@ -56,6 +56,34 @@ pub(crate) fn check(fixture: &Fixture<'_>, scenes: bool) -> Result<()> {
 	probe(fixture, &valid, None)?;
 	probe(
 		fixture,
+		r#"fn main() { let _ = LocalizationManifest::parse("", "localization.toml"); }"#,
+		Some(("E0599", 1)),
+	)?;
+	let removed = fixture.cargo(
+		&[
+			"check",
+			"--locked",
+			"-p",
+			"bevy_fluent_typed",
+			"--no-default-features",
+			"--features",
+			"codegen",
+		],
+		true,
+	)?;
+	if removed.status.success()
+		|| !["does not", "feature", "codegen"]
+			.iter()
+			.all(|part| String::from_utf8_lossy(&removed.stderr).contains(part))
+	{
+		return Err(format!(
+			"unexpected result for removed codegen feature: {}",
+			String::from_utf8_lossy(&removed.stderr)
+		)
+		.into());
+	}
+	probe(
+		fixture,
 		&HANDLERS.replace("_ => {}", ""),
 		Some(("E0004", 2)),
 	)?;
@@ -75,14 +103,14 @@ pub(crate) fn check(fixture: &Fixture<'_>, scenes: bool) -> Result<()> {
 fn probe(fixture: &Fixture<'_>, source: &str, expected: Option<(&str, usize)>) -> Result<()> {
 	let path = fixture
 		.path
-		.join("examples/minimal/src/bin/consumer_contract.rs");
+		.join("tests/consumer/src/bin/consumer_contract.rs");
 	fs::write(&path, format!("{PRELUDE}{source}\n"))?;
 	let result = fixture.cargo(
 		&[
 			"check",
 			"--locked",
 			"-p",
-			"localization-example",
+			"localization-consumer-tests",
 			"--bin",
 			"consumer_contract",
 			"--message-format=json",

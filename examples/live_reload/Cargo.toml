@@ -1,0 +1,18 @@
+[package]
+name = "localization-live-reload-example"
+default-run = "localization-live-reload-example"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+repository = "https://github.com/SDA-31/bevy_fluent_typed"
+license = "MIT"
+publish = false
+
+[package.metadata.localization]
+manifest = "assets/localizations/localization.toml"
+
+[dependencies]
+bevy_fluent_typed = { path = "../..", features = ["watch"] }
+
+[build-dependencies]
+bevy_fluent_typed = { path = "../..", default-features = false, features = ["build"] }

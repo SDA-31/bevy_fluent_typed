@@ -1,38 +1,58 @@
 ## Custom asset sources
 
-The quickstart uses `texts::manifest()` for the file-source contract prepared by
-the build configuration. To keep the same schema with different runtime storage,
-construct the contract explicitly as below. The generated helper retains the
-build-time `CATALOG_PATH`; it does not infer a Bevy source root. In the explicit
-contract below, the application supplies a Bevy asset address as the origin;
-`AssetPlugin` owns the asset root. `LocalizationManifest::from_file(path)` instead
-reads TOML through the native filesystem, so its origin is not automatically a
-Bevy-relative address.
+### File paths
 
-The manifest is a prepared contract, not a catalog or live TOML asset. Register
-an application's `AssetReader` before `AssetPlugin`, then preserve its named source
-in the origin:
+For files under `assets/`, register `DefaultPlugins` and pass `texts::manifest()`
+to the localization plugin. The generated helper calls
+`LocalizationManifest::from_package` with the configuration compiled into the
+application. You only need to ship the complete FTL files.
+
+When you register the plugin, it resolves the translation directory relative
+to `localization.toml` and removes the configured `AssetPlugin.file_path` once.
+This mapping applies only to manifests with `Some(PathOrigin::Package)`.
+
+| Language directory in the package | Bevy root | English HUD address |
+| --- | --- | --- |
+| `assets/localizations` | `assets` | `localizations/en/presentation/hud.ftl` |
+| `Resources/Localizations` | `Resources` | `Localizations/en/presentation/hud.ftl` |
+| `assets/localizations` | `.` | `assets/localizations/en/presentation/hud.ftl` |
+| `../shared` | `../shared` | `en/presentation/hud.ftl` |
+
+The TOML can also sit beside `Cargo.toml` with
+`translations-directory = "assets/localizations"`. This gives the first row
+with the default root. A folder outside the root fails at
+[`ModuleFailureStage::Address`](troubleshooting.md#bevy-cannot-find-a-file)
+before Bevy requests a file.
+
+### Explicit addresses
+
+For a different installation layout or processed assets, pass a manifest
+created with `LocalizationManifest::from_config`. For explicit TOML parsing,
+enable `manifest` and use `LocalizationManifest::parse`. The plugin uses
+that address as supplied, even if it starts with `assets/`. `from_file` reads
+the TOML from disk and uses the same explicit address for Bevy.
+
+For a named source, register its `AssetReader` before `AssetPlugin`. Include
+the source name in the address you pass to the localization plugin.
 
 ```rust,ignore
 use bevy_fluent_typed::{LocalizationManifest, LocalizationPlugin};
 
-let manifest = LocalizationManifest::parse(
-    texts::CATALOG_CONFIG,
+let manifest = LocalizationManifest::from_config(
+    texts::manifest().config().clone(),
     "translations://localizations/localization.toml",
-)?;
+);
 app.add_plugins(LocalizationPlugin::<texts::Translations>::new(manifest));
 ```
 
-For directory `translations`, a request for the quickstart's English
-`presentation/hud.ftl` reads exactly
-`translations://localizations/translations/en/presentation/hud.ftl` through AssetServer.
+With the quickstart's `translations-directory = "."`, Bevy reads the English HUD
+from `translations://localizations/en/presentation/hud.ftl`. Here `translations`
+is the name of the Bevy asset source.
 The TOML need not exist in that source: parsing has already supplied the contract.
 Runtime directory/origin may differ from build inputs. Source/default language
 metadata must be compatible with the compiled schema. Paths are validated and
-mapped exactly. The loader reads each requested locale's complete file.
-If you prepare a regional translation from parent locales before distribution,
-the runtime needs only the resulting module for that locale. A missing requested
-file fails the load. It never triggers a search for a parent language.
+mapped exactly. Each request reads one complete module for the selected locale.
+If the file is missing, the load fails even if a parent locale is available.
 
 The source owns transport, decompression, caching and change notifications.
 Archive support requires an appropriate reader; a source name is not a built-in

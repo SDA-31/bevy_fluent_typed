@@ -1,19 +1,21 @@
 ## Explicit build-script API
 
-For a complete Cargo.toml, files and application, follow the
+For the Cargo entries, translation files and application, follow the
 [quickstart](https://github.com/SDA-31/bevy_fluent_typed/blob/main/README.md#setup).
 This section explains the optional custom build entrypoints.
 
-The `build` feature exposes `build()`, `from_cargo()`, `generate()` and
-`Settings` and `BuildError` through the same crate used by the application. Its private build
-module emits the Bevy provider; no separate bridge package is needed.
+Call `build()` to use the manifest as written. For a single build, pass
+`CatalogBuildOptions` to `build_with_options()`. The `try_build()` and
+`try_build_with_options()` variants return a `Result`. Custom tools can
+use `generate()` and `Settings`. All these APIs use the `build` feature.
+The same crate generates the Bevy provider.
 Discovery and the typed module tree come from
 [fluent_typed_codegen](https://docs.rs/fluent_typed_codegen/); message accessors
 and Fluent resolution come from [fluent-typed](https://docs.rs/fluent-typed/).
 
 In build-dependencies, disable default features and enable **only `build`**.
 This configuration compiles the generator, not Bevy or the localization runtime.
-Normal dependencies enable a Bevy backend and `codegen`, not `build`. Use Cargo
+Select a Bevy backend on the normal dependency. Use Cargo
 resolver 2 or 3 so host and target features remain separate.
 
 ```no_run
@@ -26,30 +28,32 @@ Generation and Cargo file/directory tracking run exclusively in this explicit
 call. The application's `translations!` macro only includes the prepared output
 under `OUT_DIR`; macro expansion never runs the generator or writes files.
 
-For custom diagnostics use `from_cargo()` and handle its error; for explicit
+For custom diagnostics use `try_build()` and handle its error; for explicit
 package/output paths use `generate()` with `Settings`. Do not ignore generation
 failures or compile stale output after an error.
 
 ```no_run
 fn main() -> Result<(), bevy_fluent_typed::BuildError> {
-    bevy_fluent_typed::from_cargo()
+    bevy_fluent_typed::try_build()
 }
 ```
 
-Both `from_cargo()` and `generate()` return the generator's `BuildError`,
+Both `try_build()` and `generate()` return the generator's `BuildError`,
 re-exported by this facade. Match `BuildError::Io` for the operation, filesystem
 path and original I/O error; `BuildError::Config` preserves the typed configuration
-cause and available filename. Module differences expose sorted missing/extra
-paths, and upstream failures keep their original typed error. All variants print
+cause and available filename. `BuildError::Validation` groups catalog diagnostics
+and identifies affected locales. Upstream failures keep their original typed error. All variants print
 readable diagnostics with `Display` and expose their original causes through
 `std::error::Error::source()` where applicable.
 
-`Settings::from_manifest` and `CatalogConfig::parse` return `ConfigError`;
-`LocalizationManifest` wraps configuration failures in `ManifestError::Config`.
-Use `ConfigField`, `FieldError` and `PathError` for matching invalid known fields
-or paths; unknown configuration fields remain ignored. Runtime-only consumers
-without `manifest` or `codegen` still have no generator dependency. Build-only
-errors are available only with `build`; they do not enable an engine backend.
+`Settings::from_manifest` and `CatalogConfig::parse` return `ConfigError` for
+invalid settings. `LocalizationManifest::from_package` returns the same error
+type for invalid package paths. Use `ConfigField`, `FieldError` and `PathError`
+to identify the field or path that failed validation.
+
+`LocalizationManifest::parse` and `from_file` wrap configuration failures in
+`ManifestError::Config`. Enable `manifest` for these explicit TOML readers. The `build` feature exposes build errors without
+enabling an engine backend.
 
 Cargo feature forwarding such as `bevy_fluent_typed/bevy-0-17` can enable a feature
 on both dependency kinds when they share a name. Select the backend directly in
@@ -62,7 +66,7 @@ Applications handle number formatting and plural categories at runtime.
 
 ### Element markers in translations
 
-With `fluent-typed` 0.10.1, moving a marked `(Element)` variable or term into a
+With `fluent-typed` 0.11.0, moving a marked `(Element)` variable or term into a
 select expression can pass generation and runtime validation, then panic when
 the generated accessor formats the message. Keep markers in their original
 order at the top level of each translation. Test the accessor on every
@@ -72,11 +76,10 @@ translation you distribute, including replacements loaded after compilation.
 
 | Feature selection | Available API and dependencies |
 | --- | --- |
-| Defaults | Bevy 0.20 runtime and `manifest` support; runtime loading defaults to Lazy |
-| `codegen` on the normal dependency | `translations!`, generated resources and manifest helpers; enables `manifest`, not generation |
-| `build` alone, defaults disabled | Explicit generation in build.rs; generator build dependencies, no Bevy |
-| `manifest` with a backend | Manifest constructors and the generator's runtime manifest API; no generation |
-| One backend alone, defaults disabled | Byte sources and handwritten providers; no generator package, TOML or bridge |
+| Defaults | Bevy 0.20 with lazy loading |
+| One backend | Generated resources, `translations!`, both manifest helpers, custom providers and byte sources |
+| `build` alone, defaults disabled | Host generation without Bevy |
+| `manifest` with a backend | Read a TOML document explicitly with `parse` or `from_file` |
 | `watch` | Bevy asset-source file watching; does not watch custom byte loaders |
 | `diagnostics` with a backend | Explicit per-module detail queries only; disabled by default, no additional dependencies |
 
@@ -90,30 +93,54 @@ a group includes its descendants, and a leaf selects itself. Generated providers
 supply hierarchy metadata automatically. The `diagnostics` feature only enables
 on-demand module details and does not activate tracking.
 
-`codegen` and `manifest` are independent of how you obtain runtime bytes.
-Generated providers currently include manifest helpers, so `codegen` enables
-those types even when the application chooses `from_bytes` or `from_loader`.
-Disabling only `codegen` leaves the default `manifest` feature enabled. Use
-`default-features = false` and select a backend for the minimal handwritten path.
+Every backend uses the runtime types from `fluent_typed_codegen`.
+The build script chooses how to generate the typed methods.
+The [direct fluent-typed example](https://github.com/SDA-31/bevy_fluent_typed/tree/main/examples/fluent_typed)
+keeps typed message generation by calling `fluent-typed` in the application's
+build script. It uses the runtime re-export `bevy_fluent_typed::fluent_typed`.
+
+## Override the startup language
+
+The application can change the startup language for one build. Leave
+`build.rs` unchanged if the manifest already has the settings you want.
+
+```no_run
+use bevy_fluent_typed::{CatalogBuildOptions, build_with_options};
+
+fn main() -> std::process::ExitCode {
+    let options = CatalogBuildOptions::default().with_startup_language("es");
+    build_with_options(options)
+}
+```
+
+Use `try_build_with_options(options)` to handle a build error yourself.
+Both functions install the Bevy extension. The compiled configuration
+applies to files and embedded bytes. The original TOML stays unchanged.
 
 ## Manifest configuration
 
-`[package.metadata.localization]` contains only `catalog`, the TOML file path
-relative to the consuming package's `Cargo.toml`. Parent components (`..`) may
-locate shared translation sources. The manifest selects `source-language`,
-`default-language` and the optional `translations-directory` (default `"."`).
-`languages-directory` is the legacy alias; do not specify both directory names.
-Unknown fields in Cargo metadata and the TOML manifest are ignored; recognized
-fields are validated. Languages are discovered from directories; keep their module/message contracts
-in sync. Typed annotations belong to the source language.
+In `Cargo.toml`, the `manifest` field under `[package.metadata.localization]`
+points to `localization.toml` relative to the package directory. This path
+can use `..` to reach shared sources. See the generator guides for
+[`localization.toml` settings](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/configuration.md#catalog-settings),
+[locale inheritance](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/locale-inheritance.md)
+and [translation rules](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/translation-rules.md).
 
-The generated `CATALOG_CONFIG` contains the TOML contract, and `CATALOG_PATH`
-is its package-relative build location. The generator does not select a Bevy
-asset root or rewrite this path into an asset address. `texts::manifest()` keeps
-that origin verbatim. The application must configure a source that resolves it,
-or create a `LocalizationManifest` with a different runtime origin. For example,
-with the standard Bevy `assets` root, use `LocalizationManifest::parse(
-texts::CATALOG_CONFIG, "localizations/localization.toml")`.
+The app starts in `source-language` by default. To launch it in Spanish,
+add `assets/localizations/es/presentation/hud.ftl` with
+`title = Listo`, set `default-language = "es"` in `localization.toml` and rebuild.
+The startup locale must have a translation directory or a locale table.
+
+`LocalizationPlugin::new` reads the startup language from the supplied
+manifest. A custom manifest can select another compiled language.
+`from_bytes` and `from_loader` use the provider's `default_locale()`.
+If the application already inserted a `Localization` resource for that
+provider and loading mode, the plugin keeps its selection.
+
+The generated `MANIFEST_CONFIG` contains the TOML text. `MANIFEST_PATH` keeps
+its package-relative location. At startup the plugin maps the directory
+containing the languages to [Bevy's asset root](asset-sources.md#file-paths).
+The application can ship the FTL files without the TOML file.
 
 No generated FTL payload is embedded unless the application
 explicitly invokes `embed_manifest!`, including a declaration such as
@@ -123,7 +150,9 @@ generator; declared constants require no additional import, adapter or conversio
 
 ## Verify a language pack
 
-Ship each locale with a complete FTL file for every module the game may request.
+For partial translations, [export the prepared files](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/cli.md#export-complete-files)
+before packaging them as assets. `embed_manifest!` includes prepared files
+directly. Ship each locale with a complete FTL file for every module the game may request.
 For example, a request for `es/ui/hud.ftl` reads that file alone. An installed
 `en/ui/hud.ftl` cannot repair a missing Spanish module. Use the typed failure
 stage to tell an unavailable file (`Load`) from invalid text (`Parse`).
@@ -143,44 +172,43 @@ for switching revisions and reloading a pack.
 
 ## Work on local checkouts
 
-Local paths are for editing and testing the libraries together.
-Replace the quickstart's runtime/build entries and add a generator patch as
-shown below. Keep its other dependencies, metadata, `build.rs` and source files.
-Set both paths to your checkouts:
+To test the runtime from source, replace the quickstart's two dependency
+entries with paths to your checkout. Keep the other dependencies, metadata,
+`build.rs` and source files.
 
 ```toml
 [dependencies]
-bevy_fluent_typed = { path = "/absolute/path/to/bevy_fluent_typed", features = ["codegen"] }
+bevy_fluent_typed = { path = "/absolute/path/to/bevy_fluent_typed" }
 
 [build-dependencies]
 bevy_fluent_typed = { path = "/absolute/path/to/bevy_fluent_typed", default-features = false, features = ["build"] }
-
-[patch.crates-io]
-fluent_typed_codegen = { path = "/absolute/path/to/fluent_typed_codegen" }
 ```
 
-The runtime checkout contains the Bevy build adapter. Put the patch in the
-workspace root when the consumer belongs to a workspace. This is development
-wiring; normal applications use the registry dependencies in Setup.
-
-The runtime requires generator 0.3.0 for its current generated contract. For local
-changes in both libraries, select the matching generator checkout; cloning the
-two repositories does not apply this override automatically.
-
-For repeated example runs, add this to `.cargo/config.toml` at the runtime
-repository root, preserving any existing settings:
+The runtime checkout includes the Bevy build adapter. Cargo fetches the
+generator automatically. To test local edits to the generator too, override
+the Git dependency in your application's root `Cargo.toml`. For repository
+examples, use a local `.cargo/config.toml` in the runtime checkout instead.
 
 ```toml
-[patch.crates-io]
+[patch."https://github.com/SDA-31/fluent_typed_codegen.git"]
 fluent_typed_codegen = { path = "/absolute/path/to/fluent_typed_codegen" }
 ```
 
-This local configuration applies the override to the commands in the example
-READMEs. Keep it out of commits. If your enclosing workspace already supplies
-the matching patch, no additional configuration is needed.
+Run `cargo tree --manifest-path examples/codegen/Cargo.toml --edges normal,build`
+from the runtime checkout to verify that the example uses your local copy.
+Switching sources changes the lockfile. Keep local paths and any resulting
+lockfile changes out of commits.
 
-For a single command, provide the same patch on the command line instead:
+## Local API reference
+
+From the repository root, build the API reference with the same features
+as docs.rs. This includes the runtime, `translations!`, build functions,
+file watching and module diagnostics for Bevy 0.20.
 
 ```sh
-cargo run --manifest-path examples/codegen/Cargo.toml --config 'patch.crates-io.fluent_typed_codegen.path="/absolute/path/to/fluent_typed_codegen"'
+cargo doc --locked --no-deps --features manifest,watch,build,diagnostics --open
 ```
+
+To browse it again, open `target/doc/bevy_fluent_typed/index.html`.
+To see only the functions available to a build script, run
+`cargo doc --locked --no-deps --no-default-features --features build --open`.

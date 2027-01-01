@@ -288,7 +288,6 @@ fn held_failed_module_retries_through_load_without_losing_the_lease() {
 	assert_eq!(attempts.load(Ordering::Relaxed), 2);
 }
 
-#[cfg(feature = "manifest")]
 #[test]
 fn embedded_manifest_publication_also_drains_lease_drops() {
 	let mut app = App::new();

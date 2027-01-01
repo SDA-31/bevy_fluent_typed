@@ -14,8 +14,7 @@ cargo run --manifest-path examples/bsn/Cargo.toml
 cargo test --manifest-path examples/bsn/Cargo.toml
 ```
 
-These commands use generator 0.3.0 from crates.io and the runtime from this
-checkout. For changes to both libraries, use the
+For changes to both libraries, use the
 [local generator override](../../docs/build.md#work-on-local-checkouts).
 For application dependencies and the native syntax for each backend, see the
 [BSN guide](../../docs/bsn.md).
@@ -23,7 +22,7 @@ For application dependencies and the native syntax for each backend, see the
 ## Start here
 
 1. [Cargo.toml](Cargo.toml) enables `bevy_scene` on the application's Bevy
-   dependency and uses the normal `codegen`/build-only `build` split.
+   dependency and enables `build` only on the build dependency.
 2. [build.rs](build.rs) explicitly generates `texts::presentation::Hud`.
 3. [scene.rs](src/scene.rs) captures an owned name in a `Localized<Text, Interface>`
    and returns a native `bsn!` scene with an explicit `Text` target. `Interface` is an ordinary imported alias.

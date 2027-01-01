@@ -8,7 +8,7 @@ alongside the steps below.
 Also apply the [explicit target and Msg migration](migration-0.3.1.md) when replacing older text bindings.
 
 Runtime 0.6.0 supports stable Bevy 0.20 and requires Rust 1.97.1 or newer.
-The generator is now 0.3.0. Native catalog resources and embedded manifest
+The generator is now 0.4.0. Native catalog resources and embedded manifest
 declarations remain available. The default loading mode changes from eager Full
 to consumer-driven Lazy. Constructors that parse source bytes now accept owned
 input; apply the linked 0.4.0 migration as well.
@@ -137,7 +137,7 @@ Update both facade dependencies and the application's Bevy dependency:
 ```toml
 [dependencies]
 bevy = "0.20"
-bevy_fluent_typed = { version = "0.6.0", features = ["codegen"] }
+bevy_fluent_typed = "0.6.0"
 
 [build-dependencies]
 bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["build"] }
@@ -155,7 +155,7 @@ The default backend changed. To retain Bevy 0.19, select it explicitly:
 ```toml
 [dependencies]
 bevy = "0.19"
-bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["bevy-0-19", "codegen"] }
+bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["bevy-0-19"] }
 
 [build-dependencies]
 bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["build"] }
@@ -163,8 +163,7 @@ bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["
 
 The same pattern supports `bevy-0-16` (minimum 0.16.1), `bevy-0-17` and
 `bevy-0-18`. Select exactly one backend on the normal dependency. Keep backend
-flags out of the build dependency. `codegen` enables manifest support; handwritten
-providers can enable `manifest` explicitly when they need TOML constructors.
+flags out of the build dependency. Enable `manifest` only if you parse TOML at runtime.
 Re-enable `watch` if your application uses filesystem notifications.
 
 The new Rust minimum applies to every backend. Stay on runtime 0.2.2 and

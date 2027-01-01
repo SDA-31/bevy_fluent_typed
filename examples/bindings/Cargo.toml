@@ -7,12 +7,12 @@ rust-version = "1.97.1"
 license = "MIT"
 publish = false
 
+[package.metadata.localization]
+manifest = "assets/localizations/localization.toml"
+
 [dependencies]
 bevy = { version = "0.20.0", default-features = false, features = ["bevy_ui_widgets"] }
-bevy_fluent_typed = { path = "../..", features = ["codegen"] }
+bevy_fluent_typed = { path = "../.." }
 
 [build-dependencies]
 bevy_fluent_typed = { path = "../..", default-features = false, features = ["build"] }
-
-[package.metadata.localization]
-catalog = "assets/localizations/localization.toml"

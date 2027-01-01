@@ -17,7 +17,7 @@ for native systems and older-backend registration helpers.
 
 ```toml
 [dependencies]
-bevy_fluent_typed = { version = "0.6.0", features = ["codegen"] }
+bevy_fluent_typed = "0.6.0"
 
 [build-dependencies]
 bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["build"] }
@@ -25,38 +25,38 @@ bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["
 
 These dependency snippets target runtime 0.6.0. Follow the
 [loading and backend migration](migration-0.2.2.md) to select Bevy 0.20 or retain an older backend.
-The facade requires generator 0.3.0; no separate bridge package is needed.
+The facade requires generator 0.4.0; no separate bridge package is needed.
 Keep `bevy_fluent_typed::build()` in
 `build.rs` and the `translations!` declaration. Remove local overrides when
 switching to registry dependencies.
 
 ## Separate the build path from the asset origin
 
-Replace the former `asset-root` plus `catalog` with one Cargo-package path:
+In `Cargo.toml`, combine `asset-root` and `catalog` into one path.
 
 ```toml
 [package.metadata.localization]
-catalog = "assets/localizations/localization.toml"
+manifest = "assets/localizations/localization.toml"
 ```
 
 The generator resolves this relative to `Cargo.toml`, independently of Bevy.
-The TOML's `translations-directory` is still relative to that TOML. Unknown
-fields are ignored; known values and directory alias conflicts are checked.
-A leftover `asset-root` has no effect and does not prefix `catalog`.
+The TOML's `translations-directory` is still relative to that TOML.
+Check your [regional catalog settings](migration-0.5.0.md#check-regional-catalogs).
+Remove `asset-root` and rename `catalog` to `manifest`. Leaving `catalog` in the
+metadata causes a build error.
 
-`texts::manifest()` remains a no-argument helper. Its origin is now the verbatim
-package-relative `CATALOG_PATH`, rather than `CATALOG_ASSET_PATH`. Generated
-`ASSET_ROOT` is removed. Choose the mapping matching your deployment:
+`MANIFEST_PATH` replaces `CATALOG_ASSET_PATH`. Generated `ASSET_ROOT` is
+removed. Use `texts::manifest()` with the default Bevy asset root for
+the layout above. The plugin maps the package directory to the
+[configured asset root](../asset-sources.md#file-paths).
 
-- Keep `texts::manifest()` and configure `AssetPlugin.file_path` to the package
-  or installation base containing `assets/`; the quickstart uses `"."`.
-- Keep Bevy's standard `assets` root and supply its asset-relative origin:
+To supply a runtime address explicitly, pass the path relative to that root.
 
 ```rust,ignore
-let manifest = bevy_fluent_typed::LocalizationManifest::parse(
-    texts::CATALOG_CONFIG,
+let manifest = bevy_fluent_typed::LocalizationManifest::from_config(
+    texts::manifest().config().clone(),
     "localizations/localization.toml",
-)?;
+);
 app.add_plugins(LocalizationPlugin::<texts::Translations>::new(manifest));
 ```
 

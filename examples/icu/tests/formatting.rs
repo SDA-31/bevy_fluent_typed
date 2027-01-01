@@ -67,10 +67,57 @@ fn replace_chance(app: &mut App, value: &str) {
 }
 
 #[test]
-fn existing_ui_and_world_entities_follow_the_catalog_locale() {
-	let mut app = example_app().unwrap();
+fn embedded_labels_follow_the_catalog_locale() {
+	check_labels(example_app().unwrap());
+}
+
+#[test]
+fn external_labels_follow_the_catalog_locale_without_toml() {
+	// Install only the complete modules, outside the authored tree.
+	let root =
+		std::path::Path::new(env!("OUT_DIR")).join(format!("installed-{}", std::process::id()));
+	for locale in texts::Locale::iter() {
+		let path = std::path::Path::new(locale.as_ref()).join("presentation/hud.ftl");
+		let destination = root.join(&path);
+		std::fs::create_dir_all(destination.parent().unwrap()).unwrap();
+		std::fs::copy(
+			std::path::Path::new(env!("OUT_DIR"))
+				.join("prepared")
+				.join(path),
+			destination,
+		)
+		.unwrap();
+	}
+	let origin = root.join("localization.toml");
+	assert!(!origin.exists());
+	let manifest = bevy_fluent_typed::LocalizationManifest::from_config(
+		texts::manifest().config().clone(),
+		"localization.toml",
+	);
+	check_labels(
+		application::with_source(
+			manifest,
+			bevy_fluent_typed::bevy::asset::AssetPlugin {
+				file_path: root.to_str().unwrap().to_owned(),
+				watch_for_changes_override: Some(false),
+				..default()
+			},
+		)
+		.unwrap(),
+	);
+}
+
+fn check_labels(mut app: App) {
+	assert_eq!(
+		app.world()
+			.resource::<Localization<texts::Translations>>()
+			.locale(),
+		texts::Locale::default()
+	);
+	switch(&mut app, texts::Locale::default());
 	let ids = app.world().resource::<formatting::Labels>();
 	let original = (ids.damage, ids.chance);
+	assert_eq!(texts::Locale::default(), texts::Locale::En);
 
 	for (locale, damage, chance) in [
 		(texts::Locale::En, "Damage: 12,345.60", "Chance: 12.5%"),
@@ -101,7 +148,7 @@ fn arabic_uses_arabic_indic_digits_and_preserves_fluent_isolation() {
 	switch(&mut app, texts::Locale::Ar);
 	let (damage, chance) = labels(&app);
 	assert_eq!(plain(damage), "الضرر: ١٢٬٣٤٥٫٦٠");
-	// ICU4X 0.6's percent data uses ASCII % plus LRM for this locale, even with arab digits.
+	// The pinned ICU data uses ASCII % with left-to-right marks for this locale.
 	assert_eq!(plain(chance), "الاحتمال: ١٢٫٥\u{200e}%\u{200e}");
 	assert!(!chance.contains("0.125"));
 

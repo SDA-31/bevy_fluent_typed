@@ -7,7 +7,7 @@ alongside the steps below.
 
 Also apply the [explicit target and Msg migration](migration-0.3.1.md) when replacing older text bindings.
 
-Runtime 0.6.0 retains the loading modes and uses generator 0.3.0. Handwritten
+Runtime 0.6.0 retains the loading modes and uses generator 0.4.0. Handwritten
 module parsers now receive owned buffers; structured message names also change,
 as described in the linked 0.4.0 migration.
 On Bevy 0.18–0.20, catalog consumers now use ordinary native system registration.
@@ -100,12 +100,12 @@ native `Option<Res<Scope>>` remains passive because there is no resource-read di
 ```toml
 [dependencies]
 bevy = "0.20"
-bevy_fluent_typed = { version = "0.6.0", features = ["codegen"] }
+bevy_fluent_typed = "0.6.0"
 
 [build-dependencies]
 bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["build"] }
 ```
 
 For Bevy 0.18 or 0.19, disable normal-dependency defaults and enable
-`bevy-0-18` or `bevy-0-19` alongside `codegen`. Leave the build-only dependency
+`bevy-0-18` or `bevy-0-19`. Leave the build-only dependency
 unchanged. The default Deferred policy needs no explicit startup plugin or new generator dependency.

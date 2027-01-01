@@ -7,6 +7,58 @@ Read the behavior changes first, even if the application still compiles.
 
 ## Breaking changes
 
+### Update fluent-typed
+
+The facade uses `fluent_typed_codegen` 0.4.0 and `fluent-typed` 0.11.0.
+If your build script uses `fluent-typed` directly, update it to match.
+Remove any calls to `BuildOptions::with_allow_duplicate_keys` and resolve
+duplicate definitions. Projects using only the facade need no extra dependency.
+
+A message can now inherit typed arguments from another message. Rebuild
+your catalogs and check external translations for incompatible arguments
+before shipping them. See the [troubleshooting guide](../troubleshooting.md)
+for the remaining limitation with nested `(Element)` markers.
+
+### Check the asset root
+
+`texts::manifest()` now maps the translation directory to the configured
+Bevy asset root. If you set `file_path` to `"."` only to avoid `assets/assets/`,
+you can use `DefaultPlugins` when all your assets live under `assets/`.
+Keeping `"."` still works.
+
+If the package directory and installed files use different layouts, check
+the [file paths](../asset-sources.md#file-paths) before upgrading. A directory
+outside the configured root now fails at `ModuleFailureStage::Address`.
+Explicit addresses and embedded translations keep their previous behavior.
+
+### Check the default locale
+
+With `source-language = "en"` and `default-language = "es"`,
+`texts::Locale::default()` now returns `Locale::Es`. In 0.5.0 it returned
+`Locale::En`. Check locale fields initialized through `#[derive(Default)]` too.
+If you omit `default-language`, the generator uses `source-language`.
+
+Keep typed annotations in `source-language`. To get that language in Rust,
+import `bevy_fluent_typed::FluentCatalog` and call
+`texts::Translations::source_locale()`. The plugin's
+[startup language selection](../build.md#manifest-configuration) is unchanged.
+
+### Check regional catalogs
+
+The generator can now fill gaps in regional translations at build time.
+If a missing translation should fail the build, review the generator's
+[locale inheritance settings](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/locale-inheritance.md#choose-a-parent).
+Check exhaustive matches on the generated `Locale` enum. A locale declared
+in the manifest can now appear in the enum without its own directory.
+
+Set `translations-directory` explicitly in `localization.toml`. If you used
+`languages-directory`, rename the key and keep the same path. Use `"."` if
+your language folders sit beside that file.
+
+For partial catalogs, [package complete files](../build.md#verify-a-language-pack)
+for Bevy's asset loader or use `embed_manifest!`. The runtime loads the selected
+module directly and never fetches a parent to fill gaps.
+
 ### Check what loads and when systems run
 
 **Bevy 0.18.** Ordinary `add_systems` registrations now use the same
@@ -16,7 +68,9 @@ nested system parameters and run conditions as well as direct reads.
 - In `Lazy`, both `Res<Hud>` and `Option<Res<Hud>>` request the catalog
   and wait for it. A recurring system retains its request while its system
   state exists, even when `run_if` is false. A menu can therefore keep its
-  translations loaded after it closes.
+  translations loaded after it closes. With `StartupStrategy::Native`, startup
+  systems skip this automatic loading and waiting. An optional read can
+  receive `None` on its only run.
 - Use `Option<PassiveCatalog<Hud>>` for a system that must see `None` while
   the HUD is absent. This works on **all five backends**. An active read
   of the same scope still owns its request. Both borrow the same resource
@@ -266,7 +320,6 @@ Keep unknown notifications neutral. `ModuleStatus`, `CachePolicy`,
 Use version `0.6.0` for the runtime dependency, with one engine backend.
 When using code generation, update the build dependency to the same
 version with only `build` enabled and defaults disabled. Rust 1.97.1 remains the minimum.
-Generation still uses `fluent_typed_codegen` 0.3.0 and `fluent-typed` 0.10.1.
 
 - Handwritten parsers returning `String` can keep `Module::new::<Hud>`.
   To retain a typed error, use `Module::new_with_error::<Hud, _>(path, parse)`.
@@ -277,7 +330,7 @@ Generation still uses `fluent_typed_codegen` 0.3.0 and `fluent-typed` 0.10.1.
   the new binding takes ownership, or release the lease on cancellation.
   In `Manual` keep an explicit request. Fixed-language bindings and other
   providers keep their independent language choices.
-- **Known limitation.** In `fluent-typed` 0.10.1 an `(Element)` marker nested
+- **Known limitation.** In `fluent-typed` 0.11.0 an `(Element)` marker nested
   inside a select variant can pass `validate` and `new` yet panic when the
   generated accessor runs. Keep markers at the top level in the same order
   across translations. Exercise the accessor with embedded and replacement

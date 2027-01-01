@@ -16,7 +16,7 @@ For that backend, change both normal dependencies:
 ```toml
 [dependencies]
 bevy = { version = "0.19.0", default-features = false, features = ["bevy_ui_widgets"] }
-bevy_fluent_typed = { path = "../..", default-features = false, features = ["bevy-0-19", "codegen"] }
+bevy_fluent_typed = { path = "../..", default-features = false, features = ["bevy-0-19"] }
 ```
 
 Leave the build dependency unchanged. Refresh the applicable `Cargo.lock` after
@@ -27,9 +27,9 @@ For simultaneous generator development, use the [override](../../docs/build.md#w
 
 ## One item in the world and inventory
 
-The [headless scenario](src/scenario.rs) uses one `Msg<Items>` for a health
+The [inventory systems](src/scenario/inventory.rs) use one `Msg<Items>` for a health
 potion. Its `Text2d` label and `Text` inventory row change from English to
-Russian together. The driver removes the row, switches to Spanish and opens
+Russian together. The example removes the row, switches to Spanish and opens
 the inventory again from the saved message. Both entities now show
 “Poción de salud”. The [binding guide](../../docs/bindings.md#share-an-item-name-between-the-world-and-inventory)
 explains why hiding the row keeps its catalog loaded.
@@ -88,7 +88,7 @@ The optional public hooks support direct query writes, lazy structural work and
 post-batch confirmation. All targets share the same metadata and executor;
 there are no auxiliary user Query parameters or arbitrary SystemParam hook.
 
-The headless [driver](src/scenario.rs) switches languages without recreating
+The [show_widgets system](src/scenario.rs) switches languages without recreating
 entities, replaces the Caption and Badge messages with owned `Grace`
 arguments, and leaves the other bindings alone. It also pauses Caption, replaces
 its Msg while excluded, then verifies that reentry catches up. It removes consumers separately,
@@ -107,10 +107,10 @@ refresh under None. AccessibleLabel follows Bevy's ordinary hooks; node-only edi
 and removal do not trigger a separate localization repair. Loading and language-switch behavior are identical. See
 [cache policy tradeoffs](../../docs/bindings.md#choose-a-providers-cache-policy).
 
-The program runs without a window, GPU or font assets. Its loops, deadlines and
-assertions live in the scenario driver, outside the integration code. It verifies
-ECS strings, accessibility nodes, ownership and query-filter reentry; it does not
-exercise rendering, button input, a screen reader or filesystem watching. The
+The program runs without a window, GPU or font assets. `App::run()` drives
+the demo. Systems in `Last` check the updated text, accessibility nodes and
+binding lifetimes after `PostUpdate`. With `Option<PassiveCatalog<Items>>` the
+inventory can detect when the catalog unloads without keeping it loaded. The
 [process test](tests/bindings.rs) runs the automatic scenario under both policies
 with a deadline.
 

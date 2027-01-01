@@ -1,9 +1,9 @@
 //! Public mode selection and scheduling for independently loaded scopes.
-#[cfg(all(feature = "manifest", not(feature = "bevy-0-16")))]
+#[cfg(not(feature = "bevy-0-16"))]
 use crate::bevy::asset::AssetTrackingSystems;
-#[cfg(all(feature = "manifest", feature = "bevy-0-16"))]
+#[cfg(feature = "bevy-0-16")]
 use crate::bevy::asset::TrackAssets as AssetTrackingSystems;
-#[cfg(feature = "manifest")]
+
 use crate::bevy::prelude::AssetApp;
 use crate::bevy::{
 	ecs as bevy_ecs,
@@ -18,7 +18,7 @@ use crate::{
 	registration::{self, RegistrationSite},
 	resources,
 };
-#[cfg(feature = "manifest")]
+
 use crate::{
 	LocalizationManifest, Manual,
 	assets::{
@@ -56,43 +56,66 @@ pub struct LocalizationAccessibilitySet;
 
 /// Configured acquisition source; constructing it performs no I/O.
 enum Source<C: FluentCatalog> {
-	#[cfg(feature = "manifest")]
 	Manifest(LocalizationManifest),
 	Bytes(ByteLoader<C>),
 }
 
-/// Register loading and typed resources from a manifest or application-owned byte source.
+/// Install typed catalog resources and update translated components in a Bevy app.
 ///
-/// Manifest sources require AssetPlugin; byte sources need only MinimalPlugins.
-/// Default Lazy loads scopes used by inserted text bindings. On Bevy 0.18–0.20,
-/// ordinary native `Res<Scope>` consumers are discovered before their schedule's
-/// first execution and wait for readiness. `Option<PassiveCatalog<Scope>>` observes
-/// without demand; plain `Option<Res<Scope>>` is conservatively a consumer because
-/// Bevy exposes the same access metadata for both native forms. On Bevy 0.16/0.17,
-/// direct resource systems use `LocalizationAppExt` or `localized` for readiness
-/// and automatic Lazy demand. Native registrations need application-owned loading
-/// and native readiness conditions on those older backends.
-/// World inspection is passive.
-/// Optional Lazy manual pins retain additional scopes independently. Explicit Full requests
-/// every module; explicit Manual waits for `load` calls. Creating this value
-/// performs no I/O. On Bevy 0.18–0.20, unconfigured startup uses `Deferred`.
-/// Independent steps execute once. Catalog consumers and their declared
-/// dependents wait, and later startup phases follow only after completion.
-/// Normal frame schedules continue during this wait. Non-catalog resources keep
-/// Bevy's ordinary validation, so applications must guard update systems that
-/// depend on unfinished initialization. `Native` preserves stock startup.
-/// An absent `LocalizationStartupPlugin` is added as an implicit fallback.
-/// An explicit startup plugin can select the shared policy before or after this
-/// plugin, before the first App update; the coordinator is installed only once.
-/// Custom schedules must be registered before an `App::update` discovers them,
-/// before their first manual execution. Already initialized systems retain their
-/// previous behavior; newly added systems are discovered on later updates.
-/// Only one plugin/controller mode may own a given root provider in an App.
-/// A repeated root is rejected with its declared leaf paths, both plugin types
-/// and their constructor locations before configuring the second source.
-/// [`Self::validate_registration`] returns the typed conflict without adding a plugin.
-/// `Localization::set_locale` retains active resources until desired target scopes
-/// validate, then switches automatically at publication.
+/// # Choose a source
+///
+/// Pass `texts::manifest()` for files
+/// or `texts::embed_manifest!()` for embedded translations. Neither path parses TOML.
+/// Install `AssetPlugin` first. Both forms use the manifest's default language.
+///
+/// With `MinimalPlugins`, [`Self::from_bytes`] retains application-owned bytes
+/// and [`Self::from_loader`] fetches them on demand. These sources start with
+/// [`FluentCatalog::default_locale`]. An existing [`Localization`] resource for
+/// this catalog and loading mode takes precedence over the source default.
+/// Constructing the plugin performs no I/O.
+///
+/// # Choose a mode
+///
+/// - [`Lazy`] loads the scopes used by inserted [`crate::Localized`] bindings
+///   and catalog readers. You can also retain a scope explicitly.
+/// - [`crate::Full`] requests every module in the selected language.
+/// - [`crate::Manual`] waits for the application to request scopes.
+///
+/// Register one plugin per root catalog type. Multiple sources for the
+/// same root conflict, even when they contain disjoint modules. Call
+/// [`Self::validate_registration`] to detect a conflict before `add_plugins`
+/// would panic. The error identifies both plugins, their call sites and
+/// the affected modules.
+///
+/// # System readiness
+///
+/// On Bevy 0.18–0.20, register a system with `add_systems` and take
+/// `Res<Hud>` to wait for the HUD. Deferred startup runs independent steps
+/// once while the reader, its dependents and later startup phases wait.
+/// Frame updates continue. Guard systems that depend on other resources
+/// created by unfinished startup work.
+///
+/// `LocalizationStartupPlugin` selects the startup policy before the first
+/// app update. Add it before or after this plugin. Without an explicit
+/// policy the shared coordinator defaults to `Deferred`. Choose `Native`
+/// for stock Bevy startup. Register custom schedules before an app update
+/// and let that update discover them before running them manually.
+/// Later updates discover new systems. Already initialized systems keep
+/// their existing behavior.
+///
+/// On Bevy 0.16.1 and 0.17, use the
+/// [registration helpers](https://github.com/SDA-31/bevy_fluent_typed/blob/main/GUIDE.md#older-bevy-backends)
+/// for direct catalog parameters. With native registration on these
+/// versions, the application manages loading and readiness.
+///
+/// On Bevy 0.18–0.20, `Option<Res<Hud>>` normally waits for the HUD just like
+/// `Res<Hud>`. In [`Lazy`] both request the HUD. In [`crate::Manual`] the
+/// application must request it first. With `StartupStrategy::Native`, startup
+/// systems neither request nor wait for catalogs. An optional read can return
+/// `None` on its only run. Recurring systems keep their usual behavior.
+///
+/// To observe a catalog without loading it, use `Option<PassiveCatalog<Hud>>`
+/// or inspect the world. See [`crate::PassiveCatalog`] for details.
 pub struct LocalizationPlugin<C: FluentCatalog, M: LoadingMode = Lazy> {
 	source: Source<C>,
 	cache_policy: CachePolicy,
@@ -103,7 +126,6 @@ pub struct LocalizationPlugin<C: FluentCatalog, M: LoadingMode = Lazy> {
 impl<C: FluentCatalog, M: LoadingMode> fmt::Debug for LocalizationPlugin<C, M> {
 	fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
 		let source = match &self.source {
-			#[cfg(feature = "manifest")]
 			Source::Manifest(_) => "manifest",
 			Source::Bytes(_) => "bytes",
 		};
@@ -161,14 +183,19 @@ impl<C: FluentCatalog, M: LoadingMode> LocalizationPlugin<C, M> {
 		self
 	}
 
-	/// Configure the selected loading mode from a ready source contract.
-	/// File origins are Bevy asset addresses; named sources are preserved.
-	/// Generated consumers can pass `texts::manifest()` for their build-configured
-	/// file source when their engine source resolves that origin, or a
-	/// `LocalizationManifest` constant declared by
-	/// `texts::embed_manifest! { const SOURCE = Translations; }` for explicit embedding.
-	/// Pass that constant directly to `new(SOURCE)`; no conversion is needed.
-	#[cfg(feature = "manifest")]
+	/// Use a file or embedded manifest with the selected loading mode.
+	///
+	/// To embed all languages, pass the embedded source to the plugin.
+	///
+	/// ```ignore
+	/// let source = texts::embed_manifest!();
+	/// let plugin = LocalizationPlugin::<texts::Translations>::new(source);
+	/// ```
+	///
+	/// For files, pass `texts::manifest()` to resolve the package translation
+	/// directory relative to Bevy's asset root. For a different installation
+	/// layout, processed assets or a named source, pass a
+	/// [custom manifest](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/asset-sources.md).
 	#[track_caller]
 	pub fn new(manifest: LocalizationManifest) -> Self {
 		Self {
@@ -272,7 +299,6 @@ impl<C: FluentCatalog, M: LoadingMode> LocalizationPlugin<C, M> {
 	}
 }
 
-#[cfg(feature = "manifest")]
 impl<C: FluentCatalog> LocalizationPlugin<C, Lazy> {
 	/// Short form of `LocalizationPlugin::<C, Manual>::new(manifest)`.
 	#[track_caller]
@@ -288,7 +314,6 @@ impl<C: FluentCatalog, M: LoadingMode> Plugin for LocalizationPlugin<C, M> {
 		}
 
 		let startup = match &self.source {
-			#[cfg(feature = "manifest")]
 			Source::Manifest(manifest) => C::locales()
 				.iter()
 				.copied()
@@ -323,7 +348,7 @@ impl<C: FluentCatalog, M: LoadingMode> Plugin for LocalizationPlugin<C, M> {
 
 		match &self.source {
 			Source::Bytes(loader) => configure_bytes::<C, M>(app, loader),
-			#[cfg(feature = "manifest")]
+
 			Source::Manifest(manifest) => configure_manifest::<C, M>(app, manifest, startup),
 		}
 	}
@@ -366,7 +391,6 @@ fn configure_bytes<C: FluentCatalog, M: LoadingMode>(app: &mut App, loader: &Byt
 	);
 }
 
-#[cfg(feature = "manifest")]
 fn configure_manifest<C: FluentCatalog, M: LoadingMode>(
 	app: &mut App,
 	manifest: &LocalizationManifest,
@@ -380,10 +404,14 @@ fn configure_manifest<C: FluentCatalog, M: LoadingMode>(
 		None
 	};
 
+	let base = crate::addresses::AssetBase::resolve(app, manifest);
+	let loader = ModuleLoader::<C>::new(manifest, &base);
+	let prepared = ModuleLoader::<C>::new(manifest, &base);
 	let attempts = PreparationAttempts::<C>::default();
 	app.insert_resource(CatalogSource::<C> {
 		attempts: attempts.clone(),
 		manifest: manifest.clone(),
+		base,
 		modules: C::modules()
 			.into_iter()
 			.map(|module| (module.path, module))
@@ -393,9 +421,9 @@ fn configure_manifest<C: FluentCatalog, M: LoadingMode>(
 	})
 	.init_asset::<ModuleAsset<C>>()
 	.init_asset::<PreparedModuleAsset<C>>()
-	.register_asset_loader(ModuleLoader::<C>::new(manifest))
+	.register_asset_loader(loader)
 	.register_asset_loader(PreparedModuleLoader {
-		loader: ModuleLoader::<C>::new(manifest),
+		loader: prepared,
 		attempts,
 	});
 

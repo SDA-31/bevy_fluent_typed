@@ -5,7 +5,6 @@ pub(crate) use crate::bevy::ecs::change_detection::Tick;
 #[cfg(any(feature = "bevy-0-16", feature = "bevy-0-17"))]
 pub(crate) use crate::bevy::ecs::component::Tick;
 
-#[cfg(feature = "manifest")]
 use crate::bevy::asset::{AssetPath, LoadContext};
 use crate::bevy::{
 	ecs::{schedule::ScheduleConfigs, system::ScheduleSystem},
@@ -39,7 +38,6 @@ pub(crate) fn register_notifications<C: FluentCatalog>(app: &mut App) {
 		.add_message::<ReloadCatalogs<C>>();
 }
 
-#[cfg(feature = "manifest")]
 pub(crate) fn asset_path<'a>(context: &'a LoadContext<'_>) -> &'a AssetPath<'static> {
 	#[cfg(all(
 		any(feature = "bevy-0-16", feature = "bevy-0-17"),
@@ -92,7 +90,6 @@ pub(crate) fn write_update<C: FluentCatalog>(world: &mut World, update: CatalogU
 	world.write_message(update);
 }
 
-#[cfg(feature = "manifest")]
 pub(crate) fn load_with_settings<A, S, G>(
 	server: &AssetServer,
 	address: AssetPath<'static>,

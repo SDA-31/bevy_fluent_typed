@@ -30,10 +30,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Test a pinned generator checkout, not a game workspace or moving branch.
-  GENERATOR_REV: 707cf090809ad15f047d53f9636cf56889f60d07
-  # Keep the version paired with that checkout when changing the pinned revision.
-  GENERATOR_VERSION: '0.3.0'
   # Compile-fail probes inspect rustc diagnostics without ANSI escape sequences.
   CARGO_TERM_COLOR: never
   CARGO_INCREMENTAL: 0
@@ -67,10 +63,12 @@ jobs:
       - name: Cache downloaded crates
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
-          path: ~/.cargo/registry
-          key: bevy-registry-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('runtime/**/Cargo.toml', 'runtime/**/Cargo.lock') }}
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git/db
+          key: bevy-sources-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('runtime/**/Cargo.toml', 'runtime/**/Cargo.lock') }}
           restore-keys: |
-            bevy-registry-v2-${{ runner.os }}-${{ runner.arch }}-
+            bevy-sources-v3-${{ runner.os }}-${{ runner.arch }}-
       - name: Cache compiled dependencies for all five backends
         id: dependencies
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
@@ -88,7 +86,7 @@ jobs:
         run: |
           for backend in bevy-0-16 bevy-0-17 bevy-0-18 bevy-0-19 bevy-0-20; do
             echo "::group::$backend"
-            cargo check --locked --all-targets --no-default-features --features "$backend,codegen,watch,diagnostics"
+            cargo check --locked --all-targets --no-default-features --features "$backend,manifest,watch,diagnostics"
             echo "::endgroup::"
           done
       - name: Remove package artifacts before caching dependencies
@@ -108,13 +106,6 @@ jobs:
         with:
           path: runtime
           persist-credentials: false
-      - name: Check out the pinned generator
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          repository: SDA-31/fluent_typed_codegen
-          ref: ${{ env.GENERATOR_REV }}
-          path: generator
-          persist-credentials: false
       - name: Install Rust tools
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
       - name: Identify the installed compiler
@@ -124,78 +115,74 @@ jobs:
       - name: Cache downloaded crates
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
-          path: ~/.cargo/registry
-          key: bevy-registry-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('runtime/**/Cargo.toml', 'runtime/**/Cargo.lock') }}
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git/db
+          key: bevy-sources-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('runtime/**/Cargo.toml', 'runtime/**/Cargo.lock') }}
           restore-keys: |
-            bevy-registry-v2-${{ runner.os }}-${{ runner.arch }}-
+            bevy-sources-v3-${{ runner.os }}-${{ runner.arch }}-
       - name: Check formatting in every package
         run: |
-          for manifest in Cargo.toml examples/minimal/Cargo.toml examples/codegen/Cargo.toml examples/no_codegen/Cargo.toml examples/icu/Cargo.toml examples/asset_source/Cargo.toml examples/bsn/Cargo.toml examples/bindings/Cargo.toml tools/compatibility/Cargo.toml; do
+          for manifest in Cargo.toml examples/*/Cargo.toml tests/consumer/Cargo.toml tools/compatibility/Cargo.toml; do
             cargo fmt --manifest-path "$manifest" --all -- --check
           done
-      - name: Apply the pinned generator to locked package graphs
+      - name: Verify the same generator revision in all examples and the consumer
         run: |
-          generator_config="patch.crates-io.fluent_typed_codegen.path='$GITHUB_WORKSPACE/generator'"
-          # Switch only the generator source; retain the other locked versions.
-          for manifest in Cargo.toml examples/minimal/Cargo.toml examples/codegen/Cargo.toml examples/icu/Cargo.toml examples/asset_source/Cargo.toml examples/bsn/Cargo.toml examples/bindings/Cargo.toml; do
-            cargo update --manifest-path "$manifest" --package fluent_typed_codegen --precise "$GENERATOR_VERSION" --config "$generator_config"
+          source=$(grep -F 'source = "git+https://github.com/SDA-31/fluent_typed_codegen.git?' Cargo.lock)
+          for lock in examples/*/Cargo.lock tests/consumer/Cargo.lock; do
+            grep -Fx "$source" "$lock" || { echo "Generator revision differs in $lock" >&2; exit 1; }
           done
       - name: Restore compiled dependencies
         id: dependencies
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: target
-          key: bevy-dependencies-v2-quality-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.revision }}-${{ env.GENERATOR_REV }}-${{ hashFiles('runtime/**/Cargo.toml', 'runtime/**/Cargo.lock') }}
+          key: bevy-dependencies-v2-quality-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.revision }}-${{ hashFiles('runtime/**/Cargo.toml', 'runtime/**/Cargo.lock') }}
           restore-keys: |
-            bevy-dependencies-v2-quality-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.revision }}-${{ env.GENERATOR_REV }}-
+            bevy-dependencies-v2-quality-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.revision }}-
       - name: Clippy
         run: |
-          generator_config="patch.crates-io.fluent_typed_codegen.path='$GITHUB_WORKSPACE/generator'"
-          cargo clippy --locked --all-targets --features codegen,watch --config "$generator_config" -- -D warnings
-          cargo clippy --locked --all-targets --features codegen,watch,diagnostics --config "$generator_config" -- -D warnings
-          cargo clippy --locked --all-targets --no-default-features --features bevy-0-19,codegen,watch --config "$generator_config" -- -D warnings
-          cargo clippy --locked --all-targets --no-default-features --features bevy-0-19,codegen,watch,diagnostics --config "$generator_config" -- -D warnings
-          cargo clippy --locked --all-targets --no-default-features --features build --config "$generator_config" -- -D warnings
-          cargo clippy --locked --manifest-path examples/minimal/Cargo.toml --all-targets --config "$generator_config" -- -D warnings
-          cargo clippy --locked --manifest-path examples/no_codegen/Cargo.toml --all-targets -- -D warnings
-          cargo clippy --locked --manifest-path tools/compatibility/Cargo.toml --all-targets -- -D warnings
-          for manifest in examples/codegen/Cargo.toml examples/icu/Cargo.toml examples/asset_source/Cargo.toml examples/bsn/Cargo.toml examples/bindings/Cargo.toml; do
-            cargo clippy --locked --manifest-path "$manifest" --all-targets --config "$generator_config" -- -D warnings
+          cargo clippy --locked --all-targets --features watch -- -D warnings
+          cargo clippy --locked --all-targets --features manifest,watch,diagnostics -- -D warnings
+          cargo clippy --locked --all-targets --no-default-features --features bevy-0-19,watch -- -D warnings
+          cargo clippy --locked --all-targets --no-default-features --features bevy-0-19,manifest,watch,diagnostics -- -D warnings
+          cargo clippy --locked --all-targets --no-default-features --features build -- -D warnings
+          for manifest in examples/*/Cargo.toml tests/consumer/Cargo.toml tools/compatibility/Cargo.toml; do
+            cargo clippy --locked --manifest-path "$manifest" --all-targets -- -D warnings
           done
       - name: Test build facade and maintainer tool
         run: |
-          generator_config="patch.crates-io.fluent_typed_codegen.path='$GITHUB_WORKSPACE/generator'"
-          cargo test --locked --no-default-features --features build --config "$generator_config"
+          cargo test --locked --no-default-features --features build
           cargo test --locked --manifest-path tools/compatibility/Cargo.toml
       - name: Check minimal runtime dependency isolation
         run: |
-          generator_config="patch.crates-io.fluent_typed_codegen.path='$GITHUB_WORKSPACE/generator'"
           for features in bevy-0-20 bevy-0-20,diagnostics; do
-            cargo tree --locked --no-default-features --features "$features" --edges normal,build,no-proc-macro --prefix none --config "$generator_config" > "$CARGO_TARGET_DIR/minimal-dependencies.txt"
-            if grep -E '^(fluent_typed_codegen|bevy_fluent_codegen_bridge|toml_edit|prettyplease) v' "$CARGO_TARGET_DIR/minimal-dependencies.txt"; then
-              echo 'Generator or manifest dependencies leaked into the minimal runtime.' >&2
+            tree="$CARGO_TARGET_DIR/minimal-dependencies.txt"
+            cargo tree --locked --no-default-features --features "$features" --edges normal,no-proc-macro --format '{p} features=[{f}]' --prefix none > "$tree"
+            grep -E '^fluent_typed_codegen .*features=\[runtime\]' "$tree"
+            if grep -E '^(bevy_fluent_codegen_bridge|prettyplease) v' "$tree"; then
+              echo 'Build tooling leaked into the runtime.' >&2
               exit 1
             fi
           done
-      - name: Test custom asset source integration on the default backend
+      - name: Test all examples and both consumer feature sets on the default backend
         run: |
-          generator_config="patch.crates-io.fluent_typed_codegen.path='$GITHUB_WORKSPACE/generator'"
-          cargo test --locked --manifest-path examples/asset_source/Cargo.toml --config "$generator_config"
-          cargo run --locked --manifest-path examples/asset_source/Cargo.toml --config "$generator_config"
+          for manifest in examples/*/Cargo.toml tests/consumer/Cargo.toml; do
+            cargo test --locked --manifest-path "$manifest"
+          done
+          cargo test --locked --manifest-path tests/consumer/Cargo.toml --features parser
+          cargo run --locked --manifest-path examples/asset_source/Cargo.toml
       - name: Build runtime and build-facade documentation
         run: |
-          generator_config="patch.crates-io.fluent_typed_codegen.path='$GITHUB_WORKSPACE/generator'"
-          cargo doc --locked --no-deps --features codegen,watch,build --config "$generator_config"
-          cargo doc --locked --no-deps --features codegen,watch,diagnostics,build --config "$generator_config"
-          cargo doc --locked --no-deps --no-default-features --features bevy-0-19,codegen,watch,build --config "$generator_config"
-          cargo doc --locked --no-deps --no-default-features --features bevy-0-19,codegen,watch,diagnostics,build --config "$generator_config"
-          cargo doc --locked --no-deps --no-default-features --features build --config "$generator_config"
+          cargo doc --locked --no-deps --features watch,build
+          cargo doc --locked --no-deps --features manifest,watch,diagnostics,build
+          cargo doc --locked --no-deps --no-default-features --features bevy-0-19,watch,build
+          cargo doc --locked --no-deps --no-default-features --features bevy-0-19,manifest,watch,diagnostics,build
+          cargo doc --locked --no-deps --no-default-features --features build
       - name: Inspect library archives without uploading
         run: |
-          generator_config="patch.crates-io.fluent_typed_codegen.path='$GITHUB_WORKSPACE/generator'"
-          # Selecting the pinned generator intentionally changes Cargo.lock.
           # This step lists archive contents only; it does not upload a package.
-          cargo package --locked --list --allow-dirty --config "$generator_config" > "$CARGO_TARGET_DIR/runtime-package.txt"
+          cargo package --locked --list > "$CARGO_TARGET_DIR/runtime-package.txt"
           grep -Fx LICENSE "$CARGO_TARGET_DIR/runtime-package.txt"
           grep -Fx docs/quickstart.md "$CARGO_TARGET_DIR/runtime-package.txt"
           grep -Fx docs/runtime.md "$CARGO_TARGET_DIR/runtime-package.txt"
@@ -218,7 +205,7 @@ jobs:
           grep -Fx docs/migrations/migration-0.3.1.md "$CARGO_TARGET_DIR/runtime-package.txt"
           grep -Fx docs/migrations/migration-0.4.0.md "$CARGO_TARGET_DIR/runtime-package.txt"
           grep -Fx docs/migrations/migration-0.5.0.md "$CARGO_TARGET_DIR/runtime-package.txt"
-          if grep -E '^(examples|tools/compatibility)/' "$CARGO_TARGET_DIR/runtime-package.txt"; then
+          if grep -E '^(examples|tests/consumer|tools/compatibility)/' "$CARGO_TARGET_DIR/runtime-package.txt"; then
             echo 'A nested package leaked into the runtime archive.' >&2
             exit 1
           fi
@@ -227,14 +214,10 @@ jobs:
       - name: Remove project artifacts before caching dependencies
         if: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/bevy-0.20-stable' || github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/release/')) && steps.dependencies.outputs.cache-hit != 'true' }}
         run: |
-          generator_config="patch.crates-io.fluent_typed_codegen.path='$GITHUB_WORKSPACE/generator'"
-          for manifest in Cargo.toml examples/minimal/Cargo.toml examples/codegen/Cargo.toml examples/icu/Cargo.toml examples/asset_source/Cargo.toml examples/bsn/Cargo.toml examples/bindings/Cargo.toml; do
-            cargo clean --locked --offline --workspace --manifest-path "$manifest" --target-dir "$CARGO_TARGET_DIR" --config "$generator_config"
-          done
-          for manifest in examples/no_codegen/Cargo.toml tools/compatibility/Cargo.toml; do
+          for manifest in Cargo.toml examples/*/Cargo.toml tests/consumer/Cargo.toml tools/compatibility/Cargo.toml; do
             cargo clean --locked --offline --workspace --manifest-path "$manifest" --target-dir "$CARGO_TARGET_DIR"
           done
-          cargo clean --locked --offline --doc --target-dir "$CARGO_TARGET_DIR" --config "$generator_config"
+          cargo clean --locked --offline --doc --target-dir "$CARGO_TARGET_DIR"
       - name: Cache dependencies for subsequent checks
         if: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/bevy-0.20-stable' || github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/release/')) && steps.dependencies.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
@@ -281,19 +264,23 @@ jobs:
             bevy: '0.20.0'
     env:
       RUSTUP_TOOLCHAIN: ${{ matrix.rust }}
-      # Only disposable matrix consumers use the regional generator.
-      GENERATOR_REV: 12f22b14206d63abcd1af515ddeb19a0bc7d9fe6
       BEVY_VERSION: ${{ matrix.bevy }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           path: runtime
           persist-credentials: false
+      - name: Read the generator revision from Cargo.lock
+        id: generator
+        run: |
+          revision=$(sed -n 's|^source = "git+https://github\.com/SDA-31/fluent_typed_codegen\.git?.*#\([0-9a-f]*\)"[[:space:]]*$|\1|p' Cargo.lock)
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
       - name: Check out the pinned generator
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: SDA-31/fluent_typed_codegen
-          ref: ${{ env.GENERATOR_REV }}
+          ref: ${{ steps.generator.outputs.revision }}
           path: generator
           persist-credentials: false
       - name: Install Rust
@@ -308,18 +295,20 @@ jobs:
       - name: Cache downloaded crates
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
-          path: ~/.cargo/registry
-          key: bevy-registry-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('runtime/**/Cargo.toml', 'runtime/**/Cargo.lock') }}
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git/db
+          key: bevy-sources-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('runtime/**/Cargo.toml', 'runtime/**/Cargo.lock') }}
           restore-keys: |
-            bevy-registry-v2-${{ runner.os }}-${{ runner.arch }}-
+            bevy-sources-v3-${{ runner.os }}-${{ runner.arch }}-
       - name: Restore compiled dependencies
         id: dependencies
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: target
-          key: bevy-dependencies-v2-compatibility-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.revision }}-${{ matrix.bevy }}-${{ env.GENERATOR_REV }}-${{ hashFiles('runtime/**/Cargo.toml', 'runtime/**/Cargo.lock') }}
+          key: bevy-dependencies-v2-compatibility-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.revision }}-${{ matrix.bevy }}-${{ hashFiles('runtime/**/Cargo.toml', 'runtime/**/Cargo.lock') }}
           restore-keys: |
-            bevy-dependencies-v2-compatibility-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.revision }}-${{ matrix.bevy }}-${{ env.GENERATOR_REV }}-
+            bevy-dependencies-v2-compatibility-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.revision }}-${{ matrix.bevy }}-
       - name: Verify exact engine release, generated consumers and hot reload
         run: |
           cargo run --locked --manifest-path tools/compatibility/Cargo.toml -- \

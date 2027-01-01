@@ -3,7 +3,6 @@ mod registry;
 
 #[cfg(all(
 	test,
-	feature = "manifest",
 	any(feature = "bevy-0-18", feature = "bevy-0-19", feature = "bevy-0-20")
 ))]
 pub(crate) use registry::dispatch;

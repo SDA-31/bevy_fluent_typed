@@ -1,32 +1,30 @@
 //! Reconcile logical requests with the selected language's concrete assets.
-#[cfg(feature = "manifest")]
+
 use crate::assets::{ModuleAsset, PreparedModuleAsset};
 use crate::bevy::prelude::ResMut;
-#[cfg(feature = "manifest")]
-use crate::bevy::prelude::{AssetServer, Assets, Res, Resource};
-#[cfg(feature = "manifest")]
+
+use crate::bevy::prelude::{Asset, AssetServer, Assets, Handle, Res, Resource};
+
 use crate::bevy::{
 	asset::{AssetEvent, AssetLoadFailedEvent, AssetPath},
 	ecs as bevy_ecs,
 };
 use crate::compatibility::{MessageReader, MessageWriter};
 use crate::state::Acquisition;
-#[cfg(feature = "manifest")]
-use crate::state::RequestedModule;
 use crate::{
 	CatalogUpdate, FluentCatalog, LoadingMode, Localization, ModuleStatus, ReloadCatalogs,
 };
-#[cfg(feature = "manifest")]
+
 use crate::{LocalizationManifest, Module, ModuleFailure, ModuleFailureStage, addresses};
-#[cfg(feature = "manifest")]
-use std::{collections::HashMap, marker::PhantomData, path::Path};
+
+use std::{collections::HashMap, marker::PhantomData};
 
 /// Provider-specific manifest, checked schema index and preparation attempt registry.
 /// A source-contract error is published through normal leaf failure handling.
-#[cfg(feature = "manifest")]
 #[derive(Resource)]
 pub(crate) struct CatalogSource<C: FluentCatalog> {
 	pub(crate) manifest: LocalizationManifest,
+	pub(crate) base: addresses::AssetBase,
 	pub(crate) attempts: crate::assets::PreparationAttempts<C>,
 	pub(crate) modules: HashMap<&'static str, Module<C>>,
 	pub(crate) error: Option<&'static str>,
@@ -46,7 +44,6 @@ pub(crate) fn reload_catalogs<C: FluentCatalog, M: LoadingMode>(
 
 /// Asset snapshots and event cursors used by one provider's reconciliation system.
 /// Events identify real changes; pending reads are polled without waiting for an event flush.
-#[cfg(feature = "manifest")]
 #[derive(crate::bevy::ecs::system::SystemParam)]
 pub(crate) struct CatalogAssets<'w, 's, C: FluentCatalog> {
 	server: Res<'w, AssetServer>,
@@ -56,7 +53,6 @@ pub(crate) struct CatalogAssets<'w, 's, C: FluentCatalog> {
 	prepared_changes: MessageReader<'w, 's, AssetEvent<PreparedModuleAsset<C>>>,
 }
 
-#[cfg(feature = "manifest")]
 pub(crate) fn reconcile<C: FluentCatalog, M: LoadingMode>(
 	mut localization: ResMut<Localization<C, M>>,
 	source: Res<CatalogSource<C>>,
@@ -93,7 +89,6 @@ pub(crate) fn reconcile<C: FluentCatalog, M: LoadingMode>(
 	});
 }
 
-#[cfg(feature = "manifest")]
 fn reconcile_state<C: FluentCatalog>(
 	localization: &mut Acquisition<'_, C>,
 	source: &CatalogSource<C>,
@@ -151,15 +146,13 @@ fn reconcile_state<C: FluentCatalog>(
 }
 
 /// Whether starting a leaf request permits polling its asset in the same pass.
-#[cfg(feature = "manifest")]
 enum RequestStep {
-	/// File setup completed, including a reported address failure with no handle.
+	/// A file request can be polled for completion.
 	Poll,
 	/// Embedded/error publication finished, or an old staged handle must retire.
 	NextModule,
 }
 
-#[cfg(feature = "manifest")]
 fn begin_request<C: FluentCatalog>(
 	localization: &mut Acquisition<'_, C>,
 	source: &CatalogSource<C>,
@@ -193,34 +186,28 @@ fn begin_request<C: FluentCatalog>(
 		return RequestStep::NextModule;
 	}
 
-	start_file_request(localization, source, server, path, updates)
+	match start_file_request(localization, source, server, path) {
+		Ok(step) => step,
+		Err(error) => {
+			localization
+				.entries
+				.insert(path, localization.new_request());
+			publish(localization, path, Err(error), updates);
+			RequestStep::NextModule
+		}
+	}
 }
 
-#[cfg(feature = "manifest")]
 fn start_file_request<C: FluentCatalog>(
 	localization: &mut Acquisition<'_, C>,
 	source: &CatalogSource<C>,
 	server: &AssetServer,
 	path: &'static str,
-	updates: &mut MessageWriter<CatalogUpdate<C>>,
-) -> RequestStep {
-	let locale = localization.locale();
-	let address = match asset_address(&source.manifest, locale.as_ref(), path) {
-		Ok(address) => address,
-		Err(error) => {
-			localization.entries.insert(
-				path,
-				RequestedModule {
-					handle: None,
-					accepted: None,
-					pending: false,
-					..localization.new_request()
-				},
-			);
-			publish(localization, path, Err(error), updates);
-			return RequestStep::Poll;
-		}
-	};
+) -> Result<RequestStep, ModuleFailure> {
+	let address = source
+		.base
+		.address(&source.manifest, localization.locale().as_ref(), path)?;
+	let mut entry = localization.new_request();
 
 	// Settings are immutable for a living Bevy path handle. Retire the old
 	// target before allocating an identity for its replacement attempt.
@@ -233,50 +220,53 @@ fn start_file_request<C: FluentCatalog>(
 			.any(|id| id.type_id() == std::any::TypeId::of::<PreparedModuleAsset<C>>())
 		{
 			*localization.requests_changed = true;
-			return RequestStep::NextModule;
+			return Ok(RequestStep::NextModule);
+		}
+
+		let request = crate::preparation::next_asset_request();
+		let (handle, attempt) =
+			crate::preparation::load_asset::<C>(server, address.clone(), request, &source.attempts);
+		entry.preparation_handle = Some(checked_handle(&address, handle)?);
+		entry.preparation_request = Some(request);
+		entry.preparation_attempt = Some(attempt);
+	} else {
+		let previous = localization.entries.get(path);
+		entry.accepted = previous.and_then(|entry| entry.accepted);
+		entry.handle = previous.and_then(|entry| entry.handle.clone());
+
+		if entry.handle.is_some() {
+			// Reuse the active handle; reload requests are serialized per leaf.
+			server.reload(address);
+		} else {
+			entry.handle = Some(checked_handle(&address, server.load(&address))?);
 		}
 	}
 
-	let preparation_request = localization
-		.staged
-		.then(crate::preparation::next_asset_request);
-	let (handle, preparation_handle, preparation_attempt) =
-		if let Some(request) = preparation_request {
-			let (handle, attempt) =
-				crate::preparation::load_asset::<C>(server, address, request, &source.attempts);
-			(None, Some(handle), Some(attempt))
-		} else if let Some(handle) = localization
-			.entries
-			.get(path)
-			.and_then(|entry| entry.handle.clone())
-		{
-			// Reuse the active handle; reload requests are serialized per leaf.
-			server.reload(address);
-			(Some(handle), None, None)
-		} else {
-			(Some(server.load(address)), None, None)
-		};
-	let accepted = localization
-		.entries
-		.get(path)
-		.and_then(|entry| entry.accepted);
+	entry.pending = true;
 	*localization.pending += 1;
-	localization.entries.insert(
-		path,
-		RequestedModule {
-			handle,
-			accepted,
-			preparation_request,
-			preparation_handle,
-			preparation_attempt,
-			pending: true,
-			..localization.new_request()
-		},
-	);
-	RequestStep::Poll
+	localization.entries.insert(path, entry);
+	Ok(RequestStep::Poll)
 }
 
-#[cfg(feature = "manifest")]
+// Bevy returns a strong handle for an accepted request. When it rejects
+// the address, it returns a default handle and sends no failure event.
+
+fn checked_handle<A: Asset>(
+	address: &AssetPath<'_>,
+	handle: Handle<A>,
+) -> Result<Handle<A>, ModuleFailure> {
+	if !handle.is_strong() {
+		return Err(ModuleFailure::new(
+			ModuleFailureStage::Address,
+			format!(
+				"Bevy rejected asset address `{address}`. Check the manifest origin relative to the asset source root."
+			),
+		));
+	}
+
+	Ok(handle)
+}
+
 fn poll_asset<C: FluentCatalog>(
 	localization: &mut Acquisition<'_, C>,
 	assets: &Assets<ModuleAsset<C>>,
@@ -344,7 +334,6 @@ pub(crate) fn release_state<C: FluentCatalog>(localization: &mut Acquisition<'_,
 		.filter(|path| !desired.contains(path))
 		.collect();
 
-	#[cfg(feature = "manifest")]
 	localization
 		.handoff_pending
 		.retain(|path| desired.contains(path));
@@ -408,7 +397,6 @@ pub(crate) fn publish<C: FluentCatalog>(
 	}
 }
 
-#[cfg(feature = "manifest")]
 pub(crate) fn report_failures<C: FluentCatalog, M: LoadingMode>(
 	mut events: MessageReader<AssetLoadFailedEvent<ModuleAsset<C>>>,
 	mut prepared_events: MessageReader<AssetLoadFailedEvent<PreparedModuleAsset<C>>>,
@@ -480,7 +468,6 @@ pub(crate) fn report_failures<C: FluentCatalog, M: LoadingMode>(
 	});
 }
 
-#[cfg(feature = "manifest")]
 fn report_failure<C: FluentCatalog>(
 	localization: &mut Acquisition<'_, C>,
 	event: &AssetLoadFailedEvent<ModuleAsset<C>>,
@@ -500,37 +487,4 @@ fn report_failure<C: FluentCatalog>(
 		let failure = ModuleFailure::new(ModuleFailureStage::Load, event.error.clone());
 		publish(localization, path, Err(failure), updates);
 	}
-}
-
-#[cfg(feature = "manifest")]
-pub(crate) fn asset_address(
-	manifest: &LocalizationManifest,
-	locale: &str,
-	module: &str,
-) -> Result<AssetPath<'static>, ModuleFailure> {
-	fn invalid(error: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> ModuleFailure {
-		ModuleFailure::new(ModuleFailureStage::Address, error)
-	}
-
-	addresses::validate_locale(locale).map_err(invalid)?;
-	addresses::validate_module(module).map_err(invalid)?;
-	addresses::validate_directory(&manifest.config().languages_directory).map_err(invalid)?;
-	let origin = manifest
-		.file_path()
-		.and_then(Path::to_str)
-		.ok_or_else(|| invalid("file source requires a UTF-8 manifest origin"))?;
-	let origin = AssetPath::try_parse(origin).map_err(invalid)?;
-
-	if origin.label().is_some() {
-		return Err(invalid("manifest origin cannot contain an asset label"));
-	}
-
-	let path = origin
-		.path()
-		.parent()
-		.unwrap_or_else(|| Path::new(""))
-		.join(&manifest.config().languages_directory)
-		.join(locale)
-		.join(module);
-	Ok(AssetPath::from(path).with_source(origin.source().clone_owned()))
 }

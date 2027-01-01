@@ -6,6 +6,6 @@ pub(crate) use preparation::{
 	AssetAttempt, PreparationAttempts, PreparationGuard, PreparedModuleAsset, PreparedModuleLoader,
 };
 
-#[cfg(all(test, feature = "manifest"))]
+#[cfg(test)]
 #[path = "tests/loader.rs"]
 mod loader_tests;

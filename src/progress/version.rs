@@ -34,10 +34,7 @@ impl<'a, L: Copy + Eq> Version<'a, L> {
 
 impl<'a, L: Copy + Eq> StoreView<'a, L> {
 	fn new<C: FluentCatalog<Locale = L>, M: LoadingMode>(state: &'a Localization<C, M>) -> Self {
-		#[cfg(feature = "manifest")]
 		let handoff = !state.handoff_pending.is_empty();
-		#[cfg(not(feature = "manifest"))]
-		let handoff = false;
 
 		Self {
 			store: &state.store.progress_version,

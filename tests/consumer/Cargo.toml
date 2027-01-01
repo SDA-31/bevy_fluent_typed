@@ -1,0 +1,35 @@
+[package]
+name = "localization-consumer-tests"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+repository = "https://github.com/SDA-31/bevy_fluent_typed"
+license = "MIT"
+publish = false
+
+[package.metadata.localization]
+manifest = "assets/localizations/localization.toml"
+
+[features]
+parser = ["localization_runtime/manifest"]
+
+[[test]]
+name = "catalog"
+path = "catalog.rs"
+
+[[test]]
+name = "raw_catalog"
+path = "raw_catalog.rs"
+
+[dependencies]
+localization_runtime = { package = "bevy_fluent_typed", path = "../..", features = ["watch"] }
+
+[dev-dependencies]
+icu_decimal = { version = "2.4", features = ["alloc"] }
+icu_locale_core = "2.4"
+icu_plurals = "2.4"
+icu_provider = { version = "2.4", features = ["sync"] }
+tempfile = "3"
+
+[build-dependencies]
+localization_runtime = { package = "bevy_fluent_typed", path = "../..", default-features = false, features = ["build"] }

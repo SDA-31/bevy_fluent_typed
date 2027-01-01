@@ -91,7 +91,6 @@ fn inserted_bindings_share_demand_and_last_removal_releases_data() {
 #[derive(ScheduleLabel, Debug, Clone, PartialEq, Eq, Hash)]
 struct ConsumerSchedule;
 
-#[cfg(feature = "manifest")]
 #[test]
 fn prepared_failures_follow_current_automatic_demand() {
 	use crate::bevy::asset::{AssetLoadError, AssetLoadFailedEvent, io::AssetReaderError};

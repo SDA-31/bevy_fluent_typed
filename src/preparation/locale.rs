@@ -1,14 +1,20 @@
 //! Private locale staging for automatic switching and manual publication control.
-#[cfg(feature = "manifest")]
+
 use crate::bevy::prelude::{AssetServer, Handle};
 use crate::bevy::prelude::{Mut, World};
 use crate::state::Acquisition;
 use crate::{FluentCatalog, LoadingMode, Localization, ModuleError, ModuleStatus};
 use std::fmt;
-#[cfg(feature = "manifest")]
+
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// Availability of the target locale, independent of active catalog readiness.
+/// Current phase of a language change. Read it with [`Localization::preparation_status`].
+///
+/// [`Localization::set_locale`] switches automatically and skips [`Self::Ready`].
+/// After [`Localization::prepare_locale`], the status becomes [`Self::Ready`]
+/// when the requested modules are ready. Call [`Localization::commit_locale`]
+/// to confirm. Several phases can pass between observations.
+/// The active language stays available while the target loads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum PreparationStatus {
@@ -134,10 +140,38 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 			.map(|preparation| preparation.locale())
 	}
 
-	/// Inspect the target without waiting. Only a manual selection waits in `Ready`.
-	/// An automatic selection goes directly from loading to `CommitPending`.
-	/// Empty Lazy/Manual demand needs no I/O. Publication and cancellation both
-	/// return to `Idle`, so check `locale()` to distinguish them.
+	/// Inspect the pending language change without waiting for I/O.
+	///
+	/// Call [`prepare_locale()`](Self::prepare_locale) once when the user selects a language.
+	/// On each subsequent `Update`, check both the status and your own readiness.
+	/// This helper confirms once the menu has closed and the language is ready.
+	///
+	/// ```
+	/// use bevy_fluent_typed::{CommitLocaleError, FluentCatalog};
+	/// use bevy_fluent_typed::{Localization, PreparationStatus};
+	///
+	/// fn confirm_when_closed<C: FluentCatalog>(
+	///     state: &mut Localization<C>,
+	///     closed: bool,
+	/// ) -> Result<(), CommitLocaleError> {
+	///     match state.preparation_status() {
+	///         PreparationStatus::Ready if closed => state.commit_locale(),
+	///         PreparationStatus::Failed(error) => {
+	///             Err(CommitLocaleError::Failed(error))
+	///         }
+	///         _ => Ok(()),
+	///     }
+	/// }
+	/// ```
+	///
+	/// Stop calling the helper on failure and offer a retry. With no requested modules,
+	/// preparation can finish immediately. A successful confirmation schedules
+	/// publication. Both publication and cancellation return to
+	/// [`PreparationStatus::Idle`], so check [`Self::locale`] for the outcome.
+	///
+	/// For an automatic switch use [`Self::set_locale`] alone. It skips
+	/// [`PreparationStatus::Ready`]. To observe progress through a Bevy
+	/// resource, install [`crate::LocalizationProgressPlugin`].
 	pub fn preparation_status(&self) -> PreparationStatus {
 		let Some(preparation) = self.preparation.as_ref() else {
 			return PreparationStatus::Idle;
@@ -167,7 +201,7 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 				.retry
 				.iter()
 				.any(|path| self.desired.contains(path));
-		#[cfg(feature = "manifest")]
+
 		{
 			pending |= preparation
 				.handoff_pending
@@ -302,7 +336,6 @@ pub(crate) fn commit<C: FluentCatalog, M: LoadingMode>(world: &mut World) {
 	}
 
 	world.resource_scope(|world, mut localization: Mut<Localization<C, M>>| {
-		#[cfg(feature = "manifest")]
 		if localization
 			.prepared_locale()
 			.is_some_and(|locale| locale != localization.locale())
@@ -327,7 +360,7 @@ pub(crate) fn commit<C: FluentCatalog, M: LoadingMode>(world: &mut World) {
 		}
 
 		rebase_revisions(&mut preparation.store, localization.store.revision);
-		#[cfg(feature = "manifest")]
+
 		activate_file_handles(world, &mut preparation);
 
 		let previous = crate::state::LocaleData::take(&mut localization);
@@ -369,7 +402,6 @@ fn rebase_revisions<C: FluentCatalog>(store: &mut crate::ModuleStore<C>, active_
 }
 
 /// Resume normal file watching without exposing abandoned preparation assets.
-#[cfg(feature = "manifest")]
 fn activate_file_handles<C: FluentCatalog, M: LoadingMode>(
 	world: &World,
 	preparation: &mut Localization<C, M>,
@@ -386,11 +418,11 @@ fn activate_file_handles<C: FluentCatalog, M: LoadingMode>(
 			continue;
 		}
 
-		let Ok(address) = crate::loading::asset_address(
-			&source.manifest,
-			preparation.store.locale.as_ref(),
-			path,
-		) else {
+		let Ok(address) =
+			source
+				.base
+				.address(&source.manifest, preparation.store.locale.as_ref(), path)
+		else {
 			continue;
 		};
 
@@ -406,15 +438,12 @@ fn activate_file_handles<C: FluentCatalog, M: LoadingMode>(
 	}
 }
 
-#[cfg(feature = "manifest")]
 static NEXT_ASSET_REQUEST: AtomicU64 = AtomicU64::new(1);
 
-#[cfg(feature = "manifest")]
 pub(crate) fn next_asset_request() -> u64 {
 	NEXT_ASSET_REQUEST.fetch_add(1, Ordering::Relaxed)
 }
 
-#[cfg(feature = "manifest")]
 pub(crate) fn load_asset<C: FluentCatalog>(
 	server: &AssetServer,
 	address: crate::bevy::asset::AssetPath<'static>,
@@ -438,7 +467,6 @@ pub(crate) fn load_asset<C: FluentCatalog>(
 	(handle, attempt)
 }
 
-#[cfg(feature = "manifest")]
 pub(crate) fn refresh_handoff<C: FluentCatalog, M: LoadingMode>(
 	preparation: &mut Localization<C, M>,
 	source: &crate::loading::CatalogSource<C>,
@@ -447,7 +475,6 @@ pub(crate) fn refresh_handoff<C: FluentCatalog, M: LoadingMode>(
 	refresh_acquisition_handoff(&mut Acquisition::controller(preparation), source, server);
 }
 
-#[cfg(feature = "manifest")]
 pub(crate) fn refresh_acquisition_handoff<C: FluentCatalog>(
 	preparation: &mut Acquisition<'_, C>,
 	source: &crate::loading::CatalogSource<C>,
@@ -470,7 +497,9 @@ pub(crate) fn refresh_acquisition_handoff<C: FluentCatalog>(
 		}
 
 		let Ok(address) =
-			crate::loading::asset_address(&source.manifest, preparation.locale().as_ref(), path)
+			source
+				.base
+				.address(&source.manifest, preparation.locale().as_ref(), path)
 		else {
 			continue;
 		};

@@ -10,7 +10,7 @@ generated types and Bevy 0.20.
 - [Automatic module lifetime](#automatic-module-lifetime)
 - [Manual loading](#manual-loading)
 - [Custom byte sources](#custom-byte-sources)
-- [Without code generation](#without-code-generation)
+- [Custom Bevy providers](#custom-bevy-providers)
 - [Headless application](#headless-application)
 - [Load and release a screen](#load-and-release-a-screen)
 - [Read resources](#read-resources-and-handle-readiness)
@@ -27,7 +27,7 @@ generated types and Bevy 0.20.
 - [Log individual attempts](#log-individual-attempts)
 - [Scheduling and guarantees](#scheduling-and-reload-guarantees)
 - [Upgrade an application](#upgrade-an-application)
-- [Troubleshooting](README.md#troubleshooting)
+- [Troubleshooting](docs/troubleshooting.md)
 
 ## Choose what stays loaded
 
@@ -41,8 +41,10 @@ leaves, or the whole `Translations` tree. Loading a scope requests all its leave
 | Manage loading explicitly, including hybrid lifetimes | `Manual` | Explicit `load` and `unload`, or independent leases from `hold` |
 
 Use `LocalizationPlugin::<texts::Translations>::new(texts::manifest())` for the
-usual automatic path. With no consumers, manual pins or leases, no FTL modules
-are read or parsed.
+usual automatic path. The generated manifest uses the configuration from the
+build. For bundled modules, use `texts::embed_manifest!()` instead. Both
+forms work without the optional TOML parser. With no consumers, manual pins
+or leases, no FTL modules are read or parsed.
 A scope requests complete FTL leaves, not individual messages. Creating an
 unattached `Msg` or binding, inspecting the world, or navigating a controller
 view is passive. Lazy also supports optional manual pins; Full has no
@@ -147,26 +149,26 @@ localization.unload::<texts::presentation::Hud>();
 unload remove that pin; automatic consumers and other overlapping pins still
 retain their leaves. `unload` cannot evict a scope used by a binding or localized
 system or held lease. Pins persist across language changes. `hold::<Scope>()`
-adds independent owners in Lazy or Manual when needed; see the [manual ownership
-recipe](#load-and-release-a-screen). Explicit Manual uses these manual APIs without
-automatic consumers; Full always requests the complete language.
+adds independent owners in Lazy or Manual when needed; see the
+[manual ownership recipe](#load-and-release-a-screen). Explicit Manual uses these
+manual APIs without automatic consumers; Full always requests the complete language.
 
-The following examples add a pause screen and Spanish. Keep the quickstart's
-manifest and English HUD; add these files:
+To add a pause screen and Spanish, keep the quickstart's manifest and
+English HUD. Create the following three files.
 
-`assets/localizations/translations/en/screens/pause.ftl`:
+**`assets/localizations/en/screens/pause.ftl`**
 
 ```ftl
 title = Paused
 ```
 
-`assets/localizations/translations/es/presentation/hud.ftl`:
+**`assets/localizations/es/presentation/hud.ftl`**
 
 ```ftl
 title = Listo
 ```
 
-`assets/localizations/translations/es/screens/pause.ftl`:
+**`assets/localizations/es/screens/pause.ftl`**
 
 ```ftl
 title = En pausa
@@ -193,10 +195,7 @@ Replace `main` with this version:
 ```rust,ignore
 fn main() {
     App::new()
-        .add_plugins(DefaultPlugins.set(bevy::asset::AssetPlugin {
-            file_path: ".".into(),
-            ..default()
-        }))
+        .add_plugins(DefaultPlugins)
         .add_plugins(LocalizationPlugin::<texts::Translations, Manual>::new(texts::manifest()))
         .add_systems(Startup, (request_hud, show_title).chain())
         .run();
@@ -401,7 +400,9 @@ app.add_systems(Update, observe);
 
 `PassiveCatalog` accepts only a `FluentScope`. It borrows the same resource as
 `Res` and preserves Bevy's conflicts with writes. On Bevy 0.18–0.20 an ordinary
-`Option<Res<Scope>>` still requests the catalog in Lazy and waits for readiness.
+`Option<Res<Scope>>` requests the catalog in Lazy and waits for readiness.
+With [Native startup](#startup-strategies), a startup system can receive
+`None` without triggering a load. Recurring systems still request the catalog.
 Adding a passive borrow of the same scope leaves that request in place.
 On Bevy 0.16.1 and 0.17 optional `Res` stays passive.
 
@@ -631,10 +632,10 @@ including unrequested leaves. `localization.preparation_progress::<Scope>()`
 returns target counts when preparation exists. These on-demand queries create
 no demand, enable no recurring tracking and require no optional feature.
 
-See the [generated progress example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/codegen/src/bin/progress.rs) for a bounded headless runner,
-manual and automatic selection and a change-gated observer. The
+The [progress example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/codegen/src/bin/progress.rs)
+observes changes in `PostUpdate` and switches languages in `Last`. The
 [transition example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/codegen/src/bin/transition.rs)
-uses the ordinary `App::run()` loop.
+waits for a menu animation before confirming the switch. Both use `App::run()`.
 
 ### Optional module details
 
@@ -642,7 +643,7 @@ Enable the default-off `diagnostics` feature only when you need individual
 module paths, attempt errors or snapshot availability:
 
 ```toml
-bevy_fluent_typed = { version = "0.6.0", features = ["codegen", "diagnostics"] }
+bevy_fluent_typed = { version = "0.6.0", features = ["diagnostics"] }
 ```
 
 Keep the build dependency unchanged. During explicit inspection:
@@ -913,7 +914,9 @@ the plugin configuration and restart.
 To watch files automatically, enable the runtime's `watch` feature on the normal
 dependency and set `AssetPlugin::watch_for_changes_override` to `Some(true)`.
 The selected asset source must support watching. Compatible prose edits can load
-without recompiling; changing the schema requires rebuilding the application.
+without recompiling. Changing the schema requires rebuilding the application.
+Try the [live reload example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/live_reload/README.md)
+to see a changed label and recover from an invalid edit.
 
 ### Log individual attempts
 
@@ -983,15 +986,15 @@ changes.** In Lazy, only parsing and resource creation wait for consumers;
 removing consumers releases unneeded parsed resources, but retains input buffers.
 Explicit Manual follows manual requests with the same buffer lifetime.
 
-Keep `codegen`, `build.rs` and `translations!`. Generated accessors work with
+Keep `build.rs` and `translations!`. Generated accessors work with
 these buffers too; only the plugin constructor changes. This path needs
 `MinimalPlugins` or `DefaultPlugins`, without `AssetPlugin`.
 
 For the guide's two English modules, read both files and keep the default Lazy:
 
 ```rust,ignore
-let hud = std::fs::read("assets/localizations/translations/en/presentation/hud.ftl")?;
-let pause = std::fs::read("assets/localizations/translations/en/screens/pause.ftl")?;
+let hud = std::fs::read("assets/localizations/en/presentation/hud.ftl")?;
+let pause = std::fs::read("assets/localizations/en/screens/pause.ftl")?;
 let plugin = LocalizationPlugin::<texts::Translations>::from_bytes([
     (texts::Locale::En, texts::presentation::Hud::PATH, hud),
     (texts::Locale::En, texts::screens::Pause::PATH, pause),
@@ -1040,32 +1043,39 @@ AssetServer file watching; send `ReloadCatalogs` after source changes.
 See `LocalizationPlugin::from_loader` for cancellation, scheduling and reload
 guarantees.
 
-## Without code generation
+<a name="without-code-generation"></a>
 
-This is an advanced integration for applications supplying their own provider.
-Most applications should keep the generated API above, including when they
-provide their own bytes.
+## Custom Bevy providers
 
-For Bevy 0.20, the minimal dependency is:
+If you already generate messages with `fluent-typed`, you can keep the typed
+methods and supply the Bevy integration yourself. For the usual setup with
+generated Bevy resources, follow the [quickstart](https://github.com/SDA-31/bevy_fluent_typed/blob/main/README.md#setup).
+Both approaches work with custom byte sources.
+
+The [direct fluent-typed example](https://github.com/SDA-31/bevy_fluent_typed/tree/main/examples/fluent_typed)
+uses these dependencies on Bevy 0.20.
 
 ```toml
 [dependencies]
 bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["bevy-0-20"] }
+
+[build-dependencies]
+fluent-typed = { version = "0.11.0", features = ["build"] }
 ```
 
-There is no build-dependency, `build.rs`, `translations!`, TOML manifest or
-`fluent_typed_codegen` dependency in this configuration. Implement `FluentCatalog`
-and `FluentScope`, register checked leaf parsers through `Module::new`, and pass
-bytes with `from_bytes` or `from_loader`. The application owns the locale/module
-schema, accessor API and validation. Bytes alone cannot create typed Rust methods.
-The plugin still manages automatic consumers or explicit Full/Manual requests,
-typed resources, readiness, bindings, language changes, retries and unloading.
+The application's `build.rs` calls `fluent_typed::build_from_locales_folder`.
+The generated `L10nLanguage` has the message methods. The application wraps
+it in a Bevy resource and implements `FluentScope` and `FluentCatalog`.
+The plugin still handles loading, bindings, language changes and unloading.
 
-Follow the [complete handwritten example](https://github.com/SDA-31/bevy_fluent_typed/tree/main/examples/no_codegen) for these
-implementations. Add `manifest` if that provider needs the existing manifest/file
-constructors. `manifest` is enabled by default and by `codegen`; it uses the
-generator package's small runtime manifest API, without enabling generation.
-See the [feature table](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/build.md#features) for host/target separation.
+Register a checked parser with `Module::new_with_error` and supply bytes with
+`from_bytes` or `from_loader`. The example uses `L10nLanguage::new_external`
+to validate a whole language as one module. If you already have a complete
+provider, you can omit the build dependency and the build script.
+
+Enabling `manifest` adds the generator's runtime manifest API. See the
+[feature table](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/build.md#features)
+for the features used during compilation and at runtime.
 
 For advanced handwritten providers with groups, declare the immediate parent
 in each child descriptor:
@@ -1078,13 +1088,14 @@ The parent must share the child's `FluentScope::Catalog`. Descriptors without a
 parent are direct children of the catalog root; root observation includes every
 registered descriptor, including existing providers without parent metadata.
 Generated Bevy providers emit these relationships automatically from their accessor
-hierarchy. The one-file handwritten example needs no parent boilerplate.
+hierarchy. The single module in the direct example has no parent.
 
 ## Headless application
 
-For a console-only example, use `MinimalPlugins`, `AssetPlugin` and a repeating
-runner. Build `src/main.rs` from these three blocks; the application prints
-`Ready` and exits, or returns an error if the HUD cannot load.
+The [minimal example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/minimal/README.md)
+binds the HUD title to `Text`, prints `Ready` and exits without a window.
+The following recipe adds a repeating runner and exits with an error
+if loading fails. Build `src/main.rs` from these three blocks.
 
 The imports and generated module:
 
@@ -1096,24 +1107,19 @@ use bevy::{
 use bevy_fluent_typed::{
     Localization, LocalizationPlugin, ModuleStatus,
 };
-use std::{path::Path, time::Duration};
+use std::time::Duration;
 
 bevy_fluent_typed::translations!(mod texts);
 ```
 
-The console event loop and asset root:
+Register the asset plugin after the headless runner.
 
 ```rust,ignore
 fn main() -> AppExit {
-    let assets = Path::new(env!("CARGO_MANIFEST_DIR"));
-
     App::new()
         .add_plugins((
             MinimalPlugins.set(ScheduleRunnerPlugin::run_loop(Duration::from_millis(16))),
-            AssetPlugin {
-                file_path: assets.to_string_lossy().into_owned(),
-                ..default()
-            },
+            AssetPlugin::default(),
             LocalizationPlugin::<texts::Translations>::new(texts::manifest()),
         ))
         .add_systems(Startup, show_title)
@@ -1144,9 +1150,9 @@ fn report_failure(
 }
 ```
 
-The absolute asset root here makes this standalone console executable runnable
-from another working directory. A normal Bevy application uses its existing
-asset configuration and event loop, as in the quickstart.
+When distributing the executable, put the `assets/` folder beside it.
+The generated manifest already contains the TOML configuration.
+Ship the complete FTL files for each language.
 
 ## Upgrade an application
 

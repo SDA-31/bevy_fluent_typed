@@ -42,16 +42,17 @@ pub(crate) struct ModuleLoader<C: FluentCatalog> {
 }
 
 impl<C: FluentCatalog> ModuleLoader<C> {
-	pub(crate) fn new(manifest: &crate::LocalizationManifest) -> Self {
+	pub(crate) fn new(
+		manifest: &crate::LocalizationManifest,
+		base: &crate::addresses::AssetBase,
+	) -> Self {
 		let modules = C::modules();
 		let mut addresses = HashMap::new();
 
 		if manifest.file_path().is_some() {
 			for &locale in C::locales() {
 				for (index, module) in modules.iter().enumerate() {
-					if let Ok(address) =
-						crate::loading::asset_address(manifest, locale.as_ref(), module.path)
-					{
+					if let Ok(address) = base.address(manifest, locale.as_ref(), module.path) {
 						addresses.insert(address, (locale, index));
 					}
 				}

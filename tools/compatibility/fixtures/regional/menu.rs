@@ -22,6 +22,12 @@ fn regional_menu() {
 	assert_eq!(embedded.read("ru-KZ", "menu.ftl").unwrap().as_ref(), bytes);
 	let menu = Menu::from_manifest(locale, &embedded).unwrap();
 	let expected = render(&menu);
+	assert_eq!(menu.dsc_play().tooltip.format(), menu.msg_play_tooltip());
+	assert_eq!(embedded.config(), texts::manifest().config());
+	assert_eq!(
+		texts::Locale::default(),
+		<texts::Translations as bevy_fluent_typed::FluentCatalog>::default_locale()
+	);
 	assert_eq!(
 		expected
 			.clone()
@@ -43,8 +49,8 @@ fn regional_menu() {
 		"Урожай: шелковица"
 	);
 
-	let path = Path::new("localizations/translations/ru-KZ/menu.ftl");
-	let parent = Path::new("localizations/translations/ru/menu.ftl");
+	let path = Path::new("localizations/ru-KZ/menu.ftl");
+	let parent = Path::new("localizations/ru/menu.ftl");
 	let root = Path::new(env!("OUT_DIR")).join(format!("regional-install-{}", std::process::id()));
 	let installed = root.join(path);
 	std::fs::create_dir_all(installed.parent().unwrap()).unwrap();

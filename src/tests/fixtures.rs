@@ -1,4 +1,3 @@
-#[cfg(feature = "manifest")]
 use crate::LocalizationManifest;
 use crate::bevy::{ecs as bevy_ecs, prelude::*};
 use crate::{FluentCatalog, FluentScope, Module, ModuleStore, ScopeRegistration};
@@ -50,7 +49,6 @@ impl FluentCatalog for TestCatalog {
 	}
 }
 
-#[cfg(feature = "manifest")]
 pub(crate) fn manifest() -> LocalizationManifest {
 	LocalizationManifest::__embedded((
 		"ja",

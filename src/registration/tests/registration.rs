@@ -93,7 +93,6 @@ fn preflight_without_an_existing_provider_does_not_install_or_reserve_anything()
 	assert!(app.world().contains_resource::<Localization<TestCatalog>>());
 }
 
-#[cfg(feature = "manifest")]
 #[derive(Clone, Copy)]
 enum SourceKind {
 	File,
@@ -102,7 +101,6 @@ enum SourceKind {
 	Loader,
 }
 
-#[cfg(feature = "manifest")]
 #[track_caller]
 fn source(
 	kind: SourceKind,
@@ -115,7 +113,7 @@ fn source(
 			CatalogConfig {
 				source_language: "ja".into(),
 				default_language: "ja".into(),
-				languages_directory: "missing-translations".into(),
+				translations_directory: "missing-translations".into(),
 			},
 			"missing-localization-contract.toml",
 		)),
@@ -136,7 +134,6 @@ fn source(
 	}
 }
 
-#[cfg(feature = "manifest")]
 #[test]
 fn registration_conflicts_ignore_every_pair_of_source_kinds() {
 	use crate::bevy::asset::AssetPlugin;
@@ -181,7 +178,6 @@ fn registration_conflicts_ignore_every_pair_of_source_kinds() {
 	}
 }
 
-#[cfg(feature = "manifest")]
 #[test]
 fn new_manual_preserves_its_constructor_call_site() {
 	use crate::bevy::asset::AssetPlugin;

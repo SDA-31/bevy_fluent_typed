@@ -1,50 +1,66 @@
-# Minimal example: codegen
+# Switch languages on a text entity
 
-One Fluent module, three languages, typed `texts::ui::Greeting` resources.
-The program prints English, Spanish and Russian greetings, then exits. No window,
-GPU, watcher loop or extra test catalogs are needed.
+The default binary embeds three translations with `texts::embed_manifest!`.
+It prints the greeting from one `Text` entity in English, then calls
+`set_locale` to show the same label in Spanish and Russian.
 
-These commands use generator 0.3.0 from the registry. When editing both libraries,
-configure the [local generator override](../../docs/build.md#work-on-local-checkouts).
-For a new application using this API, follow the [root quickstart](../../README.md#setup).
+The [minimal example](../minimal) loads a title from disk and prints it once.
+Both examples use the same Cargo features and `bevy_fluent_typed::build()`.
+You can also [switch languages with files on disk](../live_reload/README.md#switch-languages).
+
+## Run
+
+Run these commands from the repository root.
 
 ```sh
-cargo run --manifest-path examples/codegen/Cargo.toml --bin localization-codegen-example
-cargo test --manifest-path examples/codegen/Cargo.toml
+cargo run --locked --manifest-path examples/codegen/Cargo.toml
+cargo test --locked --manifest-path examples/codegen/Cargo.toml
 ```
 
-Run these from the runtime repository. In an enclosing workspace you can also use
-`cargo run -p localization-codegen-example --bin localization-codegen-example`. For Bevy 0.16.1–0.19,
-disable defaults and add the matching `bevy-0-16` / `bevy-0-17` / `bevy-0-18` /
-`bevy-0-19` to the **normal dependency** features in Cargo.toml.
-Leave the build-dependency unchanged. The required-resource byte validation test
-uses native registration on 0.18–0.20. Bevy 0.16.1 and 0.17 need the
-[registration helpers](../../GUIDE.md#older-bevy-backends), which the maintainer
-runner applies only in copied fixtures.
+The program runs without a window and exits after the third greeting.
+[tests/output.rs](tests/output.rs) checks all three lines.
 
-The complete setup is [Cargo.toml](Cargo.toml), the explicit generation call in
-[build.rs](build.rs), [src/main.rs](src/main.rs), and
-[assets/localizations](assets/localizations). It needs only the runtime's `codegen`
-feature and the **same crate** as an explicit build-dependency, with defaults
-disabled and feature `build`. Generation runs only when
-build.rs calls `bevy_fluent_typed::build()`. The `translations!` macro
-only includes that generated output; it does not scan or write files. The example
-uses the public build facade. The local path tests this checkout.
+The other binaries use the same generated API to
+[supply bytes](#supply-your-own-bytes), [track progress](#observe-native-loading-progress)
+or [wait for a menu to close](#wait-for-a-menu-to-close).
 
-`assets/localizations/translations/en/ui/greeting.ftl` becomes
-`texts::ui::Greeting`. Asset paths and discovery come from the manifest and TOML,
-not from a language list in build.rs. The build facade validates sources and explicitly
-registers file/directory changes with Cargo. Its generator runs in the host build
-graph, not inside the application. See [the guide](../../README.md#setup).
+## Follow a message from Fluent to Bevy
 
-For a generator-free provider see [no_codegen](../no_codegen). For deferred
-messages, typed arguments and live edits see the larger [integration suite](../minimal).
+1. Open [greeting.ftl](assets/localizations/en/ui/greeting.ftl).
+   The path `ui/greeting.ftl` gives the catalog its type, `texts::ui::Greeting`.
+   The message key `hello` gives it the method `msg_hello()`.
+2. [Cargo.toml](Cargo.toml) points to [localization.toml](assets/localizations/localization.toml).
+   [build.rs](build.rs) calls `bevy_fluent_typed::build()`, which runs
+   [fluent_typed_codegen](https://github.com/SDA-31/fluent_typed_codegen)
+   to generate the Rust API. The example uses `bevy_fluent_typed` for both
+   dependencies. Select a backend on the normal dependency and enable only `build`
+   on the build dependency.
+3. In [main.rs](src/main.rs), `translations!` includes the generated code
+   and `embed_manifest!` bundles the translation files. The plugin loads
+   `Greeting` when the `Localized` binding requests it.
+4. In [greeting.rs](src/greeting.rs), `spawn_greeting` binds `msg_hello()`
+   to a label at startup. When Bevy publishes a catalog, the binding updates
+   `Text` in `PostUpdate`. In `Last`, `show_greeting` prints the label and
+   requests the next language.
 
-The application declares `const EMBEDDED = Translations;` inside
-`texts::embed_manifest!`, passes that manifest to the plugin and parses the
-selected language when its inserted `Localized<Text, Greeting>` needs it during an update. [tests/output.rs](tests/output.rs) checks the executable's three greetings; there is no test collection wrapper in main.
+For naming rules, see the generator's
+[Generated catalog API](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/catalogs.md#naming-and-references).
+For a message that takes an argument, follow the [ICU4X example](../icu/README.md).
+You can also [generate methods directly with fluent-typed](../fluent_typed) or try [live edits](../live_reload).
 
-[MIT](LICENSE).
+## Use this setup in your project
+
+The local dependency in this example tests the current checkout. For a new
+application, follow the [registry setup](../../README.md#setup). When editing
+both libraries, configure the [local generator override](../../docs/build.md#work-on-local-checkouts).
+
+For Bevy 0.16.1–0.19, disable defaults and select the matching backend on the
+normal dependency. Leave the build dependency unchanged. The required-resource
+byte validation test uses native registration on 0.18–0.20. Bevy 0.16.1 and
+0.17 need [registration helpers](../../GUIDE.md#older-bevy-backends), which
+the maintainer runner applies only to its copies of the example.
+On Bevy 0.16.1, use `EventWriter<AppExit>` in place of `MessageWriter<AppExit>`
+and keep `.write(...)`.
 
 ## Supply your own bytes
 
@@ -55,10 +71,10 @@ cargo run --manifest-path examples/codegen/Cargo.toml --bin bytes
 ```
 
 [src/bin/bytes.rs](src/bin/bytes.rs) passes `(Locale, Greeting::PATH, bytes)` tuples
-to `LocalizationPlugin::from_bytes` and prints the same three greetings using
-ordinary generated resources. It deliberately embeds its small input with
-`include_bytes!`; no runtime manifest or AssetPlugin is required. The buffers
-are retained for repeat loads. Default Lazy requests the greeting scope through
+to `LocalizationPlugin::from_bytes` and runs the same [systems](src/greeting.rs).
+It embeds the files with `include_bytes!` and needs no runtime manifest or
+`AssetPlugin`. The plugin retains the buffers for repeat loads.
+Default Lazy requests the greeting scope through
 the inserted `Localized<Text, Greeting>` binding and keeps it ready while that
 binding exists. World inspection alone does not create demand. For on-demand
 file reading and module lifetime, use [Lazy](../../GUIDE.md#automatic-module-lifetime)
@@ -69,8 +85,7 @@ custom storage belongs in an [asset source](../../docs/asset-sources.md).
 
 The separate file-backed demonstration adds one root
 `LocalizationProgressPlugin`, automatically providing views for its generated
-UI group and greeting leaf. Its normal dependency still enables only `codegen`,
-with the same build-only dependency:
+UI group and greeting leaf. It uses the default backend and the same build dependency.
 
 ```sh
 cargo run --manifest-path examples/codegen/Cargo.toml --bin progress
@@ -78,7 +93,7 @@ cargo run --manifest-path examples/codegen/Cargo.toml --bin progress
 
 [progress.rs](src/bin/progress.rs) reads native
 `Res<LocalizationProgress<texts::ui::Greeting>>` for its change-gated presentation
-observer, while its runner reads the root view. Both share one provider dispatcher.
+observer. The `switch_language` system reads the root view in `Last`.
 The example orders PostUpdate observation after `LocalizationSystems::Progress`.
 Root counts follow current demand; leaf counts describe its fixed unique schema,
 including unrequested leaves. Preparation readiness is provider-wide in both
@@ -90,8 +105,7 @@ English skips `Ready`. Idle frames leave the observer unchanged. Progress
 reports the latest module counts and phase, so a transition between two
 observations can pass unseen.
 
-The generated manifest keeps its `assets/localizations/localization.toml` origin;
-this runner sets AssetPlugin's source root to the example's package directory.
+The runner uses the default `assets/` root with `texts::manifest()`.
 [tests/progress.rs](tests/progress.rs) uses controlled asynchronous byte loads to
 verify pending/ready snapshots, manual commit, target failure/cancellation,
 quiet change detection and group-only recursive selection with the same generated
@@ -120,8 +134,7 @@ confirms the switch and keeps processing frames. It checks the active locale
 after `Publish` and the same entity's translated text after `Refresh` before
 revealing the HUD. Both commands should print `¡Hola!` and exit successfully.
 The example reports a load failure through its error chain and exits with
-an error if the transition times out. For Bevy 0.16.1, replace each
-`MessageWriter<AppExit>` with `EventWriter<AppExit>` and keep `.write(...)`.
+an error if the transition times out.
 
 Use [automatic selection](../../GUIDE.md#switch-automatically) for a simple
 language picker. If a future screen has no bindings yet, see
@@ -138,3 +151,5 @@ The [owned-source integration test](tests/owned_source.rs) demonstrates passing
 application-acquired buffers through generated checked parsers without AssetServer,
 including live language changes. `from_loader` transfers fresh buffers;
 retained shared input remains the purpose of the separate `bytes` example.
+
+[MIT](LICENSE).

@@ -26,7 +26,7 @@ fn main() {
 "#;
 	let probe = fixture
 		.path
-		.join("examples/minimal/src/bin/legacy_api_probe.rs");
+		.join("tests/consumer/src/bin/legacy_api_probe.rs");
 	fs::write(fixture.path.join("legacy-api-probe.rs"), source)?;
 	fs::write(&probe, source)?;
 	let result = fixture.cargo(
@@ -34,7 +34,7 @@ fn main() {
 			"check",
 			"--locked",
 			"-p",
-			"localization-example",
+			"localization-consumer-tests",
 			"--bin",
 			"legacy_api_probe",
 		],

@@ -1,41 +1,23 @@
 ## Injecting ICU formatters through Bevy resources
 
-Number formatting is application work. Use dedicated
+To display `12,345.60` in English and `12.345,60` in Spanish, keep the
+original decimal in the binding. Each time the binding runs, choose the
+formatter for `catalog.locale()` and pass the formatted string to Fluent.
+This lets a language change update both the number and its label.
+
+Run the [ICU4X example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/icu/README.md)
+to see decimals and percentages on existing `Text` and `Text2d` entities.
+Its [formatting module](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/icu/src/formatting.rs)
+shows how to share formatters through a Bevy resource. The application
+chooses the formatting rules and dependencies. See
 [ICU4X](https://docs.rs/icu/) or
-[ICU](https://unicode-org.github.io/icu/userguide/format_parse/) services for
-numbers, percentages, currencies and dates. Neither this runtime nor its generator adds an ICU dependency or a formatting feature.
+[ICU](https://unicode-org.github.io/icu/userguide/format_parse/) for other
+formats such as currencies and dates.
 
-The [ICU example's formatting module](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/icu/src/formatting.rs)
-creates reusable services per catalog locale and captures a shared map in
-deferred bindings. The system receives it through `Res`; closures
-select a formatter from the current catalog, preserving language changes without
-rebuilding the UI. The complete [runnable example](https://github.com/SDA-31/bevy_fluent_typed/tree/main/examples/icu)
-owns the implementation and tests existing Bevy UI/world text.
+### Pass a formatted value to a message
 
-The example's dependencies, in addition to the standard generated consumer setup:
-
-```toml
-[dependencies]
-icu_decimal = { version = "2.3", features = ["alloc"] }
-icu_experimental = "=0.6.0"
-icu_locale_core = "2.3"
-icu_provider = { version = "2.3", features = ["sync"] }
-writeable = "0.6"
-```
-
-`PercentFormatter` is experimental and pinned **only in the example**. Its input
-is in percent units; the application converts a ratio such as `0.125` to `12.5`
-once before formatting. ICU supplies the percent symbol and its locale-specific
-placement; Fluent receives the complete formatted String. DecimalFormatter and
-the percentage formatter reuse the same configured decimal formatting data.
-Scaling also shifts visible leading padding, so the example uses ICU Decimal's
-`trim_start()` after multiplying. In the pinned experimental version, the chosen
-Arabic locale yields Arabic-Indic digits but ASCII `%` with bidi marks, not U+066A.
-The example preserves and tests that output; consumers needing U+066A must assess
-their ICU version/backend. No manual symbol substitution is implemented.
-
-The generated `texts` module needs `presentation/hud.ftl` in EN/ES/RU/AR, with
-these English source contracts:
+In the [example's English HUD](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/icu/assets/localizations/en/presentation/hud.ftl),
+both messages accept the formatted value as a string.
 
 ```ftl
 # $value (String) - Locale-formatted damage.
@@ -44,17 +26,39 @@ damage = Damage: { $value }
 chance = Chance: { $value }
 ```
 
-Call `app.insert_resource(NumberFormats::try_new(GroupingStrategy::Auto)?)`
-once during setup and register `spawn_labels` in `Startup`, after configuring
-Bevy and `LocalizationPlugin`. The example's
-[main.rs](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/icu/src/main.rs)
-handles that wiring. Generated types and ICU dependencies belong to the example;
-the library's documentation links to its source rather than embedding it.
+In [main.rs](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/icu/src/main.rs),
+the application inserts its `NumberFormats` resource once and registers
+`spawn_labels` in `Startup`. The system receives `Res<NumberFormats>` and
+creates a binding for each label. Each binding receives a `Hud` catalog and
+calls `catalog.msg_damage(text)` or `catalog.msg_chance(text)`.
 
-Locale switches rerender the existing bindings, selecting a prebuilt formatter;
-they do not recreate services. A change to an arbitrary resource is not an
-automatic refresh signal. Replacing `NumberFormats` leaves previously captured
-Arcs intact: replace affected bindings when formatting policy or raw values
-change. The example has a regression test for that lifecycle. Arbitrary input
-scaling/rounding limits remain application policy; the demonstration inputs are
-bounded. Arabic string tests do not verify visual RTL layout or font coverage.
+If the value or formatting rules change, replace the affected binding.
+Replacing the resource alone leaves existing bindings with their original
+`Arc`. Switching languages reuses the formatters already in that shared map.
+
+### Add ICU4X to the application
+
+The [example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/icu/Cargo.toml)
+uses `icu_decimal` for decimals and `icu_experimental` for percentages.
+If you only display decimals, you can omit `icu_experimental`.
+
+```toml
+[dependencies]
+icu_decimal = { version = "2.4", features = ["alloc"] }
+icu_experimental = "=0.7.0"
+icu_locale_core = "2.4"
+icu_provider = { version = "2.4", features = ["sync"] }
+writeable = "0.6"
+```
+
+### Format a percentage
+
+The example stores a ratio of `0.125`. ICU4X's experimental `PercentFormatter`
+takes percent units, so the binding scales the ratio once to `12.5` and
+calls `trim_start()` to remove any leading zero introduced by scaling.
+ICU4X supplies the sign and spacing. The same value appears as `12.5%`
+in English and `12,5 %` in Spanish. Keep the percent sign out of the FTL
+when you pass the complete formatted string.
+
+The [example's ICU notes](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/icu/README.md#icu-api-boundaries)
+cover precision, the pinned experimental formatter and Arabic percent signs.

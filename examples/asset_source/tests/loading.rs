@@ -12,8 +12,8 @@ use bevy_fluent_typed::{
 };
 use std::path::Path;
 
-const HUD: &str = "localizations/translations/en/ui/hud.ftl";
-const PANEL: &str = "localizations/translations/en/ui/panel.ftl";
+const HUD: &str = "localizations/en/ui/hud.ftl";
+const PANEL: &str = "localizations/en/ui/panel.ftl";
 
 fn app(files: Dir) -> App {
 	let mut app = application::app(files);
@@ -109,7 +109,7 @@ fn invalid_module_retains_its_value_while_independent_siblings_publish() {
 	files.insert_asset_text(Path::new(HUD), "title = Pending HUD\n");
 	files.insert_asset_text(Path::new(PANEL), "title = { $unexpected }\n");
 	files.insert_asset_text(
-		Path::new("localizations/translations/es/ui/hud.ftl"),
+		Path::new("localizations/es/ui/hud.ftl"),
 		"title = Actualizado\n",
 	);
 	reload(&mut app);
@@ -170,14 +170,12 @@ fn missing_source_data_at_start_can_be_installed_and_explicitly_retried() {
 	assert!(!app.world().contains_resource::<texts::ui::Hud>());
 	files.insert_asset_text(
 		Path::new("localizations/localization.toml"),
-		texts::CATALOG_CONFIG,
+		texts::MANIFEST_CONFIG,
 	);
 
 	for (locale, path, source) in texts::embed_manifest!().embedded_modules().unwrap() {
 		files.insert_asset_text(
-			&Path::new("localizations/translations")
-				.join(locale)
-				.join(path),
+			&Path::new("localizations").join(locale).join(path),
 			std::str::from_utf8(source).unwrap(),
 		);
 	}
@@ -211,7 +209,7 @@ fn source_contract_is_not_reread_and_module_io_failures_preserve_last_good_value
 
 	files.insert_asset_text(
 		Path::new("localizations/localization.toml"),
-		texts::CATALOG_CONFIG,
+		texts::MANIFEST_CONFIG,
 	);
 	files.remove_asset(Path::new(PANEL));
 	reload(&mut app);
@@ -269,11 +267,10 @@ fn load_one<S: FluentScope<Catalog = texts::Translations>>(
 			reads: tracking.clone(),
 		})
 	});
-	let manifest = LocalizationManifest::parse(
-		texts::CATALOG_CONFIG,
+	let manifest = LocalizationManifest::from_config(
+		texts::manifest().config().clone(),
 		"translations://localizations/localization.toml",
-	)
-	.unwrap();
+	);
 	let mut app = App::new();
 	app.register_asset_source("translations", source)
 		.insert_resource(Localization::<texts::Translations, Manual>::new(locale))
@@ -319,7 +316,7 @@ fn asset_server_requests_only_the_selected_language_and_leaf_even_on_failure() {
 
 	let embedded = texts::embed_manifest!();
 	let files = Dir::default();
-	let path = Path::new("localizations/translations/es/ui/hud.ftl");
+	let path = Path::new("localizations/es/ui/hud.ftl");
 	let bytes = embedded.read("es", Hud::PATH).unwrap();
 	files.insert_asset(path, bytes.to_vec());
 	let (loaded, status) = load_one::<Hud>(files.clone(), Locale::Es, path);

@@ -5,10 +5,14 @@ pins the consumer's selected official Bevy packages to the requested release, th
 
 - Runtime tests, including named filesystem/in-memory asset sources, explicit
   reload and missing-module recovery, and actual text-detector ordering.
-- Generated consumer tests, including multi-file filesystem watcher reloads.
-- Both headless example binaries.
-- Separate minimal codegen/no-codegen examples, including generator-free byte input and actual resource/Text
-  values after switching through all three languages.
+- [Generated consumer tests](../../tests/consumer), including multi-file filesystem watcher reloads.
+- The [minimal application](../../examples/minimal) and both [live reload binaries](../../examples/live_reload).
+  The fixture sets `default-language = "es"` to verify that `typed_resources`
+  still starts in English and switches to Spanish.
+- The [direct fluent-typed example](../../examples/fluent_typed) generates message
+  methods and supplies its own Bevy provider. The check verifies the label in
+  three languages. The runtime shares catalog types with `fluent_typed_codegen`.
+  The build script uses `fluent-typed` directly.
 - The standalone ICU resource example: Decimal and percentage formatters,
   EN/ES/RU/AR UI/world strings, exact ratio scaling and explicit rebinding after
   formatter-policy changes. ICU is an example dependency, not a runtime feature.
@@ -17,8 +21,8 @@ pins the consumer's selected official Bevy packages to the requested release, th
   and repeated unchanged checks. After an edit, upstream's watched staging files
   may cause one extra timestamp-settling rebuild; two subsequent checks must be
   fresh. This is a bounded known limitation, not permission for a rebuild loop.
-- Target dependency isolation with proc-macro edges excluded: the codegen feature
-  must not link the build-time generator or formatting tools into the app.
+- Target dependency isolation with proc-macro edges excluded: the app uses the shared
+  runtime without the build-time generator or formatting tools.
 - Build-only facade checks: no Bevy dependency or backend feature. Cargo artifacts
   from the real generated consumer must show separate `build`-only host and
   runtime feature sets, including on unchanged checks.
@@ -65,10 +69,11 @@ cargo run -p bevy-fluent-compatibility -- \
   0.16.1 0.17.0 0.18.0 0.19.0 0.20.0
 ```
 
-With `--regional`, pass a 0.4.0 checkout. Only the disposable workspace changes
-its version requirement. The tool checks the resolved manifest path and exercises
-a partial regional menu through the file loader, embedded data and Bevy's
-`AssetServer`. The package quality job uses the regular 0.3.0 dependency.
+Pass a generator 0.4.0 checkout. The tool patches the Git source in the
+disposable workspace and verifies the resolved version and manifest path.
+Add `--regional` to exercise a partial regional menu through the file loader,
+embedded data and Bevy's `AssetServer`. CI uses the revision from the runtime's
+`Cargo.lock` for both the package checks and the compatibility matrix.
 
 The generator path is explicit; no sibling checkout convention is assumed.
 Supply a generator checkout matching the runtime's generated API, including
@@ -76,7 +81,7 @@ constant manifests; the package version alone does not identify development
 revisions. See the [local checkout setup](../../docs/build.md#work-on-local-checkouts).
 The matrix verifies ordinary native-resource discovery and Deferred startup on
 0.18–0.20. Public resource examples use native `add_systems`. Copied 0.16/0.17
-fixtures adapt four resource registrations to `LocalizationAppExt`, which is
+fixtures adapt required-resource registrations to `LocalizationAppExt`, which is
 compiled only on those older backends. One-time readers run once in Update;
 they do not defer startup phases. The adapter validates each expected
 registration before writing the copy. Original examples
@@ -100,7 +105,7 @@ released dependency as part of the selected engine release.
 
 The tool prints each temporary fixture path and retains it, even on failure, for
 inspection. `verified-metadata.json` records workspace-resolved packages,
-`localization-example-dependencies.txt` and `bevy_fluent_typed-dependencies.txt`
+`localization-live-reload-example-dependencies.txt` and `bevy_fluent_typed-dependencies.txt`
 record the selected normal/build dependency trees, and
 `immutability-probe.log` records the expected compiler outcome.
 `legacy-api-probe.log` records the generated consumer result;
@@ -134,7 +139,7 @@ gh workflow run ci.yml --ref "$(git branch --show-current)" -f mode=msrv
 This mode runs one Linux job with the package's `rust-version` and committed
 `Cargo.lock`. It checks the build facade separately, then runs
 `cargo check --locked --all-targets` for each of the five Bevy backends with
-`codegen`, `watch` and `diagnostics`. Each invocation selects one backend.
+`manifest`, `watch` and `diagnostics`. Each invocation selects one backend.
 All five share a target directory and a dependency cache. The full matrix
 still tests exact Bevy releases and runs the examples on its usual schedule.
 

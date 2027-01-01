@@ -9,8 +9,7 @@ the default Bevy 0.20 backend and adds no archive dependency.
 
 From this repository:
 
-These commands use generator 0.3.0 from the registry. When editing both libraries,
-configure the [local generator override](../../docs/build.md#work-on-local-checkouts).
+When editing both libraries, configure the [local generator override](../../docs/build.md#work-on-local-checkouts).
 For a new application using this API, follow the [root quickstart](../../README.md#setup).
 
 ```sh
@@ -20,7 +19,7 @@ cargo test --manifest-path examples/asset_source/Cargo.toml
 
 ## Start here
 
-1. [Cargo.toml](Cargo.toml) enables `codegen` on the normal dependency and `build`
+1. [Cargo.toml](Cargo.toml) selects the backend on the normal dependency and `build`
    on the build-dependency, with defaults disabled there.
 2. [build.rs](build.rs) calls `bevy_fluent_typed::build()` explicitly.
 3. [main.rs](src/main.rs) includes the generated `texts` module, registers the
@@ -29,11 +28,14 @@ cargo test --manifest-path examples/asset_source/Cargo.toml
    example. A real archive source supplies its own bytes instead.
 
 The application registers `"translations"` **before** `AssetPlugin`, then passes
-`LocalizationManifest::parse(texts::CATALOG_CONFIG,
-"translations://localizations/localization.toml")?` to the localization plugin.
-This is Bevy's ordinary `source://path` syntax; `translations` is a name chosen by
-the application, not a built-in protocol or archive format. Only the requested FTL modules are read through that source. `parse` already
-supplied the TOML contract; the plugin does not fetch or watch the TOML.
+a manifest to the localization plugin. `LocalizationManifest::from_config`
+combines `texts::manifest().config().clone()` with the address
+`"translations://localizations/localization.toml"`.
+In Bevy's `source://path` syntax, `translations` names the asset source.
+With `translations-directory = "."`, the English HUD lives at
+`translations://localizations/en/ui/hud.ftl`. The plugin reads only the
+requested FTL modules. It uses the configuration passed to `parse` without
+fetching or watching the TOML file.
 
 In default Lazy on Bevy 0.18–0.20, `add_systems(Startup, show_title)` requests
 the HUD. Default Deferred startup waits for its resource, then prints the typed
@@ -60,7 +62,7 @@ contains metadata, not source bytes. A real pack provides its own FTL.
 ### Adapting the example to earlier engines
 
 Select the matching backend on the normal dependency with defaults disabled.
-Keep `codegen` enabled and leave the build dependency unchanged.
+Leave the build dependency unchanged.
 
 - On Bevy 0.16.1 and 0.17 use `AssetSourceBuilder::default().with_reader(...)`
   in [main.rs](src/main.rs) and the [test application](tests/support/application.rs).

@@ -16,7 +16,7 @@ pub(crate) struct Acquisition<'a, C: FluentCatalog> {
 	pub(crate) desired: Arc<BTreeSet<&'static str>>,
 	pub(crate) staged: bool,
 	pub(crate) notify_rejections: bool,
-	#[cfg(feature = "manifest")]
+
 	pub(crate) handoff_pending: &'a mut BTreeSet<&'static str>,
 }
 
@@ -31,7 +31,7 @@ impl<'a, C: FluentCatalog> Acquisition<'a, C> {
 			requests_changed: &mut state.requests_changed,
 			staged: state.staged,
 			notify_rejections: !state.staged || state.switch_when_ready || state.commit_requested,
-			#[cfg(feature = "manifest")]
+
 			handoff_pending: &mut state.handoff_pending,
 		}
 	}

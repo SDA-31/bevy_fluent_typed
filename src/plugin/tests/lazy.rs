@@ -157,7 +157,7 @@ fn asynchronous_configured() -> (App, Arc<Gate>, Dir) {
 		crate::CatalogConfig {
 			source_language: "ja".into(),
 			default_language: "ja".into(),
-			languages_directory: "data".into(),
+			translations_directory: "data".into(),
 		},
 		"controlled://nested/manifest.toml",
 	);
@@ -555,7 +555,9 @@ fn embedded_read_and_address_errors_keep_their_sources() {
 	assert_eq!(failure.stage(), crate::ModuleFailureStage::Load);
 	assert!(failure.as_error().is::<crate::ManifestError>());
 
-	let failure = crate::loading::asset_address(&manifest(), "../ja", "ui.ftl").unwrap_err();
+	let failure = crate::addresses::AssetBase::Explicit
+		.address(&manifest(), "../ja", "ui.ftl")
+		.unwrap_err();
 	assert_eq!(failure.stage(), crate::ModuleFailureStage::Address);
 	assert!(failure.as_error().is::<std::io::Error>());
 }
@@ -580,7 +582,7 @@ fn malformed_source_contract_is_rejected_without_panicking() {
 			crate::CatalogConfig {
 				source_language: source.into(),
 				default_language: default.into(),
-				languages_directory: "data".into(),
+				translations_directory: "data".into(),
 			},
 			origin,
 		);

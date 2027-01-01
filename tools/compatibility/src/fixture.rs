@@ -6,6 +6,17 @@ use std::{
 	process::{Command, Output},
 };
 
+// Bevy 0.16 calls the application exit writer EventWriter.
+const EXIT_WRITER_FILES: &[&str] = &[
+	"examples/minimal/src/main.rs",
+	"examples/codegen/src/greeting.rs",
+	"examples/codegen/src/bin/progress.rs",
+	"examples/codegen/src/bin/transition.rs",
+	"examples/live_reload/src/console.rs",
+	"examples/live_reload/src/bin/typed_resources.rs",
+	"examples/icu/src/main.rs",
+];
+
 pub(crate) struct Fixture<'a> {
 	pub(crate) path: PathBuf,
 	options: &'a Options,
@@ -30,8 +41,9 @@ impl<'a> Fixture<'a> {
 			"tests",
 			"docs",
 			"examples/minimal",
+			"examples/live_reload",
 			"examples/codegen",
-			"examples/no_codegen",
+			"examples/fluent_typed",
 			"examples/icu",
 			"examples/asset_source",
 		] {
@@ -40,7 +52,18 @@ impl<'a> Fixture<'a> {
 
 		let backend = crate::matrix::backend(version)?;
 		let bsn = matches!(backend.as_str(), "bevy-0-19" | "bevy-0-20");
-		let mut generated_examples = vec!["codegen", "minimal", "icu", "asset_source"];
+
+		// Probe binaries exist only in the disposable consumer.
+		fs::create_dir_all(path.join("tests/consumer/src/bin"))?;
+
+		let mut generated = vec![
+			"examples/codegen",
+			"examples/minimal",
+			"examples/live_reload",
+			"examples/icu",
+			"examples/asset_source",
+			"tests/consumer",
+		];
 
 		if bsn {
 			copy(&source.join("examples/bsn"), &path.join("examples/bsn"))?;
@@ -48,33 +71,37 @@ impl<'a> Fixture<'a> {
 				&source.join("examples/bindings"),
 				&path.join("examples/bindings"),
 			)?;
-			generated_examples.extend(["bsn", "bindings"]);
+			generated.extend(["examples/bsn", "examples/bindings"]);
 		}
 
 		// Keep the smallest example free of backend-forwarding features: forwarding
 		// a feature to the same dependency name would also enable it on the host.
-		for example in generated_examples {
-			let example_manifest = path.join(format!("examples/{example}/Cargo.toml"));
+		for consumer in generated {
+			let example_manifest = path.join(consumer).join("Cargo.toml");
 			let original = fs::read_to_string(&example_manifest)?;
-			let features = if example == "minimal" {
-				"\"watch\", \"codegen\""
+			let watch = matches!(consumer, "examples/live_reload" | "tests/consumer");
+			let dependency = if watch {
+				r#"path = "../..", features = ["watch"] }"#
 			} else {
-				"\"codegen\""
+				r#"path = "../.." }"#
 			};
-			let dependency = format!("features = [{features}]");
 
-			if !original.contains(&dependency) {
-				return Err(format!("{example} example's runtime dependency changed").into());
+			if original.matches(dependency).count() != 1 {
+				return Err(format!("{consumer} runtime dependency changed").into());
 			}
 
-			fs::write(
-				&example_manifest,
-				original.replace(
-					&dependency,
-					&format!("default-features = false, features = [{features}, \"{backend}\"]"),
-				),
-			)?;
+			let extra = if watch { ", \"watch\"" } else { "" };
+			let selected = format!(
+				r#"path = "../..", default-features = false, features = ["{backend}"{extra}] }}"#
+			);
+			fs::write(example_manifest, original.replace(dependency, &selected))?;
 		}
+
+		// The typed_resources example must still demonstrate English → Spanish
+		// when the watcher starts in Spanish.
+		let config = path.join("examples/live_reload/assets/localizations/localization.toml");
+		let settings = fs::read_to_string(&config)?;
+		fs::write(config, format!("default-language = \"es\"\n{settings}"))?;
 
 		if matches!(backend.as_str(), "bevy-0-16" | "bevy-0-17") {
 			adapt_asset_source(&path, &backend)?;
@@ -82,9 +109,14 @@ impl<'a> Fixture<'a> {
 			// Native registration starts at 0.18, independently of scene support.
 			for (file, native, legacy) in [
 				(
-					"examples/minimal/src/bin/typed_resources.rs",
+					"examples/live_reload/src/bin/typed_resources.rs",
 					".add_systems(Startup, show_hud)",
 					".add_localized_startup_systems(show_hud)",
+				),
+				(
+					"examples/minimal/src/main.rs",
+					".add_systems(Startup, show_title)",
+					".add_localized_startup_systems(show_title)",
 				),
 				(
 					"examples/asset_source/src/main.rs",
@@ -97,7 +129,7 @@ impl<'a> Fixture<'a> {
 					".add_localized_systems(Update, move |",
 				),
 				(
-					"examples/minimal/tests/catalog/macros.rs",
+					"tests/consumer/catalog/macros.rs",
 					".add_systems(Update, move |",
 					".add_localized_systems(Update, move |",
 				),
@@ -107,12 +139,14 @@ impl<'a> Fixture<'a> {
 		}
 
 		if backend == "bevy-0-16" {
-			let transition = path.join("examples/codegen/src/bin/transition.rs");
-			let source = fs::read_to_string(&transition)?;
-			fs::write(
-				transition,
-				source.replace("MessageWriter<AppExit>", "EventWriter<AppExit>"),
-			)?;
+			for file in EXIT_WRITER_FILES {
+				let file = path.join(file);
+				let source = fs::read_to_string(&file)?;
+				fs::write(
+					file,
+					source.replace("MessageWriter<AppExit>", "EventWriter<AppExit>"),
+				)?;
+			}
 		}
 
 		if bsn {
@@ -158,17 +192,19 @@ impl<'a> Fixture<'a> {
 
 		let manifest = path.join("Cargo.toml");
 		let generator = serde_json::to_string(&options.generator.to_string_lossy())?;
-		let mut contents = fs::read_to_string(&manifest)?;
+		let contents = fs::read_to_string(&manifest)?;
 
-		if options.regional {
-			crate::regional::prepare(&path, &mut contents)?;
-		}
+		let shared = if options.regional {
+			crate::regional::prepare(&path, &backend)?;
+			", \"client\""
+		} else {
+			""
+		};
 
 		fs::write(
 			&manifest,
 			format!(
-				"{}\n[workspace]\nmembers = [\"examples/minimal\", \"examples/codegen\", \"examples/no_codegen\", \"examples/icu\", \"examples/asset_source\", \"version-pins\"{bsn_member}]\nresolver = \"3\"\n[patch.crates-io]\nfluent_typed_codegen = {{ path = {generator} }}\n[profile.dev]\ndebug = 0\n",
-				contents
+				"{contents}\n[workspace]\nmembers = [\"tests/consumer\", \"examples/live_reload\", \"examples/minimal\", \"examples/codegen\", \"examples/fluent_typed\", \"examples/icu\", \"examples/asset_source\", \"version-pins\"{bsn_member}{shared}]\nresolver = \"3\"\n[patch.\"https://github.com/SDA-31/fluent_typed_codegen.git\"]\nfluent_typed_codegen = {{ path = {generator} }}\n[profile.dev]\ndebug = 0\n"
 			),
 		)?;
 		fs::create_dir(path.join("version-pins"))?;
@@ -263,9 +299,7 @@ fn adapt_legacy_registration(path: &Path, native: &str, legacy: &str) -> Result<
 		return Err(format!("native registration changed in {}", path.display()).into());
 	}
 
-	let runtime = if source.contains("extern crate localization_runtime as bevy_fluent_typed") {
-		"bevy_fluent_typed"
-	} else if source.contains("localization_runtime::") {
+	let runtime = if source.contains("localization_runtime::") {
 		"localization_runtime"
 	} else {
 		"bevy_fluent_typed"
@@ -311,7 +345,7 @@ fn copy(source: &Path, destination: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-	use super::Fixture;
+	use super::{EXIT_WRITER_FILES, Fixture};
 	use crate::Options;
 	use std::{fs, path::PathBuf};
 
@@ -336,17 +370,67 @@ mod tests {
 				.unwrap_or_else(|error| panic!("cannot prepare Bevy {version}: {error}"));
 			let native = !matches!(version, "0.16.1" | "0.17.0");
 			let manifest = fs::read_to_string(fixture.path.join("Cargo.toml")).unwrap();
-			assert!(manifest.contains("fluent_typed_codegen = { version = \"0.4.0\""));
+			assert!(manifest.starts_with(&fs::read_to_string(source.join("Cargo.toml")).unwrap()));
 			assert!(
 				fixture
 					.path
 					.join("examples/asset_source/tests/support/regional.rs")
 					.is_file()
 			);
+			let catalog = fixture
+				.path
+				.join("examples/asset_source/assets/localizations");
+
+			for locale in ["en", "es", "ru", "ru-KZ"] {
+				assert!(catalog.join(locale).join("menu.ftl").is_file());
+			}
+
+			let codegen = fixture
+				.path
+				.join("examples/codegen")
+				.join(crate::incremental::CATALOG_DIR);
+
+			for locale in ["en", "es", "ru"] {
+				assert!(codegen.join(locale).join("ui/greeting.ftl").is_file());
+			}
+
+			assert!(fixture.path.join("tests/consumer/src/bin").is_dir());
+			assert!(
+				fixture
+					.path
+					.join("tests/consumer/catalog/macros.rs")
+					.is_file()
+			);
+			let minimal =
+				fs::read_to_string(fixture.path.join("examples/minimal/src/main.rs")).unwrap();
+			assert_eq!(
+				minimal.contains(".add_systems(Startup, show_title)"),
+				native
+			);
+
+			for file in EXIT_WRITER_FILES {
+				let source = fs::read_to_string(fixture.path.join(file)).unwrap();
+				let (expected, obsolete) = if version == "0.16.1" {
+					("EventWriter<AppExit>", "MessageWriter<AppExit>")
+				} else {
+					("MessageWriter<AppExit>", "EventWriter<AppExit>")
+				};
+				assert!(source.contains(expected), "missing {expected} in {file}");
+				assert!(!source.contains(obsolete), "found {obsolete} in {file}");
+			}
+
+			let config = fixture
+				.path
+				.join("examples/live_reload/assets/localizations/localization.toml");
+			assert!(
+				fs::read_to_string(config)
+					.unwrap()
+					.contains("default-language = \"es\"")
+			);
 			let registration = fs::read_to_string(
 				fixture
 					.path
-					.join("examples/minimal/src/bin/typed_resources.rs"),
+					.join("examples/live_reload/src/bin/typed_resources.rs"),
 			)
 			.unwrap();
 			assert_eq!(

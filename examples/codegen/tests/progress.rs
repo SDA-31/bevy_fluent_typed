@@ -118,13 +118,10 @@ fn controlled_app(fail_target: bool) -> (App, Attempts) {
 					return Err("target unavailable".to_string());
 				}
 
-				let bytes = match locale {
-					texts::Locale::En => b"hello = Hello!".as_slice(),
-					texts::Locale::Es => "hello = ¡Hola!".as_bytes(),
-					texts::Locale::Ru => "hello = Привет!".as_bytes(),
-				};
-
-				Ok(bytes.to_vec())
+				texts::embed_manifest!()
+					.read(locale.as_ref(), path)
+					.map(|bytes| bytes.into_owned())
+					.map_err(|error| error.to_string())
 			}
 		},
 	);

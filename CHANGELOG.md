@@ -8,8 +8,7 @@ before 1.0, a minor release can introduce incompatible API changes.
 ## [0.6.0]
 
 See the [migration from 0.5.0](docs/migrations/migration-0.5.0.md) for the
-0.6.0 checkout. The supported Bevy versions, Rust minimum and generator
-dependency are unchanged.
+0.6.0 checkout. The supported Bevy versions and Rust minimum are unchanged.
 
 ### Added
 
@@ -24,6 +23,23 @@ dependency are unchanged.
 
 ### Changed
 
+- **Breaking** [Update fluent-typed to 0.11.0](docs/migrations/migration-0.5.0.md#update-fluent-typed).
+  Checked loading rejects more invalid references. Generated methods can
+  now take arguments from referenced messages.
+
+- **Breaking** `texts::manifest()` now resolves the translation directory
+  relative to [Bevy's asset root](docs/migrations/migration-0.5.0.md#check-the-asset-root).
+  The default `assets/` layout works with `DefaultPlugins`. Explicit manifest
+  addresses keep their original meaning.
+- **Breaking** Generated `Locale::default()` now selects the build-time
+  `default-language` instead of `source-language`. This also affects
+  locale fields initialized through `#[derive(Default)]`.
+- **Breaking** The build facade uses `fluent_typed_codegen` 0.4.0.
+  `localization.toml` requires `translations-directory`. Rename the old
+  `languages-directory` key if present. Regional catalogs can inherit
+  translations at build time. Review
+  [locale declarations and asset packaging](docs/migrations/migration-0.5.0.md#check-regional-catalogs)
+  before shipping partial translations.
 - **Breaking** On Bevy 0.18 ordinary systems discover catalog reads.
   Both `Res<Scope>` and `Option<Res<Scope>>` retain their scopes in `Lazy`.
   Default `Deferred` startup delays dependent steps and `PostStartup` while
@@ -62,6 +78,9 @@ dependency are unchanged.
   transition. Unconfirmed manual preparation reports failures through status.
 - A failed file request during locale preparation no longer reports a
   second rejection when Bevy supplies the underlying asset error.
+- When Bevy rejects an [asset address](docs/troubleshooting.md#bevy-cannot-find-a-file)
+  before starting a read, loading and locale preparation now fail immediately
+  with `ModuleFailureStage::Address`.
 
 ## [0.5.0] - 2026-11-08
 
@@ -472,7 +491,7 @@ optional Lazy loading and handwritten providers.
 
 This documentation release changes no public runtime API or behavior.
 Bridge 0.1.3 changes only dependency minimums and documentation.
-Earlier releases predate this changelog; their source is retained in Git tags.
+Earlier releases predate this changelog.
 
 [0.6.0]: docs/migrations/migration-0.5.0.md
 [0.5.0]: https://github.com/SDA-31/bevy_fluent_typed/compare/v0.4.0...v0.5.0
@@ -481,5 +500,5 @@ Earlier releases predate this changelog; their source is retained in Git tags.
 [0.3.0]: https://github.com/SDA-31/bevy_fluent_typed/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/SDA-31/bevy_fluent_typed/compare/v0.2.1...v0.2.2
 [0.2.1]: https://docs.rs/crate/bevy_fluent_typed/0.2.1
-[0.2.0]: https://github.com/SDA-31/bevy_fluent_typed/compare/v0.1.3...v0.2.0
-[0.1.3]: https://github.com/SDA-31/bevy_fluent_typed/compare/v0.1.2...v0.1.3
+[0.2.0]: https://github.com/SDA-31/bevy_fluent_typed/compare/8693a59acbf7a2a02cc3e14ef853014491d62fa6...2cd5cfe23122a131b49212d662eef9a84e5a9d3d
+[0.1.3]: https://github.com/SDA-31/bevy_fluent_typed/compare/5a42e6737d280730471d56638a9288fd979447d0...8693a59acbf7a2a02cc3e14ef853014491d62fa6

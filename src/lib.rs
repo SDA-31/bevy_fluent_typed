@@ -1,10 +1,54 @@
 #![cfg_attr(feature = "runtime", doc = include_str!("../docs/quickstart.md"))]
-#![cfg_attr(feature = "runtime", doc = include_str!("../docs/runtime.md"))]
-#![cfg_attr(feature = "runtime", doc = include_str!("../docs/asset-sources.md"))]
-#![cfg_attr(feature = "runtime", doc = include_str!("../docs/formatting.md"))]
-#![cfg_attr(feature = "runtime", doc = include_str!("../docs/bsn.md"))]
-#![cfg_attr(feature = "runtime", doc = include_str!("../docs/bindings.md"))]
-#![cfg_attr(feature = "build", doc = include_str!("../docs/build.md"))]
+#![cfg_attr(
+	feature = "runtime",
+	doc = r#"
+# Runtime API
+
+- Start with [`LocalizationPlugin`]. Choose [`Lazy`] for automatic loading,
+  [`Full`] to retain the whole catalog or [`Manual`] for explicit requests.
+- Attach [`Localized`] to a text entity or reuse a [`Msg`] across bindings.
+  [`Localized::with_locale`] pins one binding to a specific language.
+- Call [`Localization::set_locale`] to switch automatically. To wait for an
+  animation, [prepare the language](Localization::prepare_locale) and
+  [confirm the switch](Localization::commit_locale) when both are ready.
+- Track loading with [`LocalizationProgressPlugin`] or inspect a failed
+  request with [`ModuleFailure`].
+- Pass `texts::manifest()` for installed files or `texts::embed_manifest!()`
+  for bundled files. Both use the compiled configuration. Enable `manifest`
+  if your application also parses TOML at runtime.
+"#
+)]
+#![cfg_attr(
+	feature = "runtime",
+	doc = "- See [`translations!`] for the generated module and embedding options."
+)]
+#![cfg_attr(
+	feature = "build",
+	doc = r#"
+# Build API
+
+Generate Bevy resources and typed accessors from Fluent files. In
+`[build-dependencies]`, disable defaults and enable only `build`.
+Cargo can then run the generator without compiling Bevy for the build script.
+
+| In your build script | Use |
+| --- | --- |
+| Report errors to Cargo | Return [`build()`] from `main`. |
+| Change settings for a single build | Pass [`CatalogBuildOptions`] to [`build_with_options()`]. |
+| Handle errors yourself | Call [`try_build()`] and inspect [`BuildError`]. |
+| Specify the package and output directories | Read [`Settings::from_manifest`] and call [`generate()`]. |
+
+See the [application setup](https://github.com/SDA-31/bevy_fluent_typed/blob/main/README.md#setup)
+and the [build guide](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/build.md).
+"#
+)]
+// Keep the guide examples in doctests without appending entire guides to the crate page.
+#![cfg_attr(all(feature = "runtime", doctest), doc = include_str!("../docs/runtime.md"))]
+#![cfg_attr(all(feature = "runtime", doctest), doc = include_str!("../docs/asset-sources.md"))]
+#![cfg_attr(all(feature = "runtime", doctest), doc = include_str!("../docs/formatting.md"))]
+#![cfg_attr(all(feature = "runtime", doctest), doc = include_str!("../docs/bsn.md"))]
+#![cfg_attr(all(feature = "runtime", doctest), doc = include_str!("../docs/bindings.md"))]
+#![cfg_attr(all(feature = "build", doctest), doc = include_str!("../docs/build.md"))]
 #![warn(missing_docs)]
 
 #[cfg(all(
@@ -15,12 +59,7 @@
 		feature = "bevy-0-19",
 		feature = "bevy-0-20"
 	)),
-	any(
-		not(feature = "build"),
-		feature = "runtime",
-		feature = "codegen",
-		feature = "watch"
-	)
+	any(not(feature = "build"), feature = "runtime", feature = "watch")
 ))]
 compile_error!(
 	"select one Bevy backend: bevy-0-16, bevy-0-17, bevy-0-18, bevy-0-19 or bevy-0-20 (default)"
@@ -48,9 +87,9 @@ compile_error!(
 	"Bevy backends are mutually exclusive; disable default features to select another backend"
 );
 
-#[cfg(all(feature = "runtime", feature = "manifest"))]
+#[cfg(feature = "runtime")]
 mod addresses;
-#[cfg(all(feature = "runtime", feature = "manifest"))]
+#[cfg(feature = "runtime")]
 mod assets;
 #[cfg(feature = "runtime")]
 mod bindings;
@@ -99,37 +138,41 @@ mod status;
 #[cfg(feature = "runtime")]
 mod target_bindings;
 
-#[cfg(all(feature = "codegen", feature = "runtime"))]
+#[cfg(feature = "runtime")]
 mod macros;
 
 /// Explicit build-script generation and configuration, without an engine backend.
 #[cfg(feature = "build")]
-pub use generation::{build, from_cargo, generate};
+pub use generation::{build, build_with_options, generate, try_build, try_build_with_options};
 
 /// Generator settings for explicit build frontends.
 #[cfg(feature = "build")]
 pub use fluent_typed_codegen::{
-	BuildError, IoOperation, ModuleMismatch, NameError, NameOwner, SchemaError, Settings,
+	BuildError, CatalogBuildOptions, IoOperation, ModuleMismatch, NameError, NameOwner, Settings,
 	SyntaxNode, UpstreamShapeError,
 };
 
-/// Parser used by generated validation contracts.
-#[cfg(feature = "codegen")]
+/// Typed causes shared by generated module loaders.
+#[cfg(any(feature = "runtime", feature = "build"))]
+pub use fluent_typed_codegen::{ModuleLoadError, SchemaError};
+
+/// Re-export the matching Fluent syntax types for custom integrations.
+#[cfg(feature = "runtime")]
 #[doc(hidden)]
-pub use fluent_syntax;
+pub use fluent_typed_codegen::fluent_syntax;
 
 #[cfg(feature = "runtime")]
 pub use cache_policy::CachePolicy;
 #[cfg(feature = "runtime")]
 pub use catalog::{FluentCatalog, FluentScope, Module};
-#[cfg(any(feature = "manifest", feature = "build"))]
+#[cfg(any(feature = "runtime", feature = "build"))]
 #[doc(hidden)]
 pub use fluent_typed_codegen as __fluent_codegen;
-#[cfg(feature = "manifest")]
-pub use fluent_typed_codegen::{LocalizationManifest, ManifestError};
+#[cfg(any(feature = "runtime", feature = "manifest"))]
+pub use fluent_typed_codegen::{LocalizationManifest, ManifestError, PathOrigin};
 
 /// Typed configuration failures shared by manifest parsing and host generation.
-#[cfg(any(feature = "manifest", feature = "build"))]
+#[cfg(any(feature = "runtime", feature = "build"))]
 pub use fluent_typed_codegen::{CatalogConfig, ConfigError, ConfigField, FieldError, PathError};
 #[cfg(feature = "runtime")]
 pub use leases::ModuleLease;
@@ -173,7 +216,7 @@ pub use target_bindings::{
 
 /// Compatible upstream runtime used by generated accessors; no separate dependency needed.
 #[cfg(feature = "runtime")]
-pub use fluent_typed;
+pub use fluent_typed_codegen::fluent_typed;
 
 /// The selected Bevy backend, also used by generated resource implementations.
 #[cfg(feature = "bevy-0-20")]

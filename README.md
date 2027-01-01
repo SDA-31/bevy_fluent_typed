@@ -6,48 +6,67 @@
 [![MSRV](https://img.shields.io/crates/msrv/bevy_fluent_typed)](https://crates.io/crates/bevy_fluent_typed)
 [![License](https://img.shields.io/crates/l/bevy_fluent_typed)](LICENSE)
 
-Typed Fluent messages for Bevy, built on
-[fluent-typed](https://github.com/human-solutions/fluent-typed).
-The optional [fluent_typed_codegen](https://github.com/SDA-31/fluent_typed_codegen)
-dependency generates typed accessors in `build.rs`. Load translations through
-Bevy's asset system or explicitly embed them.
+`bevy_fluent_typed` brings [fluent-typed](https://github.com/akesson/fluent-typed)
+catalogs to Bevy ECS. Read a catalog in a system with `Res<Hud>` or bind
+a message to a `Text` entity.
+
+```rust
+Localized::<Text, Hud>::new(|hud| hud.msg_title())
+```
+
+In the default `Lazy` mode, the binding keeps the HUD catalog loaded while attached.
+When the language changes, the plugin updates the same `Text` component.
+
+The quickstart uses [fluent_typed_codegen](https://github.com/SDA-31/fluent_typed_codegen)
+to generate `Hud` and `msg_title()` from [Fluent](https://projectfluent.org/) files
+at build time. Your editor can suggest the methods, and Rust checks each call.
+All backends share the catalog runtime. You can also
+[use fluent-typed directly](examples/fluent_typed/README.md)
+and implement the Bevy provider yourself.
+
+[Documentation](docs/README.md) · [API reference](https://docs.rs/bevy_fluent_typed/) ·
+[Minimal example](examples/minimal/README.md) · [More examples](docs/README.md#run-an-example) ·
+[Migration Guide](docs/migrations/README.md) · [Changelog](CHANGELOG.md)
 
 ## Contents
 
-- [Setup](#setup)
-- [Add the translations](#add-the-translations)
-- [Run a complete application](#run-a-complete-application)
-- [Comparison with bevy_fluent](#comparison-with-bevy_fluent)
+- [Get Started](#get-started)
+- [Live text](#live-text)
+- [Number formatting](#number-formatting)
 - [Explicit embedding](#explicit-embedding)
 - [Supported engines](#supported-engines)
-- [Automatic loading and manual recipes](GUIDE.md)
-- [Troubleshooting](#troubleshooting)
-- [Known limits](#known-limits)
 - [Where to go next](#where-to-go-next)
+- [License](#license)
 
-## Setup
+<a name="setup"></a>
 
-The following `Cargo.toml` entries target the 0.6.0 API with Bevy 0.20.
-For other engines, select a [matching backend](#supported-engines).
+## Get Started
+
+Build a Bevy 0.20 app that prints `Ready` when the HUD loads.
+Use Rust 1.97.1 or newer and follow Bevy's
+[platform setup](https://bevy.org/learn/quick-start/getting-started/setup/).
+For another Bevy version, see [Supported engines](#supported-engines).
+
+### 1. Add the dependencies
+
+Add these entries to your application's `Cargo.toml`.
 
 ```toml
+[package.metadata.localization]
+manifest = "assets/localizations/localization.toml"
+
 [dependencies]
 bevy = "0.20"
-bevy_fluent_typed = { version = "0.6.0", features = ["codegen"] }
+bevy_fluent_typed = "0.6.0"
 
 [build-dependencies]
 bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["build"] }
 ```
 
-The normal dependency provides the plugin; the build dependency generates the
-accessors. Configure the translation paths in the same `Cargo.toml`:
+### 2. Generate the Rust API
 
-```toml
-[package.metadata.localization]
-catalog = "assets/localizations/localization.toml"
-```
-
-Create `build.rs` beside `Cargo.toml`:
+Create `build.rs` beside `Cargo.toml`. Cargo runs it to check translations
+and generate accessors with [fluent_typed_codegen](https://github.com/SDA-31/fluent_typed_codegen).
 
 ```rust,ignore
 fn main() -> std::process::ExitCode {
@@ -55,69 +74,59 @@ fn main() -> std::process::ExitCode {
 }
 ```
 
-## Add the translations
+<a name="add-the-translations"></a>
 
-Create these two files under the application's standard Bevy `assets` directory:
+### 3. Add the translations
 
-```text
-assets/localizations/localization.toml
-assets/localizations/translations/en/presentation/hud.ftl
-```
+Create two files relative to `Cargo.toml`.
 
-`assets/localizations/localization.toml` defines the manifest:
+**`assets/localizations/localization.toml`**
 
 ```toml
+translations-directory = "."
 source-language = "en"
-default-language = "en"
-translations-directory = "translations"
 ```
 
-`assets/localizations/translations/en/presentation/hud.ftl` contains a message:
+With `"."`, the generator looks for `en/` beside `localization.toml`.
+The [startup language](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/configuration.md#catalog-settings)
+defaults to `source-language`.
+
+**`assets/localizations/en/presentation/hud.ftl`**
 
 ```ftl
 title = Ready
 ```
 
-This generates `texts::presentation::Hud` with a typed `msg_title()` accessor.
-Add matching files under another language directory when you need another locale.
+The path `presentation/hud.ftl` becomes the resource `texts::presentation::Hud`.
+The key `title` becomes its method `msg_title()`.
 
-## Run a complete application
+<a name="run-a-complete-application"></a>
 
-Replace `src/main.rs` with the following three blocks, in order.
+### 4. Run a complete application
 
-First, import Bevy and the localization plugin, then declare the
-module generated by `build.rs`:
+Put these three blocks in order in `src/main.rs`. First, include the generated types.
 
 ```rust,ignore
-use bevy::{asset::AssetPlugin, prelude::*};
+use bevy::prelude::*;
 use bevy_fluent_typed::LocalizationPlugin;
 
 bevy_fluent_typed::translations!(mod texts);
 ```
 
-On **Bevy 0.18–0.20**, register the plugin after `DefaultPlugins` and
-add `show_title` to `Startup`.
+Register the localization plugin after `DefaultPlugins`. Bevy loads
+the HUD from `assets/localizations/en/presentation/hud.ftl`.
 
 ```rust,ignore
 fn main() {
     App::new()
-        .add_plugins(DefaultPlugins.set(AssetPlugin {
-            file_path: ".".into(),
-            ..default()
-        }))
+        .add_plugins(DefaultPlugins)
         .add_plugins(LocalizationPlugin::<texts::Translations>::new(texts::manifest()))
         .add_systems(Startup, show_title)
         .run();
 }
 ```
 
-On **Bevy 0.16.1 or 0.17**, add `use bevy_fluent_typed::LocalizationAppExt;`
-to the imports and replace `.add_systems(Startup, show_title)` with
-`.add_localized_startup_systems(show_title)`. The helper runs the function
-once in `Update` when its direct catalog parameter is ready. Ordinary startup
-finishes independently.
-
-Finally, read the generated resource on either path.
+Request the catalog through a system parameter.
 
 ```rust,ignore
 fn show_title(hud: Res<texts::presentation::Hud>) {
@@ -125,82 +134,66 @@ fn show_title(hud: Res<texts::presentation::Hud>) {
 }
 ```
 
-Run `cargo run`. A Bevy window opens and the terminal prints `Ready` once the
-translations are loaded. Close the window to exit. This uses Bevy's normal
-window setup and [platform prerequisites](https://bevy.org/learn/quick-start/getting-started/setup/).
-For a console-only program, see the [headless recipe](GUIDE.md#headless-application).
+Run `cargo run`. A window opens and the terminal prints `Ready` once.
+The startup system waits for the HUD and releases its request after it runs.
+The [minimal example](examples/minimal/README.md) also binds the title to a
+`Text` entity and runs without a window.
 
-`texts::manifest()` supplies the manifest contract from your build configuration.
-It loads no translations and embeds no FTL. This application sets Bevy's source
-root to Bevy's base directory (the package directory under `cargo run`) so
-`assets/localizations/localization.toml` is resolved as written. The build path does not configure AssetServer automatically.
-For another source layout, pass a `LocalizationManifest` with its runtime origin.
+## Live text
 
-The default **Lazy** mode requests the HUD for `show_title` and releases that
-request after the function runs. On Bevy 0.18–0.20, **Deferred** startup
-lets independent steps and frame updates run while `show_title` waits.
-Dependent steps and `PostStartup` wait for it to finish.
-
-For text that follows language changes, add this system with
-`.add_systems(Startup, spawn_title)` on **any supported version**. An inserted
-binding keeps its own request until you remove the binding or entity.
+To show the title in the window, add `.add_systems(Startup, spawn_title)`
+before `.run()` and append this code to `src/main.rs`. You can keep `show_title`
+for the terminal or remove its registration.
 
 ```rust,ignore
+use bevy_fluent_typed::Localized;
+use texts::presentation::Hud;
+
 fn spawn_title(mut commands: Commands) {
+    commands.spawn(Camera2d);
     commands.spawn((
         Text::default(),
-        bevy_fluent_typed::Localized::<Text, texts::presentation::Hud>::new(
-            |hud| hud.msg_title(),
-        ),
+        Localized::<Text, Hud>::new(|hud| hud.msg_title()),
     ));
 }
 ```
 
-After adding matching Spanish translations and rebuilding, use
-`localization.set_locale(texts::Locale::Es)` to change language. The plugin
-keeps the active resources and text until the requested language is ready, then
-switches automatically. A failed target leaves the active language usable.
-See the [loading guide](GUIDE.md) for automatic module lifetime and optional manual loading.
+To add Spanish, create `assets/localizations/es/presentation/hud.ftl`
+with `title = Listo` and rebuild. To switch at runtime, call
+`localization.set_locale(texts::Locale::Es)` from a system that takes
+`mut localization: ResMut<bevy_fluent_typed::Localization<texts::Translations>>`.
 
-## Comparison with bevy_fluent
+The current language stays active until the requested catalogs are ready.
+If loading fails, the old text stays visible.
+[Follow one entity through three languages](examples/codegen/README.md).
 
-This compares [bevy_fluent 0.15.0](https://github.com/kgv/bevy_fluent)
-with this crate's 0.6.0 API. Both use Fluent. The table shows how each
-approach connects translations to Bevy data.
+In `Lazy` mode, despawning a menu releases its labels' requests. Hiding
+the menu keeps them active. In a language picker, use
+[`with_locale` on each row](docs/multilocale.md#keep-each-language-name-in-its-own-language)
+to keep “English” and “Español” visible in their own languages.
 
-| Concern | `bevy_fluent` 0.15.0 | `bevy_fluent_typed` 0.6.0 |
-| --- | --- | --- |
-| Messages and arguments | Runtime identifiers and `FluentArgs`. | Generated typed scope accessors and arguments; explicit `build.rs` generation checks the shared translation contract. |
-| Loading and lifetime | Application code builds a `Localization` from loaded asset bundles. | In default Lazy mode, inserted bindings retain their scope. Native `Res<Scope>` discovery on Bevy 0.18–0.20, with Full/Manual modes also available. |
-| Updating components | Application code formats content and applies the resulting strings. | `Localized<Target, Scope>` updates native text, explicit accessibility labels, custom components through one public adapter trait. Targets are supplied explicitly; `Default` is optional. |
-| Language selection | Locale negotiation and fallback chains. | Keeps active catalogs until requested target scopes validate and publish together; no automatic locale fallback. |
-| Formatted output | Content lookup returns a formatted string. | Provider-wide retained-output caching or on-demand formatting; target components own their strings in both policies. |
-| Bevy support | Bevy 0.19. | One selected backend from Bevy 0.16.1 through 0.20; see [supported engines](#supported-engines). |
+## Number formatting
 
-Asset reloads in `bevy_fluent` require the application to refresh its stored
-bundle snapshots and component output.
-This crate validates module reloads and retains the last good values;
-compatible translation text can reload, while generated schema changes require
-a rebuild.
+For localized numbers, it's recommended to use [ICU4X](https://docs.rs/icu/) or
+[ICU](https://unicode-org.github.io/icu/userguide/format_parse/).
+Keep the original value in the binding and share formatters through a Bevy
+resource. When the binding runs, choose the formatter for `catalog.locale()`
+and pass the formatted string to Fluent.
+
+In the [ICU4X example](examples/icu/README.md#run), switching from English to
+Spanish changes `Damage: 12,345.60` to `Daño: 12.345,60` on the same entity.
+The [formatting guide](docs/formatting.md) explains how to reuse formatters
+and handle percentages.
 
 ## Explicit embedding
 
-To use the same application without shipping FTL files, replace its plugin
-constructor with:
+To ship translations inside the executable, replace `texts::manifest()`
+with `texts::embed_manifest!()`. Keep `AssetPlugin` installed.
+The macro includes the prepared files for every locale. In `Lazy` mode,
+the plugin still waits for a consumer before parsing a module.
 
-```rust,ignore
-LocalizationPlugin::<texts::Translations>::new(texts::embed_manifest!())
-```
-
-Keep `AssetPlugin` installed. The generated macro includes FTL bytes only where
-it is invoked; generation alone does not embed them. This form includes every
-known language's raw FTL. Needed scopes of the selected language are parsed
-during plugin updates, so readiness checks still apply. Static source bytes stay in the executable for
-its lifetime; no compressor or decompressor is involved.
-
-The macro accepts only an empty invocation or a block of constants. For the
-constant-declaration recipe, use the same 0.6.0 dependency in both Cargo sections.
-Declare an embedded source for just the HUD:
+To [embed just the HUD](GUIDE.md#export-an-embedded-source-from-a-private-module),
+declare a constant next to `translations!` and pass `HUD` in place of `texts::manifest()`.
 
 ```rust,ignore
 texts::embed_manifest! {
@@ -208,119 +201,73 @@ texts::embed_manifest! {
 }
 ```
 
-Pass `HUD` directly to `LocalizationPlugin::<texts::Translations>::new(HUD)`.
-In Lazy, HUD bindings and resource systems registered as above request this
-scope automatically.
-`HUD` has type `LocalizationManifest` and contains this leaf's bytes across known
-languages. Select `Presentation` for that group's descendants, or `Translations`
-for the whole tree. These are paths relative to the generated tree, without
-`texts::`; imported aliases and generic parameters are not selectors. Ordinary
-catalog aliases remain usable for constructors and resources such as `Res<Interface>`.
-
-Unselected payloads are absent even in debug builds without optimization, LTO
-or linker dead-code removal. The macro is crate-local even when `texts` is public;
-a private localization module can export the manifest constant and its catalog types.
-
 ## Supported engines
 
-| Normal-dependency feature | Bevy release family |
-| --- | --- |
-| `bevy-0-20` (default) | 0.20.0 and compatible patches |
-| `bevy-0-19` | 0.19.0 and compatible patches |
-| `bevy-0-18` | 0.18.0 and compatible patches |
-| `bevy-0-17` | 0.17.0 and compatible patches |
-| `bevy-0-16` | 0.16.1 and compatible patches |
-
-The minimum Rust version is **1.97.1**. Select exactly one backend. To change
-engines, disable defaults on the normal dependency, enable its backend and
-`codegen`, and use the matching `bevy` minor. Keep the build dependency unchanged.
-Avoid `--all-features` because the backends are mutually exclusive. The optional
-`watch` feature enables filesystem notifications.
-
-| Bevy | Register a system reading `Res<Hud>` in Lazy | Observe without retaining the HUD |
+| Bevy | Normal dependency feature | Startup reader |
 | --- | --- | --- |
-| 0.18–0.20 | `app.add_systems(Update, draw)` | `Option<PassiveCatalog<Hud>>` |
-| 0.16.1 and 0.17 | `app.add_localized_systems(Update, draw)` | `Option<PassiveCatalog<Hud>>` |
+| 0.20 | `bevy-0-20` (default) | `add_systems(Startup, show_title)` |
+| 0.19 | `bevy-0-19` | `add_systems(Startup, show_title)` |
+| 0.18 | `bevy-0-18` | `add_systems(Startup, show_title)` |
+| 0.17 | `bevy-0-17` | `add_localized_startup_systems(show_title)` |
+| 0.16.1 | `bevy-0-16` | `add_localized_startup_systems(show_title)` |
 
-Use ordinary `add_systems` for the passive observer on every engine.
-On Bevy 0.18–0.20, `Option<Res<Hud>>` requests the catalog and waits for it.
-On 0.16.1 and 0.17 it remains passive. See the
-[registration details](GUIDE.md#read-resources-and-handle-readiness)
-and the [guide to upgrading from 0.5.0](docs/migrations/migration-0.5.0.md).
-
-Only Bevy 0.19 and 0.20 support native BSN scenes, built-in `AccessibleLabel`
-bindings and ECS-enforced immutability of generated catalog resources. Earlier
-engines expose the same read-only catalog API but permit `ResMut` in ECS.
-For notifications use `MessageWriter::write` on 0.17–0.20 or `EventWriter::write`
-on 0.16.1.
-
-## Advanced integrations
-
-Use [custom Bevy asset sources](docs/asset-sources.md) for on-demand access to
-application-owned storage. Keep generated accessors when supplying
-[already-loaded bytes](GUIDE.md#custom-byte-sources); the plugin retains those
-buffers. See [without code generation](GUIDE.md#without-code-generation) for a
-minimal runtime and a handwritten provider.
-
-## Troubleshooting
-
-| What happened | What to check |
-| --- | --- |
-| `translations!` cannot find generated output | Add the shown build-dependency and return `bevy_fluent_typed::build()` from `build.rs`. |
-| Types or methods are missing | Add the corresponding FTL module/message in every language and rebuild. File edits at runtime cannot change the compiled schema. |
-| An `embed_manifest!` selector is rejected | Use 0.6.0 for both runtime and build dependencies and use relative schema paths. Imported catalog aliases are for constructors/resources. |
-| The resource is absent | On Bevy 0.18–0.20, ordinary `add_systems` with `Res<Scope>` requests the scope in Lazy and waits for readiness. World inspection is passive. Explicit Manual still needs `load`; older backends use the [registration helpers](GUIDE.md#older-bevy-backends). |
-| A bound label stays empty | Check `localization.status::<YourLeaf>()`. An inserted binding requests its scope in Lazy; check its source and validation. A root binding waits for the whole tree. Explicit Manual needs a manual request. |
-| Files are not found | The manifest origin is relative to Bevy's asset root. Do not prefix it with `assets/` when `AssetPlugin` already points there. |
-| Editing the TOML has no runtime effect | The plugin receives a parsed contract and does not reload TOML. Rebuild this quickstart or construct a new contract during application setup. |
-| Cargo reports incompatible engine APIs | Select one matching Bevy backend, on the normal dependency only. Do not enable all features. |
-| The quickstart does not compile | Match the dependencies shown in [Setup](#setup). For an existing application, follow the [migration guides](docs/migrations/README.md). |
-
-## Known limits
-
-With `fluent-typed` 0.10.1, a translation that moves an `(Element)` marker
-inside a select expression can pass validation and still panic when the
-generated accessor runs. Keep element markers at the top level in the same
-order across locales, including files delivered after a build.
-
-A leaf is one complete FTL file in memory. Split large catalogs into modules and
-use [automatic loading](GUIDE.md#automatic-module-lifetime) to release unused ones.
-Explicit embedding keeps static source bytes for the executable's lifetime.
-
-Same-language file reloads publish independently, without a multi-file
-transaction or automatic fallback. Language changes publish their requested
-target scopes together after validation. See [reload guarantees](GUIDE.md#scheduling-and-reload-guarantees)
-for overlapping watcher/custom-reader requests. Number formatting, storage
-transports, fonts and shaping remain application responsibilities.
+For older versions, match the backend to your app's Bevy minor. Disable defaults
+on the normal `bevy_fluent_typed` dependency and enable the matching backend. Keep the build dependency unchanged.
+On 0.16.1 and 0.17, import `bevy_fluent_typed::LocalizationAppExt` for the
+[startup helper](GUIDE.md#older-bevy-backends). The `spawn_title` binding
+uses ordinary `Startup` on every backend.
 
 ## Where to go next
 
-- [Loading guide](GUIDE.md): automatic lifetime, manual modes, typed resources, deferred text,
-  language switching, hot reload and migration.
-- [Change language](GUIDE.md#change-language-and-reload-files) automatically or
-  [wait for an animation](GUIDE.md#confirm-after-an-animation).
-- [Preload a future screen](GUIDE.md#preload-a-future-screen) before its first binding exists.
-- [Loading progress](GUIDE.md#observe-loading-progress) covers optional progress subtrees and module details.
-- [BSN scenes](docs/bsn.md): typed bindings and text spans in Bevy 0.19 and 0.20 scenes.
-- [Custom asset sources](docs/asset-sources.md): archives, network-backed readers
-  and named Bevy sources.
-- [Number formatting](docs/formatting.md): application-owned ICU4X formatters.
-- [Build API](docs/build.md) covers explicit generation, feature isolation and
-  [checking a language pack](docs/build.md#verify-a-language-pack).
-- [Migration Guide](docs/migrations/README.md): choose the upgrade path from your current version.
-- [Custom bindings](docs/bindings.md): custom components, semantic names and provider cache policies.
-- [Performance](docs/performance.md): skipped work, cache tradeoffs and measured costs.
-- [Changelog](CHANGELOG.md): notable changes grouped by release.
+<a name="language-changes-and-reloads"></a>
 
-Runnable headless examples live in [examples/codegen](examples/codegen),
-[examples/no_codegen](examples/no_codegen), [examples/minimal](examples/minimal),
-[examples/icu](examples/icu), [examples/asset_source](examples/asset_source),
-[examples/bsn](examples/bsn) and [examples/bindings](examples/bindings).
-Their README commands start from a checkout of this repository. Their local path
-dependencies test that checkout; use the registry setup above for your application.
-The [compatibility runner](tools/compatibility/README.md) is for maintainers.
-CI checks PRs and pushes to `main`, skipping
-changes confined to `CHANGELOG.md`. Tag pushes and manual runs still execute checks.
+### Run an example
 
-[MIT](LICENSE) covers this library and its examples, not your application
-or translations.
+`minimal` and `codegen` use the same Cargo features and `bevy_fluent_typed::build()`.
+
+- [`minimal`](examples/minimal/README.md) loads a HUD title from disk, binds it to `Text` and prints it once.
+- [`codegen`](examples/codegen/README.md) embeds three translations and switches languages on the same `Text` entity.
+- [Edit a translation while the app runs](examples/live_reload/README.md) or
+  [follow the same resource through a language change](examples/live_reload/README.md#read-the-same-catalog-as-a-resource).
+- [Track loading progress](examples/codegen/README.md#observe-native-loading-progress) or
+  [wait for a menu to close](examples/codegen/README.md#wait-for-a-menu-to-close) before switching.
+- [Share an item name](examples/bindings/README.md#one-item-in-the-world-and-inventory)
+  between a world label and an inventory row with one `Msg`.
+- [Build a BSN scene](examples/bsn/README.md) with localized text and buttons on Bevy 0.19 or 0.20.
+- [Format damage and percentages](examples/icu/README.md) with a shared ICU4X resource.
+- [Load a catalog from a named asset source](examples/asset_source/README.md) or
+  [supply your own bytes](examples/codegen/README.md#supply-your-own-bytes) with generated accessors.
+- [Generate methods with fluent-typed directly](examples/fluent_typed/README.md) and bind them to Bevy text.
+
+<a name="advanced-integrations"></a>
+
+### Explore the guides
+
+- The [loading guide](GUIDE.md) covers automatic module lifetime, manual requests and
+  [preloading a screen](GUIDE.md#preload-a-future-screen).
+- [Bind your own components](docs/bindings.md), add accessible labels and choose a cache policy.
+- [Bind text spans and button captions](docs/bsn.md) in BSN scenes.
+- [Custom asset sources](docs/asset-sources.md) let you read from archives and network storage.
+- The [build API](docs/build.md) covers feature selection and [checking a language pack](docs/build.md#verify-a-language-pack).
+  The [generated catalog API](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/catalogs.md)
+  explains how file paths and keys become Rust types and methods.
+- [Performance](docs/performance.md) describes skipped work, cache tradeoffs and measured refresh costs.
+
+<a name="troubleshooting"></a>
+<a name="known-limits"></a>
+
+For build errors or missing labels, see [Troubleshooting](docs/troubleshooting.md)
+and [Known limits](docs/troubleshooting.md#known-limits).
+
+Browse the [Rust API](https://docs.rs/bevy_fluent_typed/) or
+[build it locally](docs/build.md#local-api-reference). For an existing app,
+check the [changelog](CHANGELOG.md) and the [Migration Guide](docs/migrations/README.md).
+
+<a name="comparison-with-bevy_fluent"></a>
+<a name="fluent-integrations-for-bevy"></a>
+
+See how [bevy_fluent and bevy_fluent_typed](docs/README.md#fluent-integrations-for-bevy) read the same Fluent message.
+
+## License
+
+[MIT](LICENSE) covers the library and its examples.

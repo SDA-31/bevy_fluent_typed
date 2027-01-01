@@ -28,11 +28,10 @@ fn main() -> AppExit {
 			MinimalPlugins.set(ScheduleRunnerPlugin::run_loop(Duration::from_millis(16))),
 			AssetPlugin::default(),
 			LocalizationPlugin::<texts::Translations>::new(
-				bevy_fluent_typed::LocalizationManifest::parse(
-					texts::CATALOG_CONFIG,
+				bevy_fluent_typed::LocalizationManifest::from_config(
+					texts::manifest().config().clone(),
 					"translations://localizations/localization.toml",
-				)
-				.expect("example source contract"),
+				),
 			),
 		))
 		.add_systems(Startup, show_title)

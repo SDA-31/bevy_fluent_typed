@@ -7,7 +7,7 @@ and enable scenes on the application's Bevy dependency:
 ```toml
 [dependencies]
 bevy = { version = "0.20", features = ["bevy_scene", "bevy_ui_widgets"] }
-bevy_fluent_typed = { version = "0.6.0", features = ["codegen"] }
+bevy_fluent_typed = "0.6.0"
 
 [build-dependencies]
 bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["build"] }
@@ -124,7 +124,7 @@ as shown above. The scene constructors stay the same:
 ```toml
 [dependencies]
 bevy = { version = "0.19", features = ["bevy_scene", "bevy_ui_widgets"] }
-bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["bevy-0-19", "codegen"] }
+bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["bevy-0-19"] }
 ```
 
 ## Buttons and caption slots

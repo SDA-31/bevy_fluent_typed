@@ -7,11 +7,11 @@ license = "MIT"
 publish = false
 
 [package.metadata.localization]
-catalog = "assets/localizations/localization.toml"
+manifest = "assets/localizations/localization.toml"
 
 [dependencies]
 bevy = { version = "0.20.0", default-features = false, features = ["bevy_scene", "bevy_ui_widgets"] }
-bevy_fluent_typed = { path = "../..", features = ["codegen"] }
+bevy_fluent_typed = { path = "../.." }
 
 [build-dependencies]
 bevy_fluent_typed = { path = "../..", default-features = false, features = ["build"] }

@@ -1,7 +1,7 @@
 //! Selected locale and scope demand, independent of physical asset handles.
-#[cfg(feature = "manifest")]
+
 use crate::assets::ModuleAsset;
-#[cfg(feature = "manifest")]
+
 use crate::bevy::prelude::Handle;
 use crate::bevy::{ecs as bevy_ecs, prelude::Resource, tasks::Task};
 use crate::leases::LeaseRequests;
@@ -26,20 +26,20 @@ pub(crate) struct RequestedModule<C: FluentCatalog> {
 	pub(crate) notify_rejection: bool,
 	/// Owned byte-source task; dropping the entry makes its result unreachable.
 	pub(crate) task: Option<Task<crate::catalog::Candidate>>,
-	#[cfg(feature = "manifest")]
+
 	pub(crate) handle: Option<Handle<ModuleAsset<C>>>,
-	#[cfg(feature = "manifest")]
+
 	/// Newest accepted loader-entry revision, independent of I/O completion order.
 	pub(crate) accepted: Option<u64>,
-	#[cfg(feature = "manifest")]
+
 	/// Identity of this staged file attempt, checked before accepting its asset.
 	pub(crate) preparation_request: Option<u64>,
-	#[cfg(feature = "manifest")]
+
 	/// Handle in the private typed namespace, isolated from published file assets.
 	pub(crate) preparation_handle: Option<Handle<crate::assets::PreparedModuleAsset<C>>>,
-	#[cfg(feature = "manifest")]
+
 	pub(crate) preparation_attempt: Option<Arc<crate::assets::AssetAttempt>>,
-	#[cfg(feature = "manifest")]
+
 	/// The preparation guard finished without a loader. Give Bevy's next event
 	/// drain priority over the metadata-mismatch fallback.
 	pub(crate) awaiting_failure_event: bool,
@@ -53,33 +53,49 @@ impl<C: FluentCatalog> RequestedModule<C> {
 			locale,
 			notify_rejection: true,
 			task: None,
-			#[cfg(feature = "manifest")]
+
 			handle: None,
-			#[cfg(feature = "manifest")]
+
 			accepted: None,
-			#[cfg(feature = "manifest")]
+
 			preparation_request: None,
-			#[cfg(feature = "manifest")]
+
 			preparation_handle: None,
-			#[cfg(feature = "manifest")]
+
 			preparation_attempt: None,
-			#[cfg(feature = "manifest")]
+
 			awaiting_failure_event: false,
 			pending: false,
 		}
 	}
 }
 
-/// Controller for the selected locale and requested scopes.
+/// Select the active language and control which catalog scopes stay loaded.
 ///
-/// Default Lazy tracks inserted bindings on every backend and native resource
-/// consumers on Bevy 0.18–0.20. On Bevy 0.16/0.17, explicit registration helpers
-/// request direct required catalog parameters automatically in Lazy.
-/// Optional manual pins retain additional scopes independently of consumers.
-/// With neither consumers nor pins, no modules are loaded. Full requests the root;
-/// explicit Manual exposes idempotent application-owned scope requests.
-/// Independent ownership leases can retain scopes alongside manual pins and consumers.
-/// Resource publication is synchronized at the plugin's Publish/Refresh boundaries.
+/// Use `ResMut<Localization<texts::Translations>>` to select a language
+/// in a Bevy system. For a single translation, read the corresponding
+/// scope directly, for example `Res<texts::presentation::Hud>`.
+///
+/// # Language changes
+///
+/// - Call [`Self::set_locale`] once when the player selects a language.
+///   The switch happens automatically once the required modules are ready.
+/// - To control the timing, call [`Self::prepare_locale`], then check
+///   [`Self::preparation_status`] in `Update`. Confirm with
+///   [`Self::commit_locale`] when the result is [`crate::PreparationStatus::Ready`].
+/// - [`Self::locale`] returns the active language. [`Self::prepared_locale`]
+///   returns the target. See [`Self::for_locale`] for independent readers.
+///
+/// # Loading modes
+///
+/// Use the same mode as [`crate::LocalizationPlugin`]. The default [`Lazy`]
+/// tracks attached bindings on every backend and native resource readers
+/// on Bevy 0.18–0.20. Earlier backends use registration helpers for direct
+/// required parameters. With no consumers, pins or leases, Lazy loads nothing.
+///
+/// [`crate::Full`] requests all modules. In [`Manual`], the application owns
+/// requests. Both Lazy and Manual support explicit pins and independent
+/// [`ModuleLease`] values. See [`crate::LocalizationSystems`] for update order.
 #[derive(Resource)]
 pub struct Localization<C: FluentCatalog, M: LoadingMode = Lazy> {
 	pub(crate) fixed: Vec<super::locales::LocaleSlot<C>>,
@@ -113,7 +129,7 @@ pub struct Localization<C: FluentCatalog, M: LoadingMode = Lazy> {
 	pub(crate) commit_requested: bool,
 	/// Automatically commit the current target once all desired leaves are ready.
 	pub(crate) switch_when_ready: bool,
-	#[cfg(feature = "manifest")]
+
 	/// Target file paths still waiting for old active handles to retire.
 	pub(crate) handoff_pending: BTreeSet<&'static str>,
 }
@@ -181,7 +197,7 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 			staged: false,
 			commit_requested: false,
 			switch_when_ready: false,
-			#[cfg(feature = "manifest")]
+
 			handoff_pending: BTreeSet::new(),
 		}
 	}
@@ -193,13 +209,16 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 
 	/// Prepare a locale and automatically publish it when all desired scopes are ready.
 	/// Existing resources and text remain on the active locale while preparation runs.
-	/// Selecting the active locale cancels a pending switch; the latest target wins.
+	///
+	/// Selecting the active locale cancels a pending switch. The latest target wins.
 	/// Repeating a failed target retries it without adding a per-frame retry loop.
 	/// Selecting the active locale retries failed desired active leaves, without
 	/// pinning scopes or reloading ready leaves. Target failures preserve active
 	/// resources and report the target locale through `CatalogUpdate::Rejected`.
+	///
 	/// Before the first app update, selection chooses only the initial language.
-	/// Use `prepared_locale`/`preparation_status` to inspect an in-flight target.
+	/// Use [`Self::prepared_locale`] and [`Self::preparation_status`] to inspect
+	/// an in-flight switch. Automatic switching skips [`crate::PreparationStatus::Ready`].
 	///
 	/// # Panics
 	/// Panics if the locale is not declared by the provider.
