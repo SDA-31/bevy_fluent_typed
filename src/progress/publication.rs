@@ -34,7 +34,7 @@ fn snapshot<C: FluentCatalog, M: LoadingMode>(
 	});
 
 	Snapshot {
-		active: aggregate(&state.store, paths),
+		active: aggregate(state.selected_store(), paths),
 		preparation,
 		status: status.clone(),
 		stamp: Stamp::new(&Version::new(state)),

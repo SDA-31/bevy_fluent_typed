@@ -1,10 +1,14 @@
-use super::state::State;
+use super::{
+	failure::OwnedStatus,
+	selection::{Language, Outcome, Policy, Route},
+	state::State,
+};
 use crate::bevy::{
 	ecs::query::QueryState,
 	prelude::{Commands, DetectChangesMut, World},
 };
 use crate::message::MsgIdentity;
-use crate::state::{LocaleSnapshot, SnapshotStamp};
+use crate::state::{LocaleSnapshot, LocaleSnapshots, SnapshotStamp};
 use crate::{FluentScope, LocalizationTarget, LocalizationUpdate, Localized};
 use std::sync::Arc;
 
@@ -25,6 +29,9 @@ pub(super) struct Deferred<S: FluentScope> {
 	pub(super) read: bool,
 	/// Whether this continuation ran, rather than being excluded by a later filter.
 	pub(super) applied: bool,
+	pub(super) direct: bool,
+	pub(super) outcome: Option<Outcome<Language<S>>>,
+	pub(super) route: Option<Route<Language<S>>>,
 }
 
 pub(super) fn queue<S: FluentScope, T: LocalizationTarget>(
@@ -41,7 +48,9 @@ pub(super) fn queue<S: FluentScope, T: LocalizationTarget>(
 		let mut query = world.query_filtered::<T::Data, T::Filter>();
 
 		for item in &mut batch {
-			apply_one::<S, T>(world, &mut query, item, &catalog, &snapshots);
+			if !item.direct {
+				apply_one::<S, T>(world, &mut query, item, &catalog, &snapshots);
+			}
 		}
 
 		// Earlier rows can be changed by hooks belonging to later rows. Confirm
@@ -76,6 +85,9 @@ fn apply_one<S: FluentScope, T: LocalizationTarget>(
 		return;
 	}
 
+	let route = Policy::new::<S>(world.get_resource::<LocaleSnapshots<S>>())
+		.route(binding, snapshots.as_deref().map(Vec::as_slice));
+	let placeholder = binding.placeholder.clone();
 	let Ok(mut entity) = world.get_entity_mut(item.entity) else {
 		return;
 	};
@@ -95,13 +107,18 @@ fn apply_one<S: FluentScope, T: LocalizationTarget>(
 			.and_then(|snapshots| snapshots.iter().find(|snapshot| snapshot.locale == locale))
 			.map(|snapshot| &snapshot.value),
 	};
+	let captured = std::cell::Cell::new(None);
 	let render = || {
-		selected.map_or_else(String::new, |scope| {
-			message
-				.render_view(&crate::View::from_limited(scope))
-				.unwrap_or_default()
-		})
+		let (text, outcome) = route.format(
+			&message,
+			selected,
+			snapshots.as_deref().map(Vec::as_slice),
+			&placeholder,
+		);
+		captured.set(Some(outcome));
+		text
 	};
+
 	let mut update = if let Some(text) = item.text.take() {
 		LocalizationUpdate::owned(item.changed, text)
 	} else {
@@ -112,6 +129,10 @@ fn apply_one<S: FluentScope, T: LocalizationTarget>(
 	item.applied = true;
 	item.read |= update.was_read();
 	item.text = update.into_owned();
+
+	if let Some(outcome) = captured.take() {
+		item.outcome = Some(outcome);
+	}
 }
 
 fn confirm_one<S: FluentScope, T: LocalizationTarget>(
@@ -127,6 +148,7 @@ fn confirm_one<S: FluentScope, T: LocalizationTarget>(
 		return;
 	}
 
+	let eligible = query.get(world, item.entity).is_ok();
 	let confirmed = item.applied
 		&& item.text.as_deref().is_some_and(|text| {
 			query
@@ -137,7 +159,7 @@ fn confirm_one<S: FluentScope, T: LocalizationTarget>(
 		return;
 	};
 
-	if !item.applied {
+	if !item.applied || !eligible {
 		// A filter can exclude this row and return within one batch.
 		// Its query visit cannot acknowledge a write that never ran.
 		state.bypass_change_detection().pending = true;
@@ -148,6 +170,77 @@ fn confirm_one<S: FluentScope, T: LocalizationTarget>(
 
 	if confirmed {
 		State::confirm(&mut state);
+	}
+
+	if item.read {
+		state.bypass_change_detection().prepared = None;
+	}
+
+	if item.read
+		&& let Some(outcome) = item.outcome
+	{
+		publish::<S, T>(world, item.entity, outcome);
+	}
+}
+
+fn publish<S: FluentScope, T: LocalizationTarget>(
+	world: &mut World,
+	entity: crate::bevy::prelude::Entity,
+	outcome: Outcome<Language<S>>,
+) {
+	let Some(state) = world.get::<State<S, T>>(entity) else {
+		return;
+	};
+
+	if state.backup.as_ref().map(|(l, _)| *l) != outcome.retain {
+		let token = outcome.retain.map(|l| {
+			(
+				l,
+				crate::demand::acquire_binding::<S>(world, Some(l), Some(None)),
+			)
+		});
+
+		if let Some(mut state) = world.get_mut::<State<S, T>>(entity) {
+			state.bypass_change_detection().backup = token;
+		}
+	}
+
+	let Some(mut state) = world.get_mut::<State<S, T>>(entity) else {
+		return;
+	};
+	let previous = &mut state.bypass_change_detection().observed_result;
+	let changed = previous
+		.as_ref()
+		.is_none_or(|old| old.requested != outcome.requested || old.status != outcome.status);
+
+	if changed {
+		*previous = Some(outcome.clone());
+	}
+
+	let Some(mut binding) = world.get_mut::<Localized<T, S>>(entity) else {
+		return;
+	};
+
+	if !changed {
+		// A component replacement may clear the observation without changing
+		// either the formatter or its result. Preserve the application's tick.
+		let binding = binding.bypass_change_detection();
+		binding.requested = Some(outcome.requested);
+		binding.status = outcome.status;
+		return;
+	}
+
+	binding.requested = Some(outcome.requested);
+	binding.status = outcome.status;
+
+	if let OwnedStatus::Failed { failures } = &binding.status {
+		let event = crate::BindingFailed::<S::Catalog> {
+			entity,
+			target: std::any::TypeId::of::<T>(),
+			scope: std::any::TypeId::of::<S>(),
+			failures: failures.clone(),
+		};
+		crate::compatibility::write_failure(world, event);
 	}
 }
 
@@ -160,10 +253,21 @@ fn current<S: FluentScope, T: LocalizationTarget>(
 		return false;
 	}
 
+	let table = world.get_resource::<LocaleSnapshots<S>>();
+	if let Some(previous) = &item.route {
+		let route = Policy::new::<S>(table).route(binding, table.map(|t| t.ready.as_slice()));
+		if route != *previous
+			|| world.get::<State<S, T>>(item.entity).is_none_or(|state| {
+				state.placeholder != binding.placeholder || state.route.as_ref() != Some(previous)
+			}) {
+			return false;
+		}
+	}
+
 	let stamp = match binding.locale {
 		None if S::SEPARATE_VIEW => world
 			.get_resource::<crate::state::LocaleSnapshots<S>>()
-			.and_then(|table| table.ready.iter().find(|s| Some(s.locale) == table.primary))
+			.and_then(|table| table.selected.as_ref())
 			.map(|row| row.stamp),
 		None => world.get_resource_ref::<S>().map(|resource| {
 			use crate::bevy::prelude::DetectChanges;

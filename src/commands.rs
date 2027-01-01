@@ -6,6 +6,7 @@ use std::{any::TypeId, collections::HashMap};
 type Locale<S> = <<S as FluentScope>::Catalog as FluentCatalog>::Locale;
 
 /// Rules are attached to a nominal scope even if it and its parent cover identical paths.
+#[derive(Clone)]
 pub(crate) struct ScopeRules<L> {
 	primary: HashMap<TypeId, L>,
 	fallback: HashMap<TypeId, Option<L>>,
@@ -131,6 +132,8 @@ impl<S: FluentScope> ScopeCommand<S> {
 			&& state.rules.update(TypeId::of::<S>(), rule)
 		{
 			state.requests_changed = true;
+			state.views_changed = true;
+			state.fixed_dirty = true;
 		}
 
 		self.request

@@ -123,8 +123,11 @@ pub struct Localization<C: FluentCatalog, M: LoadingMode = Lazy> {
 	pub(crate) leases: LeaseRequests,
 	/// Union of explicit pins, leases and automatically retained leaves.
 	pub(crate) desired: Arc<BTreeSet<&'static str>>,
-	automatic: Arc<BTreeSet<&'static str>>,
-	pub(crate) following_views: BTreeSet<&'static str>,
+	pub(super) automatic: Arc<BTreeSet<&'static str>>,
+	pub(crate) bindings: Vec<super::BindingOwner<C::Locale>>,
+	pub(crate) applied: crate::commands::ScopeRules<C::Locale>,
+	pub(crate) projected: Option<ModuleStore<C>>,
+	pub(crate) reserves: HashMap<&'static str, C::Locale>,
 	pub(crate) following_resources: BTreeSet<&'static str>,
 	/// Last applied revision of the World-owned consumer demand registry.
 	pub(crate) automatic_revision: u64,
@@ -203,7 +206,10 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 			leases: LeaseRequests::default(),
 			desired: Arc::new(desired),
 			automatic: Arc::default(),
-			following_views: BTreeSet::new(),
+			bindings: Vec::new(),
+			applied: Default::default(),
+			projected: None,
+			reserves: HashMap::new(),
 			following_resources: BTreeSet::new(),
 			automatic_revision: u64::MAX,
 			synchronized: u64::MAX,
@@ -249,7 +255,11 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 			self.cancel_preparation();
 
 			for &path in self.desired.iter() {
-				if matches!(self.store.states.get(path), Some(ModuleStatus::Failed(_))) {
+				if matches!(self.store.states.get(path), Some(ModuleStatus::Failed(_)))
+					|| matches!(
+						self.store.view_states.get(path),
+						Some(ModuleStatus::Failed(_))
+					) {
 					self.retry.insert(path);
 				}
 			}
@@ -280,17 +290,17 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 
 	/// Borrow the root when every selected-language module is ready.
 	pub fn catalog(&self) -> Option<&C> {
-		self.store.get::<C>().ok()
+		self.selected_store().get::<C>().ok()
 	}
 
 	/// Navigate known groups and access ready leaves without starting I/O.
 	pub fn modules(&self) -> C::Modules<'_> {
-		C::view(&self.store)
+		C::view(self.selected_store())
 	}
 
 	/// Inspect the latest loading attempt across a scope's required leaves.
 	pub fn status<S: crate::Observation<C>>(&self) -> ModuleStatus {
-		self.store.status::<S>()
+		self.selected_store().status::<S>()
 	}
 
 	/// Inspect a scope's active-locale attempts without requesting or loading it.
@@ -298,7 +308,7 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 	/// snapshots instead count the current demand union; group and leaf views count
 	/// their fixed schema.
 	pub fn progress<S: crate::Observation<C>>(&self) -> crate::LoadingProgress<C::Locale> {
-		self.store.progress::<S>()
+		self.selected_store().progress::<S>()
 	}
 
 	/// Inspect a scope in the current preparation without publishing target data.
@@ -309,7 +319,7 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 	) -> Option<crate::LoadingProgress<C::Locale>> {
 		self.preparation.as_deref().map(|target| {
 			if target.locale() == self.locale() {
-				self.store.progress::<S>()
+				self.selected_store().progress::<S>()
 			} else {
 				target.store.progress::<S>()
 			}
@@ -319,7 +329,7 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 	/// Inspect active-locale module details without requesting or retaining a scope.
 	/// Collects its result only when called.
 	pub fn diagnostics<S: crate::Observation<C>>(&self) -> Vec<crate::ModuleDiagnostic> {
-		self.store.diagnostics::<S>()
+		self.selected_store().diagnostics::<S>()
 	}
 
 	/// Inspect target module details without publishing target data.
@@ -329,7 +339,7 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 	) -> Option<Vec<crate::ModuleDiagnostic>> {
 		self.preparation.as_deref().map(|target| {
 			if target.locale() == self.locale() {
-				self.store.diagnostics::<S>()
+				self.selected_store().diagnostics::<S>()
 			} else {
 				target.store.diagnostics::<S>()
 			}
@@ -346,7 +356,7 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 			.flatten()
 	}
 
-	fn ancestors(&self, id: TypeId) -> impl Iterator<Item = TypeId> + '_ {
+	pub(crate) fn ancestors(&self, id: TypeId) -> impl Iterator<Item = TypeId> + '_ {
 		std::iter::successors(Some(id), |id| {
 			let registration = &self.store.scopes[*self.store.scope_indices.get(id)?];
 			registration
@@ -420,24 +430,33 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 		self.synchronize_preparation_requests();
 
 		for &path in S::module_paths() {
-			if matches!(self.store.states.get(path), Some(ModuleStatus::Failed(_))) {
+			let pin = self.store.leaves.get(path).and_then(|id| self.primary(*id));
+			let failed = |store: &ModuleStore<C>| {
+				matches!(store.states.get(path), Some(ModuleStatus::Failed(_)))
+					|| matches!(store.view_states.get(path), Some(ModuleStatus::Failed(_)))
+			};
+
+			if pin.is_none_or(|locale| locale == self.locale()) && failed(&self.store) {
 				self.retry.insert(path);
 			}
-		}
 
-		let Some(preparation) = self.preparation.as_mut() else {
-			return;
-		};
-
-		for &path in S::module_paths() {
-			if !matches!(
-				preparation.store.states.get(path),
-				Some(ModuleStatus::Failed(_))
-			) {
-				continue;
+			if let Some(target) = self.preparation.as_mut()
+				&& pin.is_none_or(|locale| locale == target.locale())
+				&& failed(&target.store)
+			{
+				target.retry.insert(path);
 			}
 
-			preparation.retry.insert(path);
+			if let Some(locale) = pin
+				&& let Some(data) = self
+					.fixed
+					.iter_mut()
+					.find(|slot| slot.locale == locale)
+					.and_then(|slot| slot.data.as_mut())
+				&& failed(&data.store)
+			{
+				data.retry.insert(path);
+			}
 		}
 	}
 

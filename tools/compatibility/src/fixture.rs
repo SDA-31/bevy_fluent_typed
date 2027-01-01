@@ -139,6 +139,10 @@ impl<'a> Fixture<'a> {
 		}
 
 		if backend == "bevy-0-16" {
+			let external = path.join("tests/consumer/catalog/external.rs");
+			let source = fs::read_to_string(&external)?;
+			fs::write(external, source.replace(".write_message(", ".send_event("))?;
+
 			for file in EXIT_WRITER_FILES {
 				let file = path.join(file);
 				let source = fs::read_to_string(&file)?;
@@ -395,6 +399,11 @@ mod tests {
 			}
 
 			assert!(fixture.path.join("tests/consumer/src/bin").is_dir());
+			let external =
+				fs::read_to_string(fixture.path.join("tests/consumer/catalog/external.rs"))
+					.unwrap();
+			assert_eq!(external.contains(".send_event("), version == "0.16.1");
+			assert_eq!(external.contains(".write_message("), version != "0.16.1");
 			assert!(
 				fixture
 					.path

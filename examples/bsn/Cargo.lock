@@ -1884,7 +1884,7 @@ dependencies = [
 [[package]]
 name = "fluent_typed_codegen"
 version = "0.4.0"
-source = "git+https://github.com/SDA-31/fluent_typed_codegen.git?rev=707516036eb689d7a26716aa1d764880b15f7db1#707516036eb689d7a26716aa1d764880b15f7db1"
+source = "git+https://github.com/SDA-31/fluent_typed_codegen.git?rev=91d9fc4ff69925d54e05ddbdfad6b2006e16010a#91d9fc4ff69925d54e05ddbdfad6b2006e16010a"
 dependencies = [
  "fluent-syntax",
  "fluent-typed",
@@ -1895,6 +1895,7 @@ dependencies = [
  "serde_json",
  "syn 3.0.9",
  "tempfile",
+ "tinystr",
  "toml_edit",
 ]
 

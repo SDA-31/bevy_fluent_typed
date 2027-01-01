@@ -214,3 +214,83 @@ fn cancelling_a_future_screen_releases_its_last_lazy_owner() {
 	assert!(!app.world().contains_resource::<Hud>());
 	assert_eq!(source.count(), 2);
 }
+
+#[test]
+fn the_first_blocking_leaf_stays_visible_while_other_answers_arrive() {
+	use crate::{BindingFailure, BindingStatus, FluentScope};
+	use std::sync::{
+		Arc as Shared,
+		atomic::{AtomicUsize as Counter, Ordering as Order},
+	};
+
+	type Label = Localized<Text, Presentation>;
+
+	for panel_first in [true, false] {
+		let (mut app, source) = controlled_mode::<Lazy>();
+		let count = Shared::new(Counter::new(0));
+		let calls = count.clone();
+		let label = Label::new(move |group| {
+			calls.fetch_add(1, Order::Relaxed);
+			Ok(group.hud.0.to_string())
+		})
+		.with_fallback_locale("es")
+		.with_placeholder("pending");
+		let owner = app.world_mut().spawn((Text::new("10"), label)).id();
+		let backup = app
+			.world_mut()
+			.spawn((
+				Text::default(),
+				Label::new(|_| Ok(String::new())).with_locale("es"),
+			))
+			.id();
+		pump(&mut app, |_| source.count() == 4);
+		let hud = source.release::<Hud>("es", 0);
+		source.release::<Panel>("es", 0);
+		pump(&mut app, |world| {
+			matches!(
+				world.get::<Label>(backup).unwrap().status(),
+				BindingStatus::Ready { .. }
+			)
+		});
+		assert_eq!(app.world().get::<Text>(owner).unwrap().0, "pending");
+		assert_eq!(count.load(Order::Relaxed), 0);
+		let path = if panel_first {
+			source.fail::<Panel>("en", 0);
+			Panel::module_paths()[0]
+		} else {
+			source.fail::<Hud>("en", 0);
+			Hud::module_paths()[0]
+		};
+		pump(&mut app, |world| world.get::<Text>(owner).unwrap().0 == hud);
+		let check = |world: &World| {
+			let label = world.entity(owner).get_ref::<Label>().unwrap();
+			let BindingStatus::Ready {
+				locale: "es",
+				fallback_cause: Some(BindingFailure::Module { path: failed, .. }),
+			} = label.status()
+			else {
+				panic!("missing fallback")
+			};
+			assert_eq!(*failed, path);
+			assert_eq!(count.load(Order::Relaxed), 1);
+			label.last_changed()
+		};
+		let tick = check(app.world());
+		if panel_first {
+			source.fail::<Hud>("en", 0);
+		} else {
+			source.fail::<Panel>("en", 0);
+		}
+
+		pump(&mut app, |world| {
+			let state = world.resource::<crate::Localization<Root>>();
+			matches!(state.status::<Hud>(), crate::ModuleStatus::Failed(_))
+				&& matches!(state.status::<Panel>(), crate::ModuleStatus::Failed(_))
+		});
+		assert_eq!(tick, check(app.world()));
+		app.world_mut().despawn(backup);
+		app.update();
+		assert_eq!(app.world().get::<Text>(owner).unwrap().0, hud);
+		assert_eq!(source.count(), 4);
+	}
+}

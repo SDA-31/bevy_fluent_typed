@@ -292,7 +292,7 @@ impl<T: LocalizationTarget, S: FluentScope> Localized<T, S> {
 		self.status.status()
 	}
 
-	/// Pin this binding to a compiled language while retaining automatic updates.
+	/// Pin this binding to a language accepted by the provider while retaining automatic updates.
 	#[must_use = "insert the returned binding to apply this locale"]
 	pub fn with_locale(mut self, locale: <S::Catalog as crate::FluentCatalog>::Locale) -> Self {
 		assert!(

@@ -185,6 +185,9 @@ impl<C: FluentCatalog> ModuleStore<C> {
 	}
 
 	pub(crate) fn set_status(&mut self, path: &'static str, status: ModuleStatus) {
+		if self.states.get(path) != Some(&status) {
+			self.revision += 1;
+		}
 		self.progress_version.record(&mut self.states, path, status);
 	}
 
@@ -217,6 +220,12 @@ impl<C: FluentCatalog> ModuleStore<C> {
 	}
 }
 
+type Failures = Vec<(&'static str, crate::ModuleFailure)>;
+
+type ConfigureLocale<L> = fn(&mut World, L, Option<L>, BTreeMap<String, Failures>);
+
+type PublishSelected<L> = fn(&mut World, L, Option<&SharedScope>, Failures);
+
 /// Type-erased registration for one root, group or leaf resource.
 /// Provider integrations construct these with `new`; applications use typed resources.
 #[cfg_attr(
@@ -227,12 +236,8 @@ impl<C: FluentCatalog> ModuleStore<C> {
 	)
 )]
 pub struct ScopeRegistration<C: FluentCatalog> {
-	pub(crate) configure_locale: fn(
-		&mut World,
-		C::Locale,
-		Option<C::Locale>,
-		BTreeMap<String, (&'static str, crate::ModuleFailure)>,
-	),
+	pub(crate) configure_locale: ConfigureLocale<C::Locale>,
+	pub(crate) publish_selected: PublishSelected<C::Locale>,
 	pub(crate) publish_locale: fn(&mut World, C::Locale, Option<&SharedScope>),
 	pub(crate) id: TypeId,
 	/// Immediate schema parent; missing metadata falls back to the catalog root.
@@ -262,6 +267,7 @@ impl<C: FluentCatalog> ScopeRegistration<C> {
 	pub fn new<S: FluentScope<Catalog = C>>() -> Self {
 		Self {
 			configure_locale: crate::state::LocaleSnapshots::<S>::configure,
+			publish_selected: crate::state::LocaleSnapshots::<S>::publish_selected,
 			publish_locale: crate::state::LocaleSnapshots::<S>::publish,
 			id: TypeId::of::<S>(),
 			parent: None,

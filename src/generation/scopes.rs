@@ -42,9 +42,9 @@ fn implementation(scopes: &[Scope], scope: &Scope) -> Item {
 			parse_quote!(::std::option::Option::Some(Self::__from_selected_parts(
 				modules.locale(), #(modules.get::<#children>().ok()?.clone(),)*
 			))),
-			parse_quote!(Self::__from_partial_parts(
+			parse_quote!(::std::option::Option::Some(Self::__from_selected_partial_parts(
 				modules.locale(), #(modules.limited::<#children>()?.clone(),)*
-			).ok()),
+			))),
 		)
 	};
 

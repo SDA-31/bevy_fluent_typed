@@ -2,6 +2,7 @@ mod access;
 mod acquisition;
 mod controller;
 mod locales;
+mod selection;
 mod snapshots;
 
 pub use access::{LocaleAccess, LocaleAccessMut};
@@ -11,6 +12,7 @@ pub(crate) use acquisition::Acquisition;
 #[cfg(test)]
 pub(crate) use controller::RequestedModule;
 pub(crate) use locales::LocaleData;
+pub(crate) use selection::BindingOwner;
 pub(crate) use snapshots::{LocaleSnapshot, LocaleSnapshots, SnapshotStamp};
 
 #[cfg(test)]

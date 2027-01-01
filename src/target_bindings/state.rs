@@ -1,3 +1,4 @@
+use super::selection::{Language, Outcome, Route};
 use crate::bevy::{
 	ecs as bevy_ecs,
 	prelude::{Component, DetectChanges, Mut},
@@ -21,6 +22,13 @@ pub(super) struct State<S: FluentScope, T: LocalizationTarget> {
 	pub(super) message: Option<MsgIdentity<S>>,
 	pub(super) locale: Option<<S::Catalog as crate::FluentCatalog>::Locale>,
 	pub(super) snapshot: Option<SnapshotStamp>,
+	pub(super) route: Option<Route<Language<S>>>,
+	pub(super) placeholder: String,
+	/// Last published result outlives replacement by the same Msg.
+	pub(super) observed_result: Option<Outcome<Language<S>>>,
+	/// A cached formatter may run before a custom adapter first reads the text.
+	pub(super) prepared: Option<Outcome<Language<S>>>,
+	pub(super) backup: Option<(Language<S>, Arc<crate::demand::Consumer>)>,
 	/// Binding owners share one demand allocation per scope and language.
 	pub(super) consumer: Option<Arc<crate::demand::Consumer>>,
 	#[allow(
@@ -44,6 +52,11 @@ impl<S: FluentScope, T: LocalizationTarget> Default for State<S, T> {
 			message: None,
 			locale: None,
 			snapshot: None,
+			route: None,
+			placeholder: String::new(),
+			observed_result: None,
+			prepared: None,
+			backup: None,
 			consumer: None,
 			text: None,
 			pass: 0,

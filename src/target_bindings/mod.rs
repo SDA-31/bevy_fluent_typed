@@ -6,6 +6,7 @@ mod engine;
 mod failure;
 mod parallel;
 mod refresh;
+mod selection;
 mod state;
 mod summary;
 mod targets;

@@ -1,4 +1,6 @@
 //! Assemble complete scopes from ready leaves and synchronize only changed resources.
+mod projection;
+
 use crate::bevy::prelude::{Mut, World};
 use crate::scope::ReadyScope;
 use crate::{FluentCatalog, LoadingMode, Localization, ScopeRegistration};
@@ -12,6 +14,8 @@ pub(crate) fn synchronize<C: FluentCatalog, M: LoadingMode>(world: &mut World) {
 
 	world.resource_scope(|world, mut localization: Mut<Localization<C, M>>| {
 		assemble_additional(&mut localization);
+		assemble_store(&mut localization.store);
+		projection::rebuild(&mut localization);
 		let scopes = localization.store.scopes.clone();
 
 		for scope in scopes.iter().rev() {
@@ -32,19 +36,9 @@ fn synchronize_scope<C: FluentCatalog, M: LoadingMode>(
 	localization: &mut Localization<C, M>,
 	scope: &ScopeRegistration<C>,
 ) {
-	assemble_view(&mut localization.store, scope);
-
-	if !assemble_scope(&mut localization.store, scope) {
-		return;
-	}
-
-	if !localization.store.values.contains_key(&scope.id) {
+	let Some(value) = localization.selected_store().values.get(&scope.id) else {
 		localization.published.remove(&scope.id);
 		(scope.remove)(world);
-		return;
-	}
-
-	let Some(value) = localization.store.values.get(&scope.id) else {
 		return;
 	};
 	let revision = value.revision;
@@ -189,96 +183,65 @@ fn assemble_additional<C: FluentCatalog, M: LoadingMode>(localization: &mut Loca
 	}
 }
 
-/// Publish shared references for the target updater; only the active locale uses `Res<S>`.
-fn publish_snapshots<C: FluentCatalog, M: LoadingMode>(
-	world: &mut World,
-	localization: &Localization<C, M>,
+fn failures<C: FluentCatalog>(
+	store: &crate::ModuleStore<C>,
 	scope: &ScopeRegistration<C>,
-) {
-	let primary = localization
-		.primary(scope.id)
-		.unwrap_or_else(|| localization.locale());
-	let fallback = localization.fallback(scope.id);
-	let mut failures = std::collections::BTreeMap::new();
-
-	for slot in &localization.fixed {
-		let Some(store) = localization.locale_store(slot.locale) else {
-			continue;
-		};
-		let values = if C::SEPARATE_VIEW {
-			&store.limited
-		} else {
-			&store.values
-		};
-		let states = if C::SEPARATE_VIEW {
-			&store.view_states
-		} else {
-			&store.states
-		};
-		let blocked = scope.paths.iter().find_map(|&path| {
-			let crate::ModuleStatus::Failed(error) = states.get(path)? else {
+) -> Vec<(&'static str, crate::ModuleFailure)> {
+	scope
+		.paths
+		.iter()
+		.filter_map(|&path| {
+			let attempt = store.attempt(path, true);
+			let crate::ModuleStatus::Failed(error) = attempt.status else {
 				return None;
 			};
-			(!values.contains_key(store.leaves.get(path)?)).then(|| (path, error.clone()))
-		});
 
-		if let Some(problem) = blocked {
-			failures.insert(slot.locale.as_ref().to_owned(), problem);
-		}
+			(!attempt.usable).then(|| (path, error.clone()))
+		})
+		.collect()
+}
 
-		if C::SEPARATE_VIEW {
-			(scope.publish_locale)(
-				world,
-				slot.locale,
-				values.get(&scope.id).map(|ready| &ready.value),
-			);
-		}
-	}
+/// Fixed selections use exact rows. Ordinary bindings see the projected group.
+fn publish_snapshots<C: FluentCatalog, M: LoadingMode>(
+	world: &mut World,
+	state: &Localization<C, M>,
+	scope: &ScopeRegistration<C>,
+) {
+	let primary = state
+		.published_primary(scope.id)
+		.unwrap_or_else(|| state.locale());
+	let mut errors = std::collections::BTreeMap::new();
 
-	(scope.configure_locale)(world, primary, fallback, failures);
-	if C::SEPARATE_VIEW {
-		return;
-	}
-
-	let fixed = |locale| {
-		localization
-			.fixed
-			.iter()
-			.any(|slot| slot.locale == locale && !slot.fixed.is_empty())
-	};
-	let active = localization
-		.store
-		.values
-		.get(&scope.id)
-		.filter(|_| fixed(localization.locale()));
-	(scope.publish_locale)(
-		world,
-		localization.locale(),
-		active.map(|value| &value.value),
-	);
-
-	if let Some(target) = localization
-		.preparation
-		.as_ref()
-		.filter(|target| target.locale() != localization.locale())
-	{
-		let value = target
-			.store
-			.values
-			.get(&scope.id)
-			.filter(|_| fixed(target.locale()));
-		(scope.publish_locale)(world, target.locale(), value.map(|value| &value.value));
-	}
-
-	for slot in &localization.fixed {
-		let Some(data) = &slot.data else {
+	for slot in &state.fixed {
+		let Some(store) = state.locale_store(slot.locale) else {
 			continue;
 		};
-		let value = data
-			.store
-			.values
-			.get(&scope.id)
-			.filter(|_| !slot.fixed.is_empty());
-		(scope.publish_locale)(world, slot.locale, value.map(|value| &value.value));
+		let blocked = failures(store, scope);
+
+		if !blocked.is_empty() {
+			errors.insert(slot.locale.as_ref().to_owned(), blocked);
+		}
+
+		let value = if C::SEPARATE_VIEW {
+			store.limited.get(&scope.id)
+		} else if !slot.fixed.is_empty() || !slot.retained.is_empty() {
+			store.values.get(&scope.id)
+		} else {
+			None
+		};
+
+		(scope.publish_locale)(world, slot.locale, value.map(|ready| &ready.value));
 	}
+
+	if C::SEPARATE_VIEW {
+		let store = state.selected_store();
+		(scope.publish_selected)(
+			world,
+			primary,
+			store.limited.get(&scope.id).map(|value| &value.value),
+			failures(store, scope),
+		);
+	}
+
+	(scope.configure_locale)(world, primary, state.fallback(scope.id), errors);
 }

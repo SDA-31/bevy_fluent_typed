@@ -7,12 +7,19 @@
 - Start with [`LocalizationPlugin`]. Choose [`Lazy`] for automatic loading,
   [`Full`] to retain the whole catalog or [`Manual`] for explicit requests.
 - Attach [`Localized`] to a text entity or reuse a [`Msg`] across bindings.
+  Generated formatters borrow a [`View`] and return a [`Result`].
   [`Localized::with_locale`] pins one binding to a specific language.
+  [`Localized::with_fallback_locale`] retries the whole formatter once.
+- Use [`Localized::status`] to see which language supplied a label.
+  [`binding_summary`] groups current failures and successful retries.
+  [`BindingFailedReader`] reports new or changed final failures.
 - Call [`Localization::set_locale`] to switch automatically. To wait for an
   animation, [prepare the language](Localization::prepare_locale) and
   [confirm the switch](Localization::commit_locale) when both are ready.
 - Track loading with [`LocalizationProgressPlugin`] or inspect a failed
-  request with [`ModuleFailure`].
+  request with [`ModuleFailure`]. A generated label can use a partial
+  file before a complete resource is available. Compare the two with
+  [`Localization::status`] on `View<Menu>` and `Menu` respectively.
 - Pass `texts::manifest()` for installed files or `texts::embed_manifest!()`
   for bundled files. Both use the compiled configuration. Enable `manifest`
   if your application also parses TOML at runtime.

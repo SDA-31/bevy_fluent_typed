@@ -335,6 +335,7 @@ pub(crate) fn release_state<C: FluentCatalog>(localization: &mut Acquisition<'_,
 		.entries
 		.keys()
 		.chain(localization.store.states.keys())
+		.chain(localization.store.view_states.keys())
 		.chain(localization.retry.iter())
 		.copied()
 		.filter(|path| !desired.contains(path))

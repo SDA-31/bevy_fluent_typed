@@ -103,9 +103,12 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 
 			preparation.switch_when_ready = automatic;
 
-			for &path in self.desired.iter() {
+			for &path in preparation.desired.iter() {
 				if matches!(
 					preparation.store.states.get(path),
+					Some(ModuleStatus::Failed(_))
+				) || matches!(
+					preparation.store.view_states.get(path),
 					Some(ModuleStatus::Failed(_))
 				) {
 					preparation.retry.insert(path);
@@ -127,7 +130,7 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 		preparation.staged = true;
 		preparation.requests_changed = true;
 		preparation.requested = self.requested.clone();
-		preparation.desired = self.desired();
+		preparation.desired = self.following_paths();
 		preparation.switch_when_ready = automatic;
 		self.preparation = Some(Box::new(preparation));
 		self.update_publication();
@@ -177,65 +180,13 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 			return PreparationStatus::Idle;
 		};
 
-		match self.target_ready(preparation) {
+		match self.target_ready(preparation, true) {
 			Err(error) => PreparationStatus::Failed(error),
 			Ok(_) if preparation.commit_requested => PreparationStatus::CommitPending,
 			Ok(true) if preparation.switch_when_ready => PreparationStatus::CommitPending,
 			Ok(true) => PreparationStatus::Ready,
 			Ok(false) => PreparationStatus::Preparing,
 		}
-	}
-
-	// Only following demand participates. Fixed readers can share the physical
-	// store while retaining independent pending or failed modules.
-	fn target_ready(&self, preparation: &Self) -> Result<bool, ModuleError> {
-		if preparation.locale() == self.locale() {
-			return Ok(true);
-		}
-
-		let mut pending = preparation
-			.entries
-			.iter()
-			.any(|(path, entry)| self.desired.contains(path) && entry.pending)
-			|| preparation
-				.retry
-				.iter()
-				.any(|path| self.desired.contains(path));
-
-		{
-			pending |= preparation
-				.handoff_pending
-				.iter()
-				.any(|path| self.desired.contains(path));
-		}
-
-		for &path in self.desired.iter() {
-			let only_view = preparation.store.view_demand.contains(path)
-				&& !preparation.store.full_demand.contains(path);
-			let (states, values) = if only_view {
-				(&preparation.store.view_states, &preparation.store.limited)
-			} else {
-				(&preparation.store.states, &preparation.store.values)
-			};
-			match states.get(path) {
-				Some(ModuleStatus::Failed(error)) if !preparation.retry.contains(path) => {
-					return Err(ModuleError {
-						locale: preparation.locale().as_ref().into(),
-						path,
-						status: ModuleStatus::Failed(error.clone()),
-					});
-				}
-				Some(ModuleStatus::Ready)
-					if preparation
-						.store
-						.leaves
-						.get(path)
-						.is_some_and(|id| values.contains_key(id)) => {}
-				_ => pending = true,
-			}
-		}
-
-		Ok(!pending)
 	}
 
 	/// Latch the first automatic readiness even when it occurs in PostUpdate,
@@ -252,12 +203,9 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 		// An already queued retry can hide a failed attempt from the current
 		// readiness snapshot. The original confirmation still expires on failure.
 		let scheduled = if target.commit_requested {
-			!self
-				.desired
-				.iter()
-				.any(|path| matches!(target.store.states.get(path), Some(ModuleStatus::Failed(_))))
+			self.target_ready(target, false).is_ok()
 		} else {
-			matches!(self.target_ready(target), Ok(true))
+			matches!(self.target_ready(target, true), Ok(true))
 		};
 
 		self.preparation
@@ -268,7 +216,7 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 
 	fn can_publish(&self) -> bool {
 		self.preparation.as_deref().is_some_and(|target| {
-			target.commit_requested && matches!(self.target_ready(target), Ok(true))
+			target.commit_requested && matches!(self.target_ready(target, true), Ok(true))
 		})
 	}
 
@@ -310,20 +258,31 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 	}
 
 	pub(crate) fn synchronize_preparation_requests(&mut self) {
+		if self.preparation.is_none() {
+			return;
+		}
+
+		self.synchronize_fixed();
+		let following = self.following_paths();
 		let fixed = self
 			.prepared_locale()
 			.and_then(|locale| self.fixed.iter().find(|slot| slot.locale == locale))
-			.map(|slot| slot.fixed.clone());
+			.map(|slot| {
+				slot.fixed
+					.union(&slot.retained)
+					.copied()
+					.collect::<std::collections::BTreeSet<_>>()
+			});
 		let Some(preparation) = self.preparation.as_mut() else {
 			return;
 		};
 
-		if preparation.desired == self.desired {
+		if preparation.desired == following {
 			return;
 		}
 
 		preparation.requested.clone_from(&self.requested);
-		preparation.desired = self.desired.clone();
+		preparation.desired = following;
 		preparation.requests_changed = true;
 		let mut state = Acquisition::controller(preparation);
 
@@ -378,27 +337,53 @@ pub(crate) fn commit<C: FluentCatalog, M: LoadingMode>(world: &mut World) {
 		localization.pending = preparation.pending;
 		localization.requests_changed = true;
 
-		for &path in localization.desired.iter() {
-			let target = if localization.store.view_demand.contains(path) {
-				if localization.store.full_demand.contains(path) {
-					crate::UpdateTarget::Both
-				} else {
-					crate::UpdateTarget::View
-				}
-			} else {
-				crate::UpdateTarget::Module
+		let full = localization.resource_paths();
+		for &path in preparation.desired.iter() {
+			let module = (!C::SEPARATE_VIEW || full.contains(path))
+				&& matches!(
+					localization.store.states.get(path),
+					Some(ModuleStatus::Ready)
+				);
+			let view = C::SEPARATE_VIEW
+				&& localization.bindings.iter().any(|binding| {
+					binding.locale.is_none()
+						&& binding.paths.contains(&path)
+						&& localization.binding_enabled(binding)
+				})
+				&& matches!(
+					localization.store.view_states.get(path),
+					Some(ModuleStatus::Ready)
+				);
+			let entry = localization.entries.get(path);
+			let history = entry
+				.map(|entry| entry.failures.clone())
+				.unwrap_or_default();
+			let checked = entry
+				.map(|entry| entry.checked_failures.clone())
+				.unwrap_or_default();
+
+			let mut publish = |target, failures| {
+				let update = crate::CatalogUpdate::<C>::Loaded {
+					target,
+					failures,
+					locale: localization.locale(),
+					path: path.into(),
+				};
+				crate::compatibility::write_update(world, update);
 			};
-			let update = crate::CatalogUpdate::<C>::Loaded {
-				target,
-				failures: localization
-					.entries
-					.get(path)
-					.map(|entry| entry.failures.clone())
-					.unwrap_or_default(),
-				locale: localization.locale(),
-				path: path.into(),
-			};
-			crate::compatibility::write_update(world, update);
+
+			if view && module && history == checked {
+				publish(crate::UpdateTarget::Both, history);
+				continue;
+			}
+
+			if view {
+				publish(crate::UpdateTarget::View, checked);
+			}
+
+			if module {
+				publish(crate::UpdateTarget::Module, history);
+			}
 		}
 	});
 

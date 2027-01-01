@@ -30,11 +30,13 @@ pub(crate) use crate::bevy::{
 
 pub(crate) fn register_notifications<C: FluentCatalog>(app: &mut App) {
 	#[cfg(feature = "bevy-0-16")]
-	app.add_event::<CatalogUpdate<C>>()
+	app.add_event::<crate::BindingFailed<C>>()
+		.add_event::<CatalogUpdate<C>>()
 		.add_event::<ReloadCatalogs<C>>();
 
 	#[cfg(not(feature = "bevy-0-16"))]
-	app.add_message::<CatalogUpdate<C>>()
+	app.add_message::<crate::BindingFailed<C>>()
+		.add_message::<CatalogUpdate<C>>()
 		.add_message::<ReloadCatalogs<C>>();
 }
 
@@ -88,6 +90,13 @@ pub(crate) fn write_update<C: FluentCatalog>(world: &mut World, update: CatalogU
 	world.send_event(update);
 	#[cfg(not(feature = "bevy-0-16"))]
 	world.write_message(update);
+}
+
+pub(crate) fn write_failure<C: FluentCatalog>(world: &mut World, failure: crate::BindingFailed<C>) {
+	#[cfg(feature = "bevy-0-16")]
+	world.send_event(failure);
+	#[cfg(not(feature = "bevy-0-16"))]
+	world.write_message(failure);
 }
 
 pub(crate) fn load_with_settings<A, S, G>(

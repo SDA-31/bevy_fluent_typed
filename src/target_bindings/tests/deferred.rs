@@ -61,6 +61,9 @@ fn work(
 		changed: true,
 		read: true,
 		applied: false,
+		direct: false,
+		outcome: None,
+		route: None,
 	}
 }
 

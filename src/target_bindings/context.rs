@@ -10,7 +10,8 @@ use std::borrow::Cow;
 /// `component_changed` excludes confirmed own writes, including deferred work.
 /// With [`crate::CachePolicy::None`], [`Self::text`] formats lazily, at most once
 /// during this invocation. With `Rendered`, it reads the prepared cached value.
-/// If the catalog is unavailable, the value is empty and no formatter is called.
+/// While waiting for a catalog or after both attempts fail, the value is the
+/// binding's placeholder. The default placeholder is empty.
 pub struct LocalizationUpdate<'a> {
 	changed: bool,
 	/// Value obtained for this invocation when a retained cache is not borrowed.
