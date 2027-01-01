@@ -11,6 +11,8 @@ texts::embed_manifest! {
 mod bindings;
 #[path = "catalog/contracts.rs"]
 mod contracts;
+#[path = "catalog/external.rs"]
+mod external;
 #[path = "catalog/lazy.rs"]
 mod lazy;
 #[path = "catalog/macros.rs"]

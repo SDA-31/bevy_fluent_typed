@@ -1,0 +1,2 @@
+play = Jugar
+settings = Ajustes
