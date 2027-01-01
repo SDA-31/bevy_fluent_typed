@@ -10,7 +10,8 @@ use crate::bevy::{
 	prelude::{App, IntoScheduleConfigs, Plugin, PostUpdate, PreUpdate, SystemSet},
 };
 use crate::{
-	ByteSourceError, FluentCatalog, Lazy, LoadingMode, Localization,
+	ByteSourceError, FluentCatalog, FluentScope, Lazy, LoaderRegistrationError, LoadingMode,
+	Localization, ModuleLoaderFn,
 	bytes::{self, ByteLoader, ByteSource},
 	cache_policy::{CachePolicy, ProviderCachePolicy},
 	compatibility, demand,
@@ -27,10 +28,9 @@ use crate::{
 	loading::{CatalogSource, reconcile, report_failures},
 };
 use std::{
-	any::type_name,
+	any::{TypeId, type_name},
 	collections::{HashMap, HashSet},
 	fmt,
-	future::Future,
 	marker::PhantomData,
 	panic::Location,
 	sync::Arc,
@@ -208,7 +208,7 @@ impl<C: FluentCatalog, M: LoadingMode> LocalizationPlugin<C, M> {
 
 	/// Retain readable module bytes, parsing only modules requested by the loading mode.
 	/// Default Lazy waits for inserted bindings or required-resource consumers.
-	/// Each tuple contains a compiled locale, a logical leaf path (e.g. `Hud::PATH`)
+	/// Each tuple contains a supported locale, a logical leaf path (e.g. `Hud::PATH`)
 	/// and owned bytes. The provider's default locale is selected initially.
 	/// Missing modules fail when requested. Retained buffers survive `unload`;
 	/// use [`Self::from_loader`] to retrieve and release source buffers on demand.
@@ -218,6 +218,31 @@ impl<C: FluentCatalog, M: LoadingMode> LocalizationPlugin<C, M> {
 	#[track_caller]
 	pub fn from_bytes<B>(
 		modules: impl IntoIterator<Item = (C::Locale, &'static str, B)>,
+	) -> Result<Self, ByteSourceError>
+	where
+		B: Into<Arc<[u8]>>,
+	{
+		Self::retained_bytes(modules, false)
+	}
+
+	/// Keep a byte set and allow partial acceptance for this source only.
+	///
+	/// # Errors
+	/// Uses the same locale, path and duplicate checks as [`Self::from_bytes`].
+	#[track_caller]
+	pub fn from_bytes_partial<B>(
+		modules: impl IntoIterator<Item = (C::Locale, &'static str, B)>,
+	) -> Result<Self, ByteSourceError>
+	where
+		B: Into<Arc<[u8]>>,
+	{
+		Self::retained_bytes(modules, true)
+	}
+
+	#[track_caller]
+	fn retained_bytes<B>(
+		modules: impl IntoIterator<Item = (C::Locale, &'static str, B)>,
+		partial: bool,
 	) -> Result<Self, ByteSourceError>
 	where
 		B: Into<Arc<[u8]>>,
@@ -253,19 +278,25 @@ impl<C: FluentCatalog, M: LoadingMode> LocalizationPlugin<C, M> {
 			}
 		}
 
-		Ok(Self::from_loader(move |locale, path| {
+		let load = move |locale: C::Locale, path: &'static str| {
 			let bytes = sources
 				.get(&(locale.as_ref().to_owned(), path))
 				.map(|bytes: &Arc<[u8]>| bytes.as_ref().to_vec())
 				.ok_or_else(|| format!("missing module {}/{path}", locale.as_ref()));
 			std::future::ready(bytes)
-		}))
+		};
+
+		if partial {
+			Ok(Self::from_loader(bytes::partial(load)))
+		} else {
+			Ok(Self::from_loader(load))
+		}
 	}
 
 	/// Retrieve readable bytes asynchronously for each requested locale and leaf.
 	/// Works with generated or handwritten providers, without a runtime manifest.
 	/// The provider's default locale is selected initially; a preinserted
-	/// [`Localization<C, M>`] may select another compiled locale.
+	/// [`Localization<C, M>`] may select another supported locale.
 	///
 	/// The callback and checked parser run on Bevy's I/O task pool. Results convert
 	/// through `Into<Vec<u8>>`: `Vec<u8>` and `String` transfer their allocation;
@@ -280,22 +311,67 @@ impl<C: FluentCatalog, M: LoadingMode> LocalizationPlugin<C, M> {
 	/// Unload and locale changes discard obsolete results. External I/O may continue;
 	/// older Bevy wasm task pools do not cancel the underlying future on task drop.
 	/// Requests are serialized per active leaf, retries coalesce, and a failed
-	/// reload retains the last good same-locale snapshot. There is no source cache,
-	/// automatic retry or fallback. Handwritten providers own their parser checks.
+	/// reload retains the last good same-locale snapshot. Each pass tries the registered loaders
+	/// in order. The first accepted module ends the search. Without explicit
+	/// fallbacks only this source is tried. Use [`crate::partial`] to request
+	/// partial acceptance for this loader. Handwritten providers own their parser checks.
 	#[track_caller]
-	pub fn from_loader<L, F, B, E>(load: L) -> Self
-	where
-		L: Fn(C::Locale, &'static str) -> F + Send + Sync + 'static,
-		F: Future<Output = Result<B, E>> + Send + 'static,
-		B: Into<Vec<u8>> + Send + 'static,
-		E: Into<Box<dyn std::error::Error + Send + Sync>>,
-	{
+	pub fn from_loader(load: impl ModuleLoaderFn<C::Locale>) -> Self {
 		Self {
 			source: Source::Bytes(ByteLoader::new(load)),
 			cache_policy: CachePolicy::default(),
 			created_at: Location::caller(),
 			marker: PhantomData,
 		}
+	}
+
+	/// Append a source tried after earlier applicable sources have failed.
+	///
+	/// # Errors
+	/// A manifest source does not support byte fallbacks.
+	pub fn with_fallback_loader(
+		mut self,
+		load: impl ModuleLoaderFn<C::Locale>,
+	) -> Result<Self, LoaderRegistrationError> {
+		let Source::Bytes(loader) = &mut self.source else {
+			return Err(LoaderRegistrationError::Manifest);
+		};
+
+		loader.push(None, load);
+		Ok(self)
+	}
+
+	/// Append a source for one leaf of this catalog. Other paths skip it.
+	///
+	/// A scope of a different catalog is rejected at compile time.
+	///
+	/// ```compile_fail,E0271
+	/// use bevy_fluent_typed::{FluentCatalog, FluentScope, LocalizationPlugin};
+	///
+	/// fn wrong_catalog<C: FluentCatalog, S: FluentScope>(plugin: LocalizationPlugin<C>) {
+	///     let _ = plugin.with_fallback_loader_for::<S>(|_, _| async { Ok::<_, String>(Vec::<u8>::new()) });
+	/// }
+	/// ```
+	///
+	/// # Errors
+	/// Rejects a manifest source or a scope without its own module parser.
+	pub fn with_fallback_loader_for<S: FluentScope<Catalog = C>>(
+		mut self,
+		load: impl ModuleLoaderFn<C::Locale>,
+	) -> Result<Self, LoaderRegistrationError> {
+		let Source::Bytes(loader) = &mut self.source else {
+			return Err(LoaderRegistrationError::Manifest);
+		};
+		let scope = TypeId::of::<S>();
+
+		if !C::modules().iter().any(|module| module.scope == scope) {
+			return Err(LoaderRegistrationError::NoParser {
+				scope: type_name::<S>(),
+			});
+		}
+
+		loader.push(Some(scope), load);
+		Ok(self)
 	}
 }
 
@@ -364,7 +440,7 @@ fn configure_bytes<C: FluentCatalog, M: LoadingMode>(app: &mut App, loader: &Byt
 		loader: loader.clone(),
 		modules: C::modules()
 			.into_iter()
-			.map(|module| (module.path, module))
+			.map(|module| (module.path, Arc::new(module)))
 			.collect(),
 	})
 	.add_systems(

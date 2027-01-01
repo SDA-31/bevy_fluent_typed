@@ -162,6 +162,8 @@ pub use fluent_typed_codegen::{ModuleLoadError, SchemaError};
 pub use fluent_typed_codegen::fluent_syntax;
 
 #[cfg(feature = "runtime")]
+pub use bytes::{LoaderFailure, LoaderRegistrationError, ModuleLoaderFn, partial};
+#[cfg(feature = "runtime")]
 pub use cache_policy::CachePolicy;
 #[cfg(feature = "runtime")]
 pub use catalog::{FluentCatalog, FluentScope, Module};

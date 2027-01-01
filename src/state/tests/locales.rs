@@ -1,4 +1,5 @@
 //! Multilingual access must preserve selection, ownership and acquisition identity.
+use crate::bevy::ecs as bevy_ecs;
 use crate::bevy::prelude::{App, MinimalPlugins};
 use crate::tests::{TestCatalog, pump};
 use crate::{Localization, LocalizationPlugin, Manual, ModuleStatus, Msg, PreparationStatus};
@@ -308,4 +309,138 @@ fn native_root_progress_counts_fixed_owners_of_the_active_language_only() {
 			.total,
 		0
 	);
+}
+
+#[derive(crate::bevy::prelude::Resource, Clone)]
+struct Pack(String);
+
+impl crate::FluentScope for Pack {
+	type Catalog = Self;
+
+	fn module_paths() -> &'static [&'static str] {
+		&["menu.ftl"]
+	}
+
+	fn assemble(modules: &crate::ModuleStore<Self>) -> Option<Self> {
+		modules.get::<Self>().ok().cloned()
+	}
+}
+
+impl crate::FluentCatalog for Pack {
+	type Locale = &'static str;
+	type Modules<'a> = ();
+
+	fn locales() -> &'static [Self::Locale] {
+		&["en"]
+	}
+
+	fn external_view<'a>(locale: Self::Locale) -> Option<Self::Modules<'a>> {
+		matches!(locale, "es-AR" | "pt-BR").then_some(())
+	}
+
+	fn default_locale() -> Self::Locale {
+		"en"
+	}
+
+	fn modules() -> Vec<crate::Module<Self>> {
+		vec![crate::Module::new::<Self>("menu.ftl", |_, bytes| {
+			String::from_utf8(bytes)
+				.map(Self)
+				.map_err(|error| error.to_string())
+		})]
+	}
+
+	fn scopes() -> Vec<crate::ScopeRegistration<Self>> {
+		vec![crate::ScopeRegistration::new::<Self>()]
+	}
+
+	fn view(_: &crate::ModuleStore<Self>) -> Self::Modules<'_> {}
+}
+
+#[test]
+fn external_pack_uses_one_read_for_fixed_demand_and_preparation() {
+	use crate::FluentCatalog;
+
+	assert_eq!(Pack::locales(), ["en"]);
+	assert!(Pack::accepts_locale("es-AR"));
+	assert!(!Pack::accepts_locale("unknown"));
+	assert!(matches!(
+		LocalizationPlugin::<Pack>::from_bytes([("unknown", "menu.ftl", b"text".as_slice())]),
+		Err(crate::ByteSourceError::UnknownLocale { .. })
+	));
+
+	let reads = Reads::default();
+	let observed = reads.clone();
+	let plugin = LocalizationPlugin::<Pack, Manual>::from_loader(move |locale, _| {
+		observed.lock().unwrap().push(locale);
+		std::future::ready(Ok::<_, String>(locale.as_bytes()))
+	});
+	let mut app = App::new();
+	app.insert_resource(Localization::<Pack, Manual>::new("es-AR"));
+	app.add_plugins((MinimalPlugins, plugin));
+
+	type State = Localization<Pack, Manual>;
+	let state = app.world().resource::<State>();
+	assert_eq!(state.locale(), "es-AR");
+	assert_eq!(
+		state.for_locale("pt-BR").status::<Pack>(),
+		ModuleStatus::Unloaded
+	);
+	assert!(state.locale_store("pt-BR").is_none());
+	app.update();
+	assert!(reads.lock().unwrap().is_empty());
+
+	app.world_mut().resource_mut::<State>().load::<Pack>();
+	pump(&mut app, |world| world.contains_resource::<Pack>());
+	let mut state = app.world_mut().resource_mut::<State>();
+	state.for_locale_mut("pt-BR").load::<Pack>();
+	state.prepare_locale("pt-BR");
+	pump(&mut app, |world| {
+		world.resource::<State>().preparation_status() == PreparationStatus::Ready
+	});
+	assert_eq!(app.world().resource::<Pack>().0, "es-AR");
+	app.world_mut()
+		.resource_mut::<State>()
+		.commit_locale()
+		.unwrap();
+	pump(&mut app, |world| world.resource::<Pack>().0 == "pt-BR");
+	assert_eq!(*reads.lock().unwrap(), ["es-AR", "pt-BR"]);
+
+	let mut state = app.world_mut().resource_mut::<State>();
+	state.for_locale_mut("pt-BR").unload::<Pack>();
+	state.unload::<Pack>();
+	app.update();
+	assert_eq!(
+		app.world()
+			.resource::<State>()
+			.for_locale("pt-BR")
+			.status::<Pack>(),
+		ModuleStatus::Unloaded
+	);
+	assert_eq!(reads.lock().unwrap().len(), 2);
+}
+
+#[test]
+fn manifest_refuses_an_external_pack_even_if_its_bytes_are_present() {
+	let source = crate::LocalizationManifest::__embedded((
+		"en",
+		"en",
+		".",
+		&[("es-AR", "menu.ftl", b"external")],
+	));
+	let mut app = App::new();
+	app.insert_resource(Localization::<Pack, crate::Full>::new("es-AR"));
+	app.add_plugins((
+		MinimalPlugins,
+		crate::bevy::asset::AssetPlugin::default(),
+		LocalizationPlugin::<Pack, crate::Full>::new(source),
+	));
+	app.finish();
+	app.cleanup();
+	app.update();
+	assert!(!app.world().contains_resource::<Pack>());
+	assert!(matches!(
+		app.world().resource::<Localization<Pack, crate::Full>>().status::<Pack>(),
+		ModuleStatus::Failed(error) if error.stage() == crate::ModuleFailureStage::Source
+	));
 }

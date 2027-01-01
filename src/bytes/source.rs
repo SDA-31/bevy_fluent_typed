@@ -1,59 +1,21 @@
 //! Demand-driven byte acquisition, independent of asset addresses and TOML.
+use super::{Attempt, ByteLoader};
 use crate::bevy::{
 	ecs as bevy_ecs,
 	prelude::*,
 	tasks::{IoTaskPool, futures_lite::future},
 };
-use crate::catalog::Candidate;
 use crate::compatibility::MessageWriter;
 use crate::loading::{publish, release_state};
 use crate::state::Acquisition;
-use crate::{
-	CatalogUpdate, FluentCatalog, LoadingMode, Localization, Module, ModuleFailure,
-	ModuleFailureStage, ModuleStatus,
-};
-use std::{collections::HashMap, error::Error, future::Future, pin::Pin, sync::Arc};
-
-/// Async acquisition ending in checked parsing, rather than unvalidated source bytes.
-type LoadFuture = Pin<Box<dyn Future<Output = Candidate> + Send>>;
-
-type Load<C> = dyn Fn(<C as FluentCatalog>::Locale, &Module<C>) -> LoadFuture + Send + Sync;
-
-/// Shared acquisition/parser closure; sharing the loader does not cache its results.
-#[derive(Clone)]
-pub(crate) struct ByteLoader<C: FluentCatalog>(Arc<Load<C>>);
-
-impl<C: FluentCatalog> ByteLoader<C> {
-	pub(crate) fn new<L, F, B, E>(load: L) -> Self
-	where
-		L: Fn(C::Locale, &'static str) -> F + Send + Sync + 'static,
-		F: Future<Output = Result<B, E>> + Send + 'static,
-		B: Into<Vec<u8>> + Send + 'static,
-		E: Into<Box<dyn Error + Send + Sync>>,
-	{
-		let load = Arc::new(load);
-
-		Self(Arc::new(move |locale, module| {
-			let load = load.clone();
-			let parse = module.parse.clone();
-			let path = module.path;
-
-			Box::pin(async move {
-				let bytes = load(locale, path)
-					.await
-					.map_err(|error| ModuleFailure::new(ModuleFailureStage::Load, error))?;
-
-				parse(locale, bytes.into())
-			})
-		}))
-	}
-}
+use crate::{CatalogUpdate, FluentCatalog, LoadingMode, Localization, Module, ModuleStatus};
+use std::{collections::HashMap, sync::Arc};
 
 /// One provider's byte loader and compiled leaf descriptors, independent of asset paths.
 #[derive(Resource)]
 pub(crate) struct ByteSource<C: FluentCatalog> {
 	pub(crate) loader: ByteLoader<C>,
-	pub(crate) modules: HashMap<&'static str, Module<C>>,
+	pub(crate) modules: HashMap<&'static str, Arc<Module<C>>>,
 }
 
 pub(crate) fn reconcile<C: FluentCatalog, M: LoadingMode>(
@@ -107,7 +69,21 @@ fn reconcile_state<C: FluentCatalog>(
 			localization.retry.remove(path);
 			localization.store.set_status(path, ModuleStatus::Loading);
 			let mut entry = localization.new_request();
-			entry.task = Some(IoTaskPool::get().spawn((source.loader.0)(locale, module)));
+			let loader = source.loader.clone();
+			let module = module.clone();
+			entry.task = Some(IoTaskPool::get().spawn(async move {
+				let Attempt {
+					candidate,
+					cursor,
+					failures,
+				} = loader
+					.attempt(locale, &module, 0, Vec::new(), |_, bytes| {
+						(module.parse)(locale, bytes)
+					})
+					.await;
+				debug_assert!(failures.len() <= cursor);
+				candidate
+			}));
 			entry.pending = true;
 			localization.entries.insert(path, entry);
 			*localization.pending += 1;

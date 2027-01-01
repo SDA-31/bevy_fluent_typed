@@ -1293,3 +1293,22 @@ fn automatic_file_switch_reports_a_single_authoritative_rejection() {
 		assert_eq!(state.locale(), "ja");
 	}
 }
+
+#[test]
+fn manifest_refuses_both_kinds_of_byte_fallback_before_reading() {
+	fn unexpected(_: &'static str, _: &'static str) -> std::future::Ready<Result<Vec<u8>, String>> {
+		panic!("registration must not invoke the loader")
+	}
+
+	let source = || LocalizationPlugin::<TestCatalog>::new(manifest());
+	assert_eq!(
+		source().with_fallback_loader(unexpected).unwrap_err(),
+		crate::LoaderRegistrationError::Manifest,
+	);
+	assert_eq!(
+		source()
+			.with_fallback_loader_for::<TestCatalog>(unexpected)
+			.unwrap_err(),
+		crate::LoaderRegistrationError::Manifest,
+	);
+}
