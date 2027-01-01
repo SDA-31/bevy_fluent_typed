@@ -3,9 +3,11 @@ mod component;
 mod context;
 mod deferred;
 mod engine;
+mod failure;
 mod parallel;
 mod refresh;
 mod state;
+mod summary;
 mod targets;
 #[cfg(any(feature = "bevy-0-19", feature = "bevy-0-20"))]
 mod template;
@@ -14,6 +16,8 @@ pub use component::{
 	LocalizationTarget, Localized, TargetItem, TargetReadItem, TargetUpdatePhase, UpdateResult,
 };
 pub use context::LocalizationUpdate;
+pub use failure::{BindingFailed, BindingFailedReader, BindingFailure, BindingStatus};
+pub use summary::{BindingGroup, BindingSummary, binding_summary};
 
 #[cfg(test)]
 #[path = "tests/contract.rs"]

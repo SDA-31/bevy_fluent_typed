@@ -9,7 +9,7 @@ fn overlapping_manual_pins_and_automatic_consumers_release_independently() {
 		.world_mut()
 		.spawn((
 			Text::default(),
-			Localized::<Text, Hud>::new(|hud| hud.0.to_string()),
+			Localized::<Text, Hud>::new(|hud| Ok(hud.0.to_string())),
 		))
 		.id();
 	{
@@ -47,7 +47,7 @@ fn switching_a_partial_tree_tracks_added_and_removed_manual_pins() {
 		.world_mut()
 		.spawn((
 			Text::default(),
-			Localized::<Text, Hud>::new(|hud| hud.0.to_string()),
+			Localized::<Text, Hud>::new(|hud| Ok(hud.0.to_string())),
 		))
 		.id();
 	pump(&mut app, |_| source.count() == 1);
@@ -104,7 +104,7 @@ fn switching_tracks_automatic_demand_added_and_removed_during_preparation() {
 		.world_mut()
 		.spawn((
 			Text::default(),
-			Localized::<Text, Panel>::new(|panel| panel.0.to_string()),
+			Localized::<Text, Panel>::new(|panel| Ok(panel.0.to_string())),
 		))
 		.id();
 	pump(&mut app, |_| source.count() == 4);

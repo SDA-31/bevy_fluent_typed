@@ -71,8 +71,8 @@ fn fixed_load_is_readable_through_msg_without_native_resource_publication() {
 	let direct = state.for_locale("es").get::<TestCatalog>().unwrap();
 	assert!(std::ptr::eq(catalog, direct));
 
-	let message = Msg::<TestCatalog>::new(|scope| scope.0.clone());
-	assert_eq!(message.render(catalog), "es");
+	let message = Msg::<TestCatalog>::new(|scope| Ok(scope.0.clone()));
+	assert_eq!(message.render(catalog).unwrap(), "es");
 	assert!(!app.world().contains_resource::<TestCatalog>());
 	assert_eq!(state.locale(), "ja");
 	assert_eq!(*reads.lock().unwrap(), ["es"]);
@@ -316,6 +316,20 @@ struct Pack(String);
 
 impl crate::FluentScope for Pack {
 	type Catalog = Self;
+	type Limited = Self;
+	type Checked<'a> = &'a Self;
+
+	fn checked(&self) -> &Self {
+		self
+	}
+
+	fn checked_limited(value: &Self) -> &Self {
+		value
+	}
+
+	fn limit(&self) -> Self {
+		self.clone()
+	}
 
 	fn module_paths() -> &'static [&'static str] {
 		&["menu.ftl"]

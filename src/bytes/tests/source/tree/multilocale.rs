@@ -54,14 +54,14 @@ fn fixed_group_and_leaf_share_reads_but_have_independent_release() {
 			.is_ok()
 	});
 	let message =
-		Msg::<Presentation>::new(|catalog| format!("{}|{}", catalog.hud.0, catalog.panel.0));
+		Msg::<Presentation>::new(|catalog| Ok(format!("{}|{}", catalog.hud.0, catalog.panel.0)));
 	let state = app.world().resource::<Localization<Root, Manual>>();
 	let catalog = state
 		.for_locale("es")
 		.modules()
 		.get::<Presentation>()
 		.unwrap();
-	assert_eq!(message.render(catalog), format!("{hud}|{panel}"));
+	assert_eq!(message.render(catalog).unwrap(), format!("{hud}|{panel}"));
 	assert!(!app.world().contains_resource::<Presentation>());
 	app.world_mut()
 		.resource_mut::<Localization<Root, Manual>>()

@@ -6,12 +6,13 @@ mod application;
 mod formatting;
 
 use application::{example_app, labels};
-use bevy_fluent_typed::Localization;
 use bevy_fluent_typed::bevy::prelude::*;
+use bevy_fluent_typed::{CachePolicy, Localization, LocalizationPlugin, ModuleStatus, View};
 use icu_decimal::{input::Decimal, options::GroupingStrategy};
 use icu_experimental::dimension::percent::formatter::PercentFormatter;
 use icu_locale_core::locale;
 use std::time::{Duration, Instant};
+use texts::{Locale, Translations, presentation::Hud};
 use writeable::Writeable;
 
 fn switch(app: &mut App, locale: texts::Locale) {
@@ -23,13 +24,9 @@ fn switch(app: &mut App, locale: texts::Locale) {
 	loop {
 		app.update();
 
-		if app
-			.world()
-			.resource::<Localization<texts::Translations>>()
-			.locale()
-			== locale
-			&& app.world().contains_resource::<texts::presentation::Hud>()
-		{
+		let language = app.world().resource::<Localization<Translations>>();
+
+		if language.locale() == locale && language.status::<View<Hud>>() == ModuleStatus::Ready {
 			return;
 		}
 
@@ -69,6 +66,103 @@ fn replace_chance(app: &mut App, value: &str) {
 #[test]
 fn embedded_labels_follow_the_catalog_locale() {
 	check_labels(example_app().unwrap());
+}
+
+#[test]
+fn a_new_language_uses_its_own_decimal_and_percent_formatters_after_rebinding() {
+	let turkish: Locale = "tr".parse().unwrap();
+	let source = "damage = Hasar: { $value }\nchance = Şans: { $value }\n";
+	let plugin =
+		LocalizationPlugin::<Translations>::from_bytes([(turkish, Hud::PATH, source.as_bytes())])
+			.unwrap();
+	let mut app = App::new();
+
+	app.insert_resource(Localization::<Translations>::new(turkish))
+		.insert_resource(formatting::NumberFormats::try_new(GroupingStrategy::Auto).unwrap())
+		.add_plugins((MinimalPlugins, plugin))
+		.add_systems(Startup, formatting::spawn_labels);
+	app.finish();
+	app.cleanup();
+	switch(&mut app, turkish);
+
+	// No service has been installed for this external language yet.
+	assert_eq!(labels(&app), ("", ""));
+	let services =
+		formatting::NumberFormats::for_locales([turkish], GroupingStrategy::Auto).unwrap();
+	app.insert_resource(services);
+	replace_damage(&mut app, "12345.60");
+	replace_chance(&mut app, "0.125");
+
+	assert_eq!(plain(labels(&app).0), "Hasar: 12.345,60");
+	assert_eq!(plain(labels(&app).1), "Şans: %12,5");
+}
+
+#[test]
+fn an_incomplete_pack_retries_only_the_failed_label_with_the_current_amount() {
+	let turkish: Locale = "tr".parse().unwrap();
+	let hud = "chance = Şans: { $value }\n";
+	let english = include_bytes!("../assets/localizations/en/presentation/hud.ftl");
+
+	for policy in [CachePolicy::Rendered, CachePolicy::None] {
+		let plugin = LocalizationPlugin::<Translations>::from_bytes_partial([
+			(turkish, Hud::PATH, hud.as_bytes()),
+			(Locale::En, Hud::PATH, english.as_slice()),
+		])
+		.unwrap()
+		.with_cache_policy(policy);
+		let formats =
+			formatting::NumberFormats::for_locales([turkish, Locale::En], GroupingStrategy::Auto)
+				.unwrap();
+		let mut app = App::new();
+
+		app.insert_resource(Localization::<Translations>::new(turkish))
+			.add_plugins((MinimalPlugins, plugin));
+		let bind = |amount: &str| {
+			formatting::damage_text(amount.parse().unwrap(), &formats)
+				.with_fallback_locale(Locale::En)
+				.with_placeholder("—")
+		};
+
+		let damage = app.world_mut().spawn((Text::default(), bind("10.50"))).id();
+		let chance = app
+			.world_mut()
+			.spawn((
+				Text2d::default(),
+				formatting::chance_text("0.125".parse().unwrap(), &formats)
+					.with_fallback_locale(Locale::En),
+			))
+			.id();
+		app.insert_resource(formatting::Labels { damage, chance });
+		app.finish();
+		app.cleanup();
+		let deadline = Instant::now() + Duration::from_secs(10);
+
+		loop {
+			app.update();
+
+			if plain(labels(&app).0) == "Damage: 10.50" {
+				break;
+			}
+
+			assert_eq!(plain(labels(&app).0), "—");
+			assert!(Instant::now() < deadline, "fallback HUD timed out");
+			std::thread::yield_now();
+		}
+
+		assert_eq!(plain(labels(&app).1), "Şans: %12,5");
+		app.world_mut().entity_mut(damage).insert(bind("0.00"));
+		app.update();
+
+		assert_eq!(plain(labels(&app).0), "Damage: 0.00");
+		assert_eq!(plain(labels(&app).1), "Şans: %12,5");
+		assert_eq!(
+			app.world()
+				.resource::<Localization<Translations>>()
+				.locale(),
+			turkish
+		);
+		assert!(!app.world().contains_resource::<Hud>());
+	}
 }
 
 #[test]

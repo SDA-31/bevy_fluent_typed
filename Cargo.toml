@@ -13,7 +13,7 @@ license = "MIT"
 publish = ["crates-io"]
 
 [package.metadata.docs.rs]
-features = ["manifest", "watch", "build", "diagnostics"]
+features = ["manifest", "watch", "build"]
 
 [features]
 default = ["bevy-0-20"]
@@ -26,7 +26,6 @@ bevy-0-20 = ["runtime", "dep:bevy_0_20"]
 runtime = ["fluent_typed_codegen/runtime", "dep:indexmap", "dep:tracing"]
 manifest = ["fluent_typed_codegen/manifest"]
 build = ["fluent_typed_codegen/build"]
-diagnostics = []
 watch = ["bevy_0_16?/file_watcher", "bevy_0_16?/multi_threaded", "bevy_0_17?/file_watcher", "bevy_0_18?/file_watcher", "bevy_0_19?/file_watcher", "bevy_0_20?/file_watcher"]
 
 [dependencies]

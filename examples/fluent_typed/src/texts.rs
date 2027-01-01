@@ -13,6 +13,20 @@ mod generated {
 	use bevy_fluent_typed::fluent_typed;
 
 	include!(concat!(env!("OUT_DIR"), "/l10n.rs"));
+
+	// Keep the handwritten call in sync with the generated method's argument type.
+	const _: fn(&L10nLanguage, String) -> String = L10nLanguage::msg_hello;
+
+	// This upstream generator unwraps the result of msg_hello. Keep the fallible
+	// adapter next to the include, where it can borrow the same private bundle.
+	impl L10nLanguage {
+		pub(crate) fn try_hello(&self, name: &str) -> Result<String, L10nError> {
+			let mut args = FluentArgs::new();
+			args.set("name", name);
+
+			self.0.msg("hello", Some(args))
+		}
+	}
 }
 
 pub(super) use generated::L10n;
@@ -34,6 +48,20 @@ impl Texts {
 // The binding requests Texts. Its only file already parses into that exact type.
 impl FluentScope for Texts {
 	type Catalog = Self;
+	type Limited = Self;
+	type Checked<'a> = &'a Self;
+
+	fn checked(&self) -> Self::Checked<'_> {
+		self
+	}
+
+	fn checked_limited(value: &Self::Limited) -> Self::Checked<'_> {
+		value
+	}
+
+	fn limit(&self) -> Self::Limited {
+		self.clone()
+	}
 
 	fn module_paths() -> &'static [&'static str] {
 		&[Self::PATH]

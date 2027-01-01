@@ -142,7 +142,6 @@ fn prepare_failure_retry_cancel_and_commit_keep_active_progress_independent() {
 	assert_eq!(progress.preparation().unwrap(), progress.active());
 	assert_eq!(progress.preparation_status(), &PreparationStatus::Ready);
 	assert_eq!(source.count(), 1);
-	#[cfg(feature = "diagnostics")]
 	{
 		let state = app.world().resource::<Localization<TestCatalog, Full>>();
 		assert_eq!(
@@ -184,7 +183,6 @@ fn prepare_failure_retry_cancel_and_commit_keep_active_progress_independent() {
 		1
 	);
 	assert_eq!(app.world().resource::<TestCatalog>().0, "ja");
-	#[cfg(feature = "diagnostics")]
 	{
 		let state = app.world().resource::<Localization<TestCatalog, Full>>();
 		assert_eq!(
@@ -238,7 +236,6 @@ fn prepare_failure_retry_cancel_and_commit_keep_active_progress_independent() {
 	assert_eq!(progress.active().ready, 1);
 	assert!(progress.preparation().is_none());
 	assert_eq!(progress.preparation_status(), &PreparationStatus::Idle);
-	#[cfg(feature = "diagnostics")]
 	assert!(
 		app.world()
 			.resource::<Localization<TestCatalog, Full>>()
@@ -270,7 +267,6 @@ fn failed_active_reload_retains_availability_and_controller_replacement_resets_i
 	});
 	assert_eq!(app.world().resource::<Progress>().active().available, 1);
 	assert_eq!(app.world().resource::<TestCatalog>().0, "ja");
-	#[cfg(feature = "diagnostics")]
 	{
 		let state = app.world().resource::<Localization<TestCatalog, Full>>();
 		let modules = state.diagnostics::<TestCatalog>();

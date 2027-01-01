@@ -210,7 +210,14 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 		}
 
 		for &path in self.desired.iter() {
-			match preparation.store.states.get(path) {
+			let only_view = preparation.store.view_demand.contains(path)
+				&& !preparation.store.full_demand.contains(path);
+			let (states, values) = if only_view {
+				(&preparation.store.view_states, &preparation.store.limited)
+			} else {
+				(&preparation.store.states, &preparation.store.values)
+			};
+			match states.get(path) {
 				Some(ModuleStatus::Failed(error)) if !preparation.retry.contains(path) => {
 					return Err(ModuleError {
 						locale: preparation.locale().as_ref().into(),
@@ -223,7 +230,7 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 						.store
 						.leaves
 						.get(path)
-						.is_some_and(|id| preparation.store.values.contains_key(id)) => {}
+						.is_some_and(|id| values.contains_key(id)) => {}
 				_ => pending = true,
 			}
 		}
@@ -372,7 +379,22 @@ pub(crate) fn commit<C: FluentCatalog, M: LoadingMode>(world: &mut World) {
 		localization.requests_changed = true;
 
 		for &path in localization.desired.iter() {
+			let target = if localization.store.view_demand.contains(path) {
+				if localization.store.full_demand.contains(path) {
+					crate::UpdateTarget::Both
+				} else {
+					crate::UpdateTarget::View
+				}
+			} else {
+				crate::UpdateTarget::Module
+			};
 			let update = crate::CatalogUpdate::<C>::Loaded {
+				target,
+				failures: localization
+					.entries
+					.get(path)
+					.map(|entry| entry.failures.clone())
+					.unwrap_or_default(),
 				locale: localization.locale(),
 				path: path.into(),
 			};
@@ -392,7 +414,7 @@ fn rebase_revisions<C: FluentCatalog>(store: &mut crate::ModuleStore<C>, active_
 	let offset = active_revision + 1;
 	store.revision += offset;
 
-	for value in store.values.values_mut() {
+	for value in store.values.values_mut().chain(store.limited.values_mut()) {
 		value.revision += offset;
 
 		for (_, revision) in &mut value.signature {

@@ -30,7 +30,7 @@ pub(super) struct Deferred<S: FluentScope> {
 pub(super) fn queue<S: FluentScope, T: LocalizationTarget>(
 	commands: &mut Commands,
 	mut batch: Vec<Deferred<S>>,
-	catalog: Option<S>,
+	catalog: Option<S::Limited>,
 	snapshots: Option<Arc<Vec<LocaleSnapshot<S>>>>,
 ) {
 	if batch.is_empty() {
@@ -59,7 +59,7 @@ fn apply_one<S: FluentScope, T: LocalizationTarget>(
 	world: &mut World,
 	query: &mut QueryState<T::Data, T::Filter>,
 	item: &mut Deferred<S>,
-	catalog: &Option<S>,
+	catalog: &Option<S::Limited>,
 	snapshots: &Option<Arc<Vec<LocaleSnapshot<S>>>>,
 ) {
 	let this_run = world.change_tick().get();
@@ -95,7 +95,13 @@ fn apply_one<S: FluentScope, T: LocalizationTarget>(
 			.and_then(|snapshots| snapshots.iter().find(|snapshot| snapshot.locale == locale))
 			.map(|snapshot| &snapshot.value),
 	};
-	let render = || selected.map_or_else(String::new, |scope| message.render(scope));
+	let render = || {
+		selected.map_or_else(String::new, |scope| {
+			message
+				.render_view(&crate::View::from_limited(scope))
+				.unwrap_or_default()
+		})
+	};
 	let mut update = if let Some(text) = item.text.take() {
 		LocalizationUpdate::owned(item.changed, text)
 	} else {
@@ -155,6 +161,10 @@ fn current<S: FluentScope, T: LocalizationTarget>(
 	}
 
 	let stamp = match binding.locale {
+		None if S::SEPARATE_VIEW => world
+			.get_resource::<crate::state::LocaleSnapshots<S>>()
+			.and_then(|table| table.ready.iter().find(|s| Some(s.locale) == table.primary))
+			.map(|row| row.stamp),
 		None => world.get_resource_ref::<S>().map(|resource| {
 			use crate::bevy::prelude::DetectChanges;
 			SnapshotStamp::from_change_tick(resource.last_changed().get())

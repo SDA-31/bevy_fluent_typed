@@ -1,5 +1,6 @@
 //! Detailed snapshots collected only by explicit diagnostics queries.
-use crate::{FluentCatalog, ModuleStatus, ModuleStore};
+use crate::{FluentCatalog, ModuleStatus, ModuleStore, Observation};
+use std::collections::BTreeSet;
 
 /// Latest attempt and snapshot availability for one logical module.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -8,26 +9,27 @@ pub struct ModuleDiagnostic {
 	pub path: &'static str,
 	/// Latest attempt status, retaining original failure details.
 	pub status: ModuleStatus,
-	/// Whether a same-locale snapshot is still available.
+	/// Whether the selected side still has a usable snapshot.
 	pub usable: bool,
 }
 
-pub(crate) fn inspect<C: FluentCatalog>(
-	store: &ModuleStore<C>,
-	paths: impl ExactSizeIterator<Item = &'static str>,
+pub(crate) fn inspect<C: FluentCatalog, S: Observation<C>>(
+	store: Option<&ModuleStore<C>>,
 ) -> Vec<ModuleDiagnostic> {
+	let paths: BTreeSet<_> = S::paths().iter().copied().collect();
+
 	paths
-		.map(|path| ModuleDiagnostic {
-			path,
-			status: store
-				.states
-				.get(path)
-				.cloned()
-				.unwrap_or(ModuleStatus::Unloaded),
-			usable: store
-				.leaves
-				.get(path)
-				.is_some_and(|id| store.values.contains_key(id)),
+		.into_iter()
+		.map(|path| {
+			let attempt = store.map(|store| store.attempt(path, S::VIEW));
+
+			ModuleDiagnostic {
+				path,
+				status: attempt
+					.as_ref()
+					.map_or(ModuleStatus::Unloaded, |attempt| attempt.status.clone()),
+				usable: attempt.is_some_and(|attempt| attempt.usable),
+			}
 		})
 		.collect()
 }

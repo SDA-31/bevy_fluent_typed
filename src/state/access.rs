@@ -35,30 +35,19 @@ impl<'a, C: FluentCatalog> LocaleAccess<'a, C> {
 	}
 
 	/// Inspect the latest attempts without retaining the scope.
-	pub fn status<S: FluentScope<Catalog = C>>(&self) -> ModuleStatus {
+	pub fn status<S: crate::Observation<C>>(&self) -> ModuleStatus {
 		self.store
 			.map_or(ModuleStatus::Unloaded, ModuleStore::status::<S>)
 	}
 
 	/// Inspect the selected language's per-scope counts without loading it.
-	pub fn progress<S: FluentScope<Catalog = C>>(&self) -> crate::LoadingProgress<C::Locale> {
-		let Some(store) = self.store else {
-			let total = S::module_paths()
-				.iter()
-				.collect::<std::collections::BTreeSet<_>>()
-				.len();
-			return crate::LoadingProgress {
-				locale: self.locale,
-				total,
-				unloaded: total,
-				ready: 0,
-				loading: 0,
-				failed: 0,
-				available: 0,
-			};
-		};
+	pub fn progress<S: crate::Observation<C>>(&self) -> crate::LoadingProgress<C::Locale> {
+		crate::progress::inspect::<C, S>(self.store, self.locale)
+	}
 
-		store.progress::<S>()
+	/// Inspect all leaves for this language and side without allocating a locale slot.
+	pub fn diagnostics<S: crate::Observation<C>>(&self) -> Vec<crate::ModuleDiagnostic> {
+		crate::progress::inspect_modules::<C, S>(self.store)
 	}
 }
 

@@ -174,7 +174,7 @@ fn passive_reads_allow_module_eviction_while_the_observer_stays_registered() {
 		.world_mut()
 		.spawn((
 			Text::default(),
-			crate::Localized::<Text, TestCatalog>::new(|scope| scope.0.clone()),
+			crate::Localized::<Text, TestCatalog>::new(|scope| Ok(scope.0.clone())),
 		))
 		.id();
 	pump(&mut app, |world| world.contains_resource::<TestCatalog>());
@@ -207,6 +207,20 @@ impl FtlCatalog {
 
 impl crate::FluentScope for FtlCatalog {
 	type Catalog = Self;
+	type Limited = Self;
+	type Checked<'a> = &'a Self;
+
+	fn checked(&self) -> &Self {
+		self
+	}
+
+	fn checked_limited(value: &Self) -> &Self {
+		value
+	}
+
+	fn limit(&self) -> Self {
+		self.clone()
+	}
 
 	fn module_paths() -> &'static [&'static str] {
 		&["hud.ftl"]

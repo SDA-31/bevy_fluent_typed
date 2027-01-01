@@ -14,14 +14,14 @@ fn automatic_group_and_leaf_owners_load_only_their_union_and_release_independent
 		.world_mut()
 		.spawn((
 			Text::default(),
-			Localized::<Text, Hud>::new(|hud| hud.0.to_string()),
+			Localized::<Text, Hud>::new(|hud| Ok(hud.0.to_string())),
 		))
 		.id();
 	let group = app
 		.world_mut()
 		.spawn((
 			Text::default(),
-			Localized::<Text, Presentation>::new(|group| group.panel.0.to_string()),
+			Localized::<Text, Presentation>::new(|group| Ok(group.panel.0.to_string())),
 		))
 		.id();
 	pump(&mut app, |_| source.count() == 2);
@@ -138,7 +138,7 @@ fn preparing_a_future_screen_uses_only_current_demand_in_lazy_and_manual() {
 				.world_mut()
 				.spawn((
 					Text::default(),
-					Localized::<Text, Hud>::new(|hud| hud.0.to_string()),
+					Localized::<Text, Hud>::new(|hud| Ok(hud.0.to_string())),
 				))
 				.id();
 			app.update();

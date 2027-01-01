@@ -49,6 +49,20 @@ macro_rules! leaf {
 
 		impl FluentScope for $name {
 			type Catalog = Root;
+			type Limited = Self;
+			type Checked<'a> = &'a Self;
+
+			fn checked(&self) -> &Self {
+				self
+			}
+
+			fn checked_limited(value: &Self) -> &Self {
+				value
+			}
+
+			fn limit(&self) -> Self {
+				self.clone()
+			}
 
 			fn module_paths() -> &'static [&'static str] {
 				&[$path]
@@ -72,6 +86,20 @@ struct Singleton {
 
 impl FluentScope for Singleton {
 	type Catalog = Root;
+	type Limited = Self;
+	type Checked<'a> = &'a Self;
+
+	fn checked(&self) -> &Self {
+		self
+	}
+
+	fn checked_limited(value: &Self) -> &Self {
+		value
+	}
+
+	fn limit(&self) -> Self {
+		self.clone()
+	}
 
 	fn module_paths() -> &'static [&'static str] {
 		Hud::module_paths()
@@ -86,6 +114,20 @@ impl FluentScope for Singleton {
 
 impl FluentScope for Presentation {
 	type Catalog = Root;
+	type Limited = Self;
+	type Checked<'a> = &'a Self;
+
+	fn checked(&self) -> &Self {
+		self
+	}
+
+	fn checked_limited(value: &Self) -> &Self {
+		value
+	}
+
+	fn limit(&self) -> Self {
+		self.clone()
+	}
 
 	fn module_paths() -> &'static [&'static str] {
 		&["presentation/hud.ftl", "presentation/panel.ftl"]
@@ -101,6 +143,20 @@ impl FluentScope for Presentation {
 
 impl FluentScope for Root {
 	type Catalog = Self;
+	type Limited = Self;
+	type Checked<'a> = &'a Self;
+
+	fn checked(&self) -> &Self {
+		self
+	}
+
+	fn checked_limited(value: &Self) -> &Self {
+		value
+	}
+
+	fn limit(&self) -> Self {
+		self.clone()
+	}
 
 	fn module_paths() -> &'static [&'static str] {
 		&[
@@ -501,7 +557,7 @@ fn preparation_keeps_active_tree_and_commits_all_target_leaves_together() {
 		.spawn((
 			Text::default(),
 			crate::Localized::<Text, Presentation>::new(|presentation| {
-				format!("{}|{}", presentation.hud.0, presentation.panel.0)
+				Ok(format!("{}|{}", presentation.hud.0, presentation.panel.0))
 			}),
 		))
 		.id();
@@ -940,7 +996,7 @@ fn two_providers_publish_independently_and_fixed_text_keeps_its_locale() {
 		.world_mut()
 		.spawn((
 			Text::default(),
-			Localized::<Text, TestCatalog>::new(|value| value.0.clone()).with_locale("ja"),
+			Localized::<Text, TestCatalog>::new(|value| Ok(value.0.clone())).with_locale("ja"),
 		))
 		.id();
 	app.world_mut()

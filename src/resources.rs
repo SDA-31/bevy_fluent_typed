@@ -32,6 +32,8 @@ fn synchronize_scope<C: FluentCatalog, M: LoadingMode>(
 	localization: &mut Localization<C, M>,
 	scope: &ScopeRegistration<C>,
 ) {
+	assemble_view(&mut localization.store, scope);
+
 	if !assemble_scope(&mut localization.store, scope) {
 		return;
 	}
@@ -74,7 +76,48 @@ pub(crate) fn assemble_store<C: FluentCatalog>(store: &mut crate::ModuleStore<C>
 
 	for scope in scopes.iter().rev() {
 		assemble_scope(store, scope);
+		assemble_view(store, scope);
 	}
+}
+
+fn assemble_view<C: FluentCatalog>(
+	store: &mut crate::ModuleStore<C>,
+	scope: &ScopeRegistration<C>,
+) {
+	if !C::SEPARATE_VIEW || store.leaves.values().any(|id| *id == scope.id) {
+		return;
+	}
+
+	let signature: Option<Vec<_>> = scope
+		.paths
+		.iter()
+		.map(|path| Some((*path, store.limited.get(store.leaves.get(path)?)?.revision)))
+		.collect();
+	let Some(signature) = signature else {
+		store.limited.remove(&scope.id);
+		return;
+	};
+
+	if store
+		.limited
+		.get(&scope.id)
+		.is_some_and(|old| old.signature == signature)
+	{
+		return;
+	}
+
+	let Some(value) = (scope.assemble_limited)(store) else {
+		return;
+	};
+	store.revision += 1;
+	store.limited.insert(
+		scope.id,
+		ReadyScope {
+			value,
+			signature,
+			revision: store.revision,
+		},
+	);
 }
 
 fn assemble_scope<C: FluentCatalog>(
@@ -152,6 +195,51 @@ fn publish_snapshots<C: FluentCatalog, M: LoadingMode>(
 	localization: &Localization<C, M>,
 	scope: &ScopeRegistration<C>,
 ) {
+	let primary = localization
+		.primary(scope.id)
+		.unwrap_or_else(|| localization.locale());
+	let fallback = localization.fallback(scope.id);
+	let mut failures = std::collections::BTreeMap::new();
+
+	for slot in &localization.fixed {
+		let Some(store) = localization.locale_store(slot.locale) else {
+			continue;
+		};
+		let values = if C::SEPARATE_VIEW {
+			&store.limited
+		} else {
+			&store.values
+		};
+		let states = if C::SEPARATE_VIEW {
+			&store.view_states
+		} else {
+			&store.states
+		};
+		let blocked = scope.paths.iter().find_map(|&path| {
+			let crate::ModuleStatus::Failed(error) = states.get(path)? else {
+				return None;
+			};
+			(!values.contains_key(store.leaves.get(path)?)).then(|| (path, error.clone()))
+		});
+
+		if let Some(problem) = blocked {
+			failures.insert(slot.locale.as_ref().to_owned(), problem);
+		}
+
+		if C::SEPARATE_VIEW {
+			(scope.publish_locale)(
+				world,
+				slot.locale,
+				values.get(&scope.id).map(|ready| &ready.value),
+			);
+		}
+	}
+
+	(scope.configure_locale)(world, primary, fallback, failures);
+	if C::SEPARATE_VIEW {
+		return;
+	}
+
 	let fixed = |locale| {
 		localization
 			.fixed

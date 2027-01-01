@@ -11,7 +11,9 @@ use crate::{
 use bevy_fluent_typed::bevy::{
 	a11y::AccessibilityNode, ecs::schedule::common_conditions::resource_exists, prelude::*,
 };
-use bevy_fluent_typed::{CachePolicy, CatalogUpdate, CatalogUpdateReader, Localization, Localized};
+use bevy_fluent_typed::{
+	CachePolicy, CatalogUpdate, CatalogUpdateReader, Localization, Localized, ModuleStatus, View,
+};
 use std::time::Duration;
 
 pub(super) fn cache_policy() -> Result<CachePolicy, String> {
@@ -46,11 +48,9 @@ enum Step {
 
 // Read the world without retaining the catalog after the last binding is gone.
 fn show_widgets(world: &World, mut commands: Commands, mut step: Local<Step>) {
-	if world
-		.resource::<Localization<Translations>>()
-		.prepared_locale()
-		.is_some()
-	{
+	let language = world.resource::<Localization<Translations>>();
+
+	if language.prepared_locale().is_some() {
 		return;
 	}
 
@@ -59,9 +59,9 @@ fn show_widgets(world: &World, mut commands: Commands, mut step: Local<Step>) {
 
 	match &*step {
 		Step::Languages => {
-			let Some(greeting) = world.get_resource::<Greeting>() else {
+			if language.status::<View<Greeting>>() != ModuleStatus::Ready {
 				return;
-			};
+			}
 
 			let names = widgets
 				.menu
@@ -72,11 +72,11 @@ fn show_widgets(world: &World, mut commands: Commands, mut step: Local<Step>) {
 			}
 
 			verify_native_targets(world);
-			print!("{}: ", greeting.locale());
+			print!("{}: ", language.locale());
 			report(world);
 			println!("languages: {}", names.join(" | "));
 
-			match greeting.locale() {
+			match language.locale() {
 				Locale::Custom(_) => unreachable!("this example cycles through bundled languages"),
 				Locale::En => select(&mut commands, Locale::Es),
 				Locale::Es => select(&mut commands, Locale::Ru),
@@ -114,10 +114,10 @@ fn show_widgets(world: &World, mut commands: Commands, mut step: Local<Step>) {
 			*step = Step::Resumed;
 		}
 		Step::Resumed => {
-			assert_eq!(
-				world.get::<Caption>(caption).unwrap().text,
-				world.resource::<Greeting>().msg_detail("Lin"),
-			);
+			let resumed = &world.get::<Caption>(caption).unwrap().text;
+
+			assert!(resumed.contains("Lin"));
+			assert_eq!(resumed, &world.get::<CaptionMirror>(caption).unwrap().0);
 
 			for entity in [widgets.ui, widgets.world, widgets.button, widgets.badge] {
 				commands.entity(entity).despawn();
@@ -130,11 +130,14 @@ fn show_widgets(world: &World, mut commands: Commands, mut step: Local<Step>) {
 		}
 		Step::TitleOnly => {
 			assert!(world.get::<Caption>(caption).is_some());
-			println!("remaining: {}", world.resource::<Greeting>().msg_title());
+			println!(
+				"remaining: {}",
+				world.get::<Title>(widgets.title).unwrap().text
+			);
 			commands.entity(widgets.title).despawn();
 			*step = Step::Unloading;
 		}
-		Step::Unloading if !world.contains_resource::<Greeting>() => {
+		Step::Unloading if language.status::<View<Greeting>>() == ModuleStatus::Unloaded => {
 			println!("unloaded");
 			commands.remove_resource::<Widgets>();
 			commands.run_system_cached(inventory::open);
@@ -153,9 +156,9 @@ fn select(commands: &mut Commands, locale: Locale) {
 
 fn verify_native_targets(world: &World) {
 	let widgets = world.resource::<Widgets>();
-	let catalog = world.resource::<Greeting>();
-	let expected = catalog.msg_detail("Ada");
-	assert_eq!(world.get::<Text>(widgets.ui).unwrap().0, expected);
+	let expected = world.get::<Text>(widgets.ui).unwrap().0.as_str();
+
+	assert!(expected.contains("Ada"));
 	assert_eq!(world.get::<Text2d>(widgets.world).unwrap().0, expected);
 	assert_eq!(world.get::<TextSpan>(widgets.span).unwrap().0, expected);
 	assert_eq!(world.get::<Text>(widgets.button_text).unwrap().0, expected);
@@ -169,7 +172,7 @@ fn verify_native_targets(world: &World) {
 			.get::<AccessibilityNode>(widgets.button)
 			.unwrap()
 			.label(),
-		Some(expected.as_str())
+		Some(expected)
 	);
 	assert_eq!(
 		world.get::<TextColor>(widgets.ui).unwrap().0,

@@ -70,7 +70,7 @@ fn scene<const DIRECT: bool>(policy: CachePolicy) -> (World, Entity, Arc<AtomicU
 			Caption::<DIRECT>::default(),
 			Localized::<Caption<DIRECT>, TestCatalog>::new(move |scope| {
 				observed.fetch_add(1, Ordering::Relaxed);
-				scope.0.clone()
+				Ok(scope.0.clone())
 			})
 			.with_locale("es"),
 		))

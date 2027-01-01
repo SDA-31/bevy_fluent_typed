@@ -8,7 +8,7 @@ use bevy_fluent_typed::bevy::{
 	},
 	ui_widgets::Button,
 };
-use bevy_fluent_typed::{Localized, Msg};
+use bevy_fluent_typed::{Localized, Msg, View};
 use targets::{Badge, Caption, CaptionMirror, Title};
 
 #[derive(Resource)]
@@ -110,7 +110,8 @@ pub(crate) fn spawn_widgets(mut commands: Commands) {
 
 pub(crate) fn pilot(name: &str) -> Msg<Greeting> {
 	let name = name.to_owned();
-	Msg::new(move |greeting: &Greeting| greeting.msg_detail(&name))
+
+	Msg::new(move |greeting: &View<'_, Greeting>| greeting.msg_detail(&name))
 }
 
 pub(crate) fn item_label(name: Msg<Items>, position: Transform) -> impl Bundle {

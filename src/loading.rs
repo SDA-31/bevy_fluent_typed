@@ -137,6 +137,7 @@ fn reconcile_state<C: FluentCatalog>(
 			continue;
 		}
 
+		project(localization, path, updates);
 		poll_asset(localization, assets, prepared_assets, path, updates);
 	}
 
@@ -162,7 +163,7 @@ fn begin_request<C: FluentCatalog>(
 ) -> RequestStep {
 	let path = module.path;
 	let locale = localization.locale();
-	localization.store.set_status(path, ModuleStatus::Loading);
+	mark_loading(localization, path);
 
 	let error = source.error.or_else(|| {
 		(!C::locales().contains(&locale))
@@ -358,47 +359,163 @@ pub(crate) fn release_state<C: FluentCatalog>(localization: &mut Acquisition<'_,
 
 		if let Some(id) = localization.store.leaves.get(path).copied() {
 			localization.store.values.remove(&id);
+			localization.store.view_states.remove(path);
+			localization.store.limited.remove(&id);
 			localization.store.revision += 1;
 		}
 	}
 }
 
+pub(crate) fn mark_loading<C: FluentCatalog>(state: &mut Acquisition<'_, C>, path: &'static str) {
+	if !C::SEPARATE_VIEW || state.store.full_demand.contains(path) {
+		state.store.set_status(path, ModuleStatus::Loading);
+	}
+
+	if state.store.view_demand.contains(path) {
+		state.store.set_view_status(path, ModuleStatus::Loading);
+	}
+}
+
 pub(crate) fn publish<C: FluentCatalog>(
-	localization: &mut Acquisition<'_, C>,
+	state: &mut Acquisition<'_, C>,
 	path: &'static str,
 	candidate: crate::catalog::Candidate,
 	updates: &mut MessageWriter<CatalogUpdate<C>>,
 ) {
-	let locale = localization.locale();
+	let entry = state.entries.get_mut(path).expect("registered request");
+	entry.cursor = 1;
+	entry.failures = match &candidate {
+		Ok(_) => std::sync::Arc::default(),
+		Err(error) => std::sync::Arc::from([crate::LoaderFailure {
+			source: 1,
+			error: error.clone(),
+		}]),
+	};
+	entry.full_result = Some(candidate.clone());
 
-	match candidate {
-		Ok(value) => {
-			localization.store.insert_leaf(path, value);
+	if C::SEPARATE_VIEW {
+		let id = state.store.leaves[path];
+		let registration = &state.store.scopes[state.store.scope_indices[&id]];
+		entry.checked_result = Some(candidate.map(|value| (registration.limit)(&value)));
+		entry.checked_failures = entry.failures.clone();
+	}
 
-			if localization.staged {
-				return;
+	if state.store.view_demand.contains(path) {
+		state.store.set_view_status(path, ModuleStatus::Loading);
+	}
+
+	if !C::SEPARATE_VIEW || state.store.full_demand.contains(path) {
+		state.store.set_status(path, ModuleStatus::Loading);
+	}
+
+	project(state, path, updates);
+}
+
+/// A response can outlive its initial reader. Project only requested sides,
+/// including a late request for a previously accepted checked version.
+pub(crate) fn project<C: FluentCatalog>(
+	state: &mut Acquisition<'_, C>,
+	path: &'static str,
+	updates: &mut MessageWriter<CatalogUpdate<C>>,
+) {
+	use crate::{ModuleFailure, UpdateTarget};
+	let locale = state.locale();
+	let Some(entry) = state.entries.get(path) else {
+		return;
+	};
+	let store = &mut state.store;
+	let id = store.leaves[path];
+	let full = !C::SEPARATE_VIEW || store.full_demand.contains(path);
+	let view = store.view_demand.contains(path);
+
+	if !full && store.states.remove(path).is_some() {
+		store.values.remove(&id);
+		store.revision += 1;
+	}
+
+	if !view && store.view_states.remove(path).is_some() {
+		store.limited.remove(&id);
+		store.revision += 1;
+	}
+
+	let mut module_result = None;
+	let mut view_result = None;
+
+	if full && matches!(store.states.get(path), None | Some(ModuleStatus::Loading)) {
+		match &entry.full_result {
+			None => store.set_status(path, ModuleStatus::Loading),
+			Some(Ok(value)) => {
+				store.insert_leaf(path, value.clone());
+				module_result = Some(Ok(()));
 			}
+			Some(Err(error)) => {
+				store.set_status(path, ModuleStatus::Failed(error.clone()));
+				module_result = Some(Err(error.clone()));
+			}
+		}
+	}
 
-			updates.write(CatalogUpdate::Loaded {
+	if view
+		&& matches!(
+			store.view_states.get(path),
+			None | Some(ModuleStatus::Loading)
+		) {
+		match &entry.checked_result {
+			None => store.set_view_status(path, ModuleStatus::Loading),
+			Some(Ok(value)) => {
+				store.set_view_status(path, ModuleStatus::Ready);
+				store.revision += 1;
+				store.limited.insert(
+					id,
+					crate::scope::ReadyScope {
+						value: value.clone(),
+						signature: vec![(path, store.revision)],
+						revision: store.revision,
+					},
+				);
+				view_result = Some(Ok(()));
+			}
+			Some(Err(error)) => {
+				store.set_view_status(path, ModuleStatus::Failed(error.clone()));
+				view_result = Some(Err(error.clone()));
+			}
+		}
+	}
+
+	let mut notify = |target, result: Result<(), ModuleFailure>, failures| {
+		let event = match result {
+			Ok(()) if !state.staged => CatalogUpdate::Loaded {
 				locale,
 				path: path.into(),
-			});
-		}
-		Err(error) => {
-			localization
-				.store
-				.set_status(path, ModuleStatus::Failed(error.clone()));
-
-			if !localization.entries[path].notify_rejection {
-				return;
-			}
-
-			updates.write(CatalogUpdate::Rejected {
+				target,
+				failures,
+			},
+			Err(error) if entry.notify_rejection => CatalogUpdate::Rejected {
 				locale: Some(locale),
 				path: path.into(),
 				error,
-			});
+				target,
+				failures,
+			},
+			_ => return,
+		};
+		updates.write(event);
+	};
+
+	if module_result == view_result && entry.failures == entry.checked_failures {
+		if let Some(result) = module_result {
+			notify(UpdateTarget::Both, result, entry.failures.clone());
 		}
+
+		return;
+	}
+
+	if let Some(result) = view_result {
+		notify(UpdateTarget::View, result, entry.checked_failures.clone());
+	}
+
+	if let Some(result) = module_result {
+		notify(UpdateTarget::Module, result, entry.failures.clone());
 	}
 }
 

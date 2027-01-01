@@ -138,6 +138,10 @@ fn watched_modules_publish_independently_and_failed_locale_switch_keeps_active_s
 	))
 	.init_resource::<Outcomes>()
 	.add_systems(PreUpdate, record.after(LocalizationSystems::Publish));
+	// Check complete resources and bound text independently after each file event.
+	app.world_mut()
+		.resource_mut::<Localization<Translations>>()
+		.load::<Translations>();
 	app.world_mut().spawn((
 		Text::default(),
 		Localized::<Text, Translations>::new(|catalog| catalog.presentation().hud().msg_title()),

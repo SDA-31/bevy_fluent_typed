@@ -1,17 +1,14 @@
 use crate::texts::{Locale, Translations, ui::Greeting};
-use bevy_fluent_typed::bevy::{
-	ecs::schedule::common_conditions::resource_exists_and_changed, prelude::*,
+use bevy_fluent_typed::bevy::prelude::*;
+use bevy_fluent_typed::{
+	CatalogUpdate, CatalogUpdateReader, Localization, Localized, ModuleStatus, View,
 };
-use bevy_fluent_typed::{CatalogUpdate, CatalogUpdateReader, Localization, Localized};
 use std::time::Duration;
 
 pub(super) fn demo(app: &mut App) {
 	app.add_systems(Startup, spawn_greeting)
 		.add_systems(Update, report_failure)
-		.add_systems(
-			Last,
-			show_greeting.run_if(resource_exists_and_changed::<Greeting>),
-		);
+		.add_systems(Last, show_greeting);
 }
 
 fn spawn_greeting(mut commands: Commands) {
@@ -27,7 +24,9 @@ fn show_greeting(
 	mut language: ResMut<Localization<Translations>>,
 	mut exit: MessageWriter<AppExit>,
 ) {
-	if language.prepared_locale().is_some() {
+	if language.prepared_locale().is_some()
+		|| language.status::<View<Greeting>>() != ModuleStatus::Ready
+	{
 		return;
 	}
 

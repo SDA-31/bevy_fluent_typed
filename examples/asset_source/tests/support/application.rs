@@ -52,6 +52,10 @@ pub(super) fn app(files: Dir) -> App {
 	))
 	.init_resource::<Outcomes>()
 	.add_systems(PreUpdate, record.after(LocalizationSystems::Publish));
+	// The coherence checks read the full tree as well as the two bound labels.
+	app.world_mut()
+		.resource_mut::<Localization<texts::Translations>>()
+		.load::<texts::Translations>();
 	app.world_mut().spawn((
 		Text::default(),
 		Localized::<Text, texts::Translations>::new(|catalog| catalog.ui().hud().msg_title()),

@@ -114,9 +114,9 @@ fn custom_updates_keep_cache_repairs_and_structural_fallbacks() {
 			let trace = Arc::new(Trace::default());
 			let calls = Arc::new(AtomicUsize::new(0));
 			let observed = calls.clone();
-			let message = Msg::new(move |catalog: &Catalog| {
+			let message = Msg::new(move |catalog: &crate::View<'_, Catalog>| {
 				observed.fetch_add(1, Ordering::Relaxed);
-				catalog.0.clone()
+				Ok(catalog.0.clone())
 			});
 			let owners: Vec<_> = (0..count)
 				.map(|_| {
@@ -191,9 +191,9 @@ fn custom_updates_keep_cache_repairs_and_structural_fallbacks() {
 			assert_eq!(calls.load(Ordering::Relaxed), count * 3);
 
 			let observed = calls.clone();
-			let replacement = Msg::new(move |catalog: &Catalog| {
+			let replacement = Msg::new(move |catalog: &crate::View<'_, Catalog>| {
 				observed.fetch_add(1, Ordering::Relaxed);
-				format!("new {}", catalog.0)
+				Ok(format!("new {}", catalog.0))
 			});
 
 			for mut binding in world
@@ -230,7 +230,7 @@ fn custom_updates_keep_cache_repairs_and_structural_fallbacks() {
 			world
 				.entity_mut(owner)
 				.insert(Localized::<Caption, Catalog>::new(|catalog| {
-					format!("new {}", catalog.0)
+					Ok(format!("new {}", catalog.0))
 				}));
 			refresh(world);
 			assert_eq!(
@@ -256,10 +256,10 @@ fn supplied_custom_targets_precede_catalog_readiness_and_last_removal_retires_th
 	let observed = calls.clone();
 	let lifetime = Arc::new(());
 	let weak = Arc::downgrade(&lifetime);
-	let message = Msg::new(move |catalog: &Catalog| {
+	let message = Msg::new(move |catalog: &crate::View<'_, Catalog>| {
 		let _keep_alive = &lifetime;
 		observed.fetch_add(1, Ordering::Relaxed);
-		catalog.0.clone()
+		Ok(catalog.0.clone())
 	});
 	let owners: Vec<_> = world
 		.spawn_batch((0..8192).map(|_| {
@@ -337,7 +337,7 @@ fn replacing_a_message_releases_its_captures_before_the_next_refresh() {
 		.spawn((
 			Localized::<Card, Catalog>::new(move |catalog| {
 				let _keep_alive = &capture;
-				catalog.0.clone()
+				Ok(catalog.0.clone())
 			}),
 			Card {
 				title: String::new(),
@@ -349,7 +349,9 @@ fn replacing_a_message_releases_its_captures_before_the_next_refresh() {
 	assert_eq!(world.get::<Card>(owner).unwrap().title, "first");
 	world
 		.entity_mut(owner)
-		.insert(Localized::<Card, Catalog>::new(|_| "replacement".into()));
+		.insert(Localized::<Card, Catalog>::new(
+			|_| Ok("replacement".into()),
+		));
 	assert!(weak.upgrade().is_none());
 	assert_eq!(world.get::<Card>(owner).unwrap().title, "first");
 	<Localized<Card, Catalog> as Binding>::refresh(world);
@@ -367,10 +369,10 @@ fn custom_update_callbacks_actually_overlap_on_workers() {
 	let trace = Arc::new(Trace::default());
 	let formatter_threads = Arc::new(Mutex::new(HashSet::new()));
 	let observed = formatter_threads.clone();
-	let message = Msg::new(move |catalog: &Catalog| {
+	let message = Msg::new(move |catalog: &crate::View<'_, Catalog>| {
 		observed.lock().unwrap().insert(thread::current().id());
 		thread::yield_now();
-		catalog.0.clone()
+		Ok(catalog.0.clone())
 	});
 
 	world.spawn_batch((0..32_768).map(|_| {

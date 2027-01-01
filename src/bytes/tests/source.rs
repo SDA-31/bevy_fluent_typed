@@ -50,7 +50,7 @@ fn bytes_publish_checked_resources_and_bindings_without_asset_plugin() {
 		.world_mut()
 		.spawn((
 			Text::default(),
-			Localized::<Text, TestCatalog>::new(|text| text.0.clone()),
+			Localized::<Text, TestCatalog>::new(|text| Ok(text.0.clone())),
 		))
 		.id();
 	let runs = Arc::new(AtomicUsize::new(0));
@@ -550,6 +550,20 @@ fn source_chain_rejects_a_group_even_if_its_paths_match_one_leaf() {
 
 	impl FluentScope for Group {
 		type Catalog = TestCatalog;
+		type Limited = Self;
+		type Checked<'a> = &'a Self;
+
+		fn checked(&self) -> &Self {
+			self
+		}
+
+		fn checked_limited(value: &Self) -> &Self {
+			value
+		}
+
+		fn limit(&self) -> Self {
+			self.clone()
+		}
 
 		fn module_paths() -> &'static [&'static str] {
 			TestCatalog::module_paths()

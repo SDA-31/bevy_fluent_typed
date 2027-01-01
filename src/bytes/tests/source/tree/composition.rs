@@ -9,7 +9,7 @@ fn root_removal_spans_pins_and_locale_switch_share_one_demand_union() {
 		.world_mut()
 		.spawn((
 			Text::default(),
-			Localized::<Text, Root>::new(|root| root.presentation.hud.0.to_string()),
+			Localized::<Text, Root>::new(|root| Ok(root.presentation.hud.0.to_string())),
 		))
 		.id();
 	let span = app
@@ -17,7 +17,7 @@ fn root_removal_spans_pins_and_locale_switch_share_one_demand_union() {
 		.spawn((
 			TextSpan::default(),
 			ChildOf(parent),
-			Localized::<TextSpan, Hud>::new(|hud| hud.0.to_string()),
+			Localized::<TextSpan, Hud>::new(|hud| Ok(hud.0.to_string())),
 		))
 		.id();
 	pump(&mut app, |_| source.count() == 3);
@@ -50,7 +50,6 @@ fn root_removal_spans_pins_and_locale_switch_share_one_demand_union() {
 			.prepared_locale(),
 		Some("es")
 	);
-	#[cfg(feature = "diagnostics")]
 	{
 		let progress = app
 			.world()
@@ -81,7 +80,6 @@ fn root_removal_spans_pins_and_locale_switch_share_one_demand_union() {
 	assert_eq!(app.world().get::<TextSpan>(span).unwrap().0, spanish);
 	assert!(app.world().get::<Text>(span).is_none());
 	assert!(app.world().get::<Text2d>(span).is_none());
-	#[cfg(feature = "diagnostics")]
 	{
 		let progress = app
 			.world()
@@ -102,7 +100,6 @@ fn root_removal_spans_pins_and_locale_switch_share_one_demand_union() {
 		.unload::<Other>();
 	app.update();
 	assert!(!app.world().contains_resource::<Other>());
-	#[cfg(feature = "diagnostics")]
 	{
 		let progress = app
 			.world()

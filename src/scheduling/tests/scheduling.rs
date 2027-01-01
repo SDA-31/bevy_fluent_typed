@@ -59,13 +59,13 @@ fn update_changes_reach_ui_and_world_before_engine_text_detection() {
 		.world_mut()
 		.spawn((
 			Text::default(),
-			Localized::<Text, TestCatalog>::new(|catalog| catalog.0.clone()),
+			Localized::<Text, TestCatalog>::new(|catalog| Ok(catalog.0.clone())),
 			Name::new("preserved"),
 		))
 		.id();
 	app.world_mut().spawn((
 		Text2d::default(),
-		Localized::<Text2d, TestCatalog>::new(|catalog| catalog.0.clone()),
+		Localized::<Text2d, TestCatalog>::new(|catalog| Ok(catalog.0.clone())),
 	));
 	app.finish();
 	app.cleanup();
@@ -134,7 +134,7 @@ fn update_changes_reach_ui_and_world_before_engine_text_detection() {
 	app.world_mut()
 		.entity_mut(ui)
 		.insert(Localized::<Text, TestCatalog>::new(|catalog| {
-			format!("{}!", catalog.0)
+			Ok(format!("{}!", catalog.0))
 		}));
 	app.update();
 	assert_eq!(

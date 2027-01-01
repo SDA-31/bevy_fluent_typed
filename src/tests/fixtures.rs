@@ -10,6 +10,20 @@ pub(crate) type OptionalCatalog<'w> = Option<crate::PassiveCatalog<'w, TestCatal
 
 impl FluentScope for TestCatalog {
 	type Catalog = Self;
+	type Limited = Self;
+	type Checked<'a> = &'a Self;
+
+	fn checked(&self) -> &Self {
+		self
+	}
+
+	fn checked_limited(value: &Self) -> &Self {
+		value
+	}
+
+	fn limit(&self) -> Self {
+		self.clone()
+	}
 
 	fn module_paths() -> &'static [&'static str] {
 		&["ui.ftl"]

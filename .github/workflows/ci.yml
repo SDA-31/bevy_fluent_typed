@@ -86,7 +86,7 @@ jobs:
         run: |
           for backend in bevy-0-16 bevy-0-17 bevy-0-18 bevy-0-19 bevy-0-20; do
             echo "::group::$backend"
-            cargo check --locked --all-targets --no-default-features --features "$backend,manifest,watch,diagnostics"
+            cargo check --locked --all-targets --no-default-features --features "$backend,manifest,watch"
             echo "::endgroup::"
           done
       - name: Remove package artifacts before caching dependencies
@@ -143,9 +143,9 @@ jobs:
       - name: Clippy
         run: |
           cargo clippy --locked --all-targets --features watch -- -D warnings
-          cargo clippy --locked --all-targets --features manifest,watch,diagnostics -- -D warnings
+          cargo clippy --locked --all-targets --features manifest,watch -- -D warnings
           cargo clippy --locked --all-targets --no-default-features --features bevy-0-19,watch -- -D warnings
-          cargo clippy --locked --all-targets --no-default-features --features bevy-0-19,manifest,watch,diagnostics -- -D warnings
+          cargo clippy --locked --all-targets --no-default-features --features bevy-0-19,manifest,watch -- -D warnings
           cargo clippy --locked --all-targets --no-default-features --features build -- -D warnings
           for manifest in examples/*/Cargo.toml tests/consumer/Cargo.toml tools/compatibility/Cargo.toml; do
             cargo clippy --locked --manifest-path "$manifest" --all-targets -- -D warnings
@@ -156,7 +156,7 @@ jobs:
           cargo test --locked --manifest-path tools/compatibility/Cargo.toml
       - name: Check minimal runtime dependency isolation
         run: |
-          for features in bevy-0-20 bevy-0-20,diagnostics; do
+          for features in bevy-0-20 bevy-0-20,watch; do
             tree="$CARGO_TARGET_DIR/minimal-dependencies.txt"
             cargo tree --locked --no-default-features --features "$features" --edges normal,no-proc-macro --format '{p} features=[{f}]' --prefix none > "$tree"
             grep -E '^fluent_typed_codegen .*features=\[runtime\]' "$tree"
@@ -175,9 +175,9 @@ jobs:
       - name: Build runtime and build-facade documentation
         run: |
           cargo doc --locked --no-deps --features watch,build
-          cargo doc --locked --no-deps --features manifest,watch,diagnostics,build
+          cargo doc --locked --no-deps --features manifest,watch,build
           cargo doc --locked --no-deps --no-default-features --features bevy-0-19,watch,build
-          cargo doc --locked --no-deps --no-default-features --features bevy-0-19,manifest,watch,diagnostics,build
+          cargo doc --locked --no-deps --no-default-features --features bevy-0-19,manifest,watch,build
           cargo doc --locked --no-deps --no-default-features --features build
       - name: Inspect library archives without uploading
         run: |

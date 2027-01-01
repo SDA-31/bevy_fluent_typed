@@ -14,6 +14,7 @@ struct StoreView<'a, L> {
 	store: &'a StoreVersion,
 	locale: L,
 	desired: &'a Arc<BTreeSet<&'static str>>,
+	data_revision: u64,
 	pending: usize,
 	retry: u64,
 	handoff: bool,
@@ -40,6 +41,7 @@ impl<'a, L: Copy + Eq> StoreView<'a, L> {
 			store: &state.store.progress_version,
 			locale: state.locale(),
 			desired: state.progress_desired(),
+			data_revision: state.store.revision,
 			pending: state.pending,
 			retry: state.retry.revision,
 			handoff,
@@ -62,6 +64,7 @@ struct StoreStamp<L> {
 	revision: u64,
 	locale: L,
 	desired: Arc<BTreeSet<&'static str>>,
+	data_revision: u64,
 	pending: usize,
 	retry: u64,
 	handoff: bool,
@@ -104,6 +107,7 @@ impl<L: Copy + Eq> StoreStamp<L> {
 			revision: view.store.revision,
 			locale: view.locale,
 			desired: view.desired.clone(),
+			data_revision: view.data_revision,
 			pending: view.pending,
 			retry: view.retry,
 			handoff: view.handoff,
@@ -120,6 +124,7 @@ impl<L: Copy + Eq> StoreStamp<L> {
 			&& self.revision == view.store.revision
 			&& self.locale == view.locale
 			&& Arc::ptr_eq(&self.desired, view.desired)
+			&& self.data_revision == view.data_revision
 			&& self.pending == view.pending
 			&& self.retry == view.retry
 			&& self.handoff == view.handoff

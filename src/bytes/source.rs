@@ -6,9 +6,9 @@ use crate::bevy::{
 	tasks::{IoTaskPool, futures_lite::future},
 };
 use crate::compatibility::MessageWriter;
-use crate::loading::{publish, release_state};
+use crate::loading::{mark_loading, project, release_state};
 use crate::state::Acquisition;
-use crate::{CatalogUpdate, FluentCatalog, LoadingMode, Localization, Module, ModuleStatus};
+use crate::{CatalogUpdate, FluentCatalog, LoadingMode, Localization, Module};
 use std::{collections::HashMap, sync::Arc};
 
 /// One provider's byte loader and compiled leaf descriptors, independent of asset paths.
@@ -67,25 +67,35 @@ fn reconcile_state<C: FluentCatalog>(
 
 		if initial || retry {
 			localization.retry.remove(path);
-			localization.store.set_status(path, ModuleStatus::Loading);
-			let mut entry = localization.new_request();
+			mark_loading(localization, path);
+			localization
+				.entries
+				.insert(path, localization.new_request());
+		}
+
+		project(localization, path, updates);
+		let Some(entry) = localization.entries.get_mut(path) else {
+			continue;
+		};
+
+		// A previously accepted partial response may satisfy a late binding,
+		// even while the full side is still looking for another source.
+		if !entry.pending
+			&& entry.full_result.is_none()
+			&& (entry.checked_result.is_none() || localization.store.full_demand.contains(path))
+		{
 			let loader = source.loader.clone();
 			let module = module.clone();
+			let cursor = entry.cursor;
+			let failures = entry.failures.to_vec();
 			entry.task = Some(IoTaskPool::get().spawn(async move {
-				let Attempt {
-					candidate,
-					cursor,
-					failures,
-				} = loader
-					.attempt(locale, &module, 0, Vec::new(), |_, bytes| {
-						(module.parse)(locale, bytes)
+				loader
+					.attempt(locale, &module, cursor, failures, |partial, bytes| {
+						(module.accept)(locale, bytes, partial)
 					})
-					.await;
-				debug_assert!(failures.len() <= cursor);
-				candidate
+					.await
 			}));
 			entry.pending = true;
-			localization.entries.insert(path, entry);
 			*localization.pending += 1;
 		}
 
@@ -102,7 +112,45 @@ fn reconcile_state<C: FluentCatalog>(
 		// Completion belongs to this entry. Removing it on unload or locale change
 		// makes an old result unreachable, even if external I/O keeps running.
 		debug_assert!(entry.locale == locale);
-		localization.finish_request(path).task = None;
-		publish(localization, path, candidate, updates);
+		let Attempt {
+			candidate,
+			cursor,
+			failures,
+		} = candidate;
+		let entry = localization.finish_request(path);
+		entry.task = None;
+		entry.cursor = cursor;
+		entry.failures = failures.clone();
+
+		if entry.checked_result.is_none() {
+			entry.checked_result = Some(
+				candidate
+					.as_ref()
+					.map(|value| value.limited.clone())
+					.map_err(Clone::clone),
+			);
+			entry.checked_failures = failures;
+		}
+
+		match candidate {
+			Ok(value) => {
+				if let Some(full) = value.full {
+					entry.full_result = Some(Ok(full));
+				} else {
+					let error =
+						crate::ModuleFailure::new(crate::ModuleFailureStage::Parse, value.report);
+					let mut history = entry.failures.to_vec();
+					history.push(crate::LoaderFailure {
+						source: cursor,
+						error,
+					});
+					entry.failures = history.into();
+					*localization.requests_changed = true;
+				}
+			}
+			Err(error) => entry.full_result = Some(Err(error)),
+		}
+
+		project(localization, path, updates);
 	}
 }

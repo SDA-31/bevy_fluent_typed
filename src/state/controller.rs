@@ -25,7 +25,12 @@ pub(crate) struct RequestedModule<C: FluentCatalog> {
 	/// A sibling's failure or a later mode change cannot revoke this attempt's notice.
 	pub(crate) notify_rejection: bool,
 	/// Owned byte-source task; dropping the entry makes its result unreachable.
-	pub(crate) task: Option<Task<crate::catalog::Candidate>>,
+	pub(crate) task: Option<Task<crate::bytes::Attempt<crate::catalog::Acceptance>>>,
+	pub(crate) cursor: usize,
+	pub(crate) failures: Arc<[crate::LoaderFailure]>,
+	pub(crate) full_result: Option<crate::catalog::Candidate>,
+	pub(crate) checked_result: Option<crate::catalog::Candidate>,
+	pub(crate) checked_failures: Arc<[crate::LoaderFailure]>,
 
 	pub(crate) handle: Option<Handle<ModuleAsset<C>>>,
 
@@ -53,6 +58,11 @@ impl<C: FluentCatalog> RequestedModule<C> {
 			locale,
 			notify_rejection: true,
 			task: None,
+			cursor: 0,
+			failures: Arc::default(),
+			full_result: None,
+			checked_result: None,
+			checked_failures: Arc::default(),
 
 			handle: None,
 
@@ -98,6 +108,7 @@ impl<C: FluentCatalog> RequestedModule<C> {
 /// [`ModuleLease`] values. See [`crate::LocalizationSystems`] for update order.
 #[derive(Resource)]
 pub struct Localization<C: FluentCatalog, M: LoadingMode = Lazy> {
+	pub(crate) rules: crate::commands::ScopeRules<C::Locale>,
 	pub(crate) fixed: Vec<super::locales::LocaleSlot<C>>,
 	pub(crate) fixed_dirty: bool,
 	/// Ready-data publication can change when a fixed owner appears or disappears.
@@ -109,10 +120,12 @@ pub struct Localization<C: FluentCatalog, M: LoadingMode = Lazy> {
 	pub(crate) retry: RetryRequests,
 	/// Store revision last published as each native scope resource.
 	pub(crate) published: HashMap<TypeId, u64>,
-	leases: LeaseRequests,
+	pub(crate) leases: LeaseRequests,
 	/// Union of explicit pins, leases and automatically retained leaves.
 	pub(crate) desired: Arc<BTreeSet<&'static str>>,
 	automatic: Arc<BTreeSet<&'static str>>,
+	pub(crate) following_views: BTreeSet<&'static str>,
+	pub(crate) following_resources: BTreeSet<&'static str>,
 	/// Last applied revision of the World-owned consumer demand registry.
 	pub(crate) automatic_revision: u64,
 	/// Store revision last processed by resource synchronization.
@@ -178,6 +191,7 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 			.collect();
 
 		Self {
+			rules: crate::commands::ScopeRules::default(),
 			fixed: Vec::new(),
 			fixed_dirty: true,
 			views_changed: true,
@@ -189,6 +203,8 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 			leases: LeaseRequests::default(),
 			desired: Arc::new(desired),
 			automatic: Arc::default(),
+			following_views: BTreeSet::new(),
+			following_resources: BTreeSet::new(),
 			automatic_revision: u64::MAX,
 			synchronized: u64::MAX,
 			requests_changed: true,
@@ -273,7 +289,7 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 	}
 
 	/// Inspect the latest loading attempt across a scope's required leaves.
-	pub fn status<S: FluentScope<Catalog = C>>(&self) -> ModuleStatus {
+	pub fn status<S: crate::Observation<C>>(&self) -> ModuleStatus {
 		self.store.status::<S>()
 	}
 
@@ -281,14 +297,14 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 	/// Includes unrequested schema leaves. Native root `LocalizationProgress`
 	/// snapshots instead count the current demand union; group and leaf views count
 	/// their fixed schema.
-	pub fn progress<S: FluentScope<Catalog = C>>(&self) -> crate::LoadingProgress<C::Locale> {
+	pub fn progress<S: crate::Observation<C>>(&self) -> crate::LoadingProgress<C::Locale> {
 		self.store.progress::<S>()
 	}
 
 	/// Inspect a scope in the current preparation without publishing target data.
 	/// Returns `None` without preparation. Preparing the active locale mirrors
 	/// active attempts; use `preparation_status` to decide whether commit is ready.
-	pub fn preparation_progress<S: FluentScope<Catalog = C>>(
+	pub fn preparation_progress<S: crate::Observation<C>>(
 		&self,
 	) -> Option<crate::LoadingProgress<C::Locale>> {
 		self.preparation.as_deref().map(|target| {
@@ -301,16 +317,14 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 	}
 
 	/// Inspect active-locale module details without requesting or retaining a scope.
-	/// Available with `diagnostics`; collects its result only when called.
-	#[cfg(feature = "diagnostics")]
-	pub fn diagnostics<S: FluentScope<Catalog = C>>(&self) -> Vec<crate::ModuleDiagnostic> {
+	/// Collects its result only when called.
+	pub fn diagnostics<S: crate::Observation<C>>(&self) -> Vec<crate::ModuleDiagnostic> {
 		self.store.diagnostics::<S>()
 	}
 
 	/// Inspect target module details without publishing target data.
-	/// Available with `diagnostics`; returns `None` when no preparation exists.
-	#[cfg(feature = "diagnostics")]
-	pub fn preparation_diagnostics<S: FluentScope<Catalog = C>>(
+	/// Returns `None` when no preparation exists.
+	pub fn preparation_diagnostics<S: crate::Observation<C>>(
 		&self,
 	) -> Option<Vec<crate::ModuleDiagnostic>> {
 		self.preparation.as_deref().map(|target| {
@@ -320,6 +334,26 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 				target.store.diagnostics::<S>()
 			}
 		})
+	}
+
+	pub(crate) fn primary(&self, id: TypeId) -> Option<C::Locale> {
+		self.ancestors(id).find_map(|id| self.rules.primary(id))
+	}
+
+	pub(crate) fn fallback(&self, id: TypeId) -> Option<C::Locale> {
+		self.ancestors(id)
+			.find_map(|id| self.rules.fallback(id))
+			.flatten()
+	}
+
+	fn ancestors(&self, id: TypeId) -> impl Iterator<Item = TypeId> + '_ {
+		std::iter::successors(Some(id), |id| {
+			let registration = &self.store.scopes[*self.store.scope_indices.get(id)?];
+			registration
+				.parent
+				.or_else(|| (*id != TypeId::of::<C>()).then(TypeId::of::<C>))
+		})
+		.take(self.store.scopes.len() + 1)
 	}
 
 	pub(crate) fn desired(&self) -> Arc<BTreeSet<&'static str>> {

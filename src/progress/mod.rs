@@ -1,5 +1,4 @@
 //! Native loading counters and optional per-module inspection.
-#[cfg(feature = "diagnostics")]
 mod diagnostics;
 mod plugin;
 mod publication;
@@ -10,9 +9,7 @@ mod subscription;
 mod tracking;
 mod version;
 
-#[cfg(feature = "diagnostics")]
 pub use diagnostics::ModuleDiagnostic;
-#[cfg(feature = "diagnostics")]
 pub(crate) use diagnostics::inspect as inspect_modules;
 pub use plugin::LocalizationProgressPlugin;
 #[cfg(test)]

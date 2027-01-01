@@ -24,7 +24,7 @@ impl LocalizationTarget for Caption {
 fn scene(locale: Option<&'static str>) -> (World, Entity, Msg<TestCatalog>) {
 	let mut world = World::new();
 	world.insert_resource(TestCatalog("old".into()));
-	let message = Msg::<TestCatalog>::new(|catalog| catalog.0.clone());
+	let message = Msg::<TestCatalog>::new(|catalog| Ok(catalog.0.clone()));
 	let mut binding = Localized::<Caption, _>::from(message.clone());
 	binding.locale = locale;
 	let entity = world.spawn((Caption("untouched".into()), binding)).id();

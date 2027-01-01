@@ -2,11 +2,10 @@ mod texts;
 
 #[cfg(feature = "bevy-0-16")]
 use bevy_fluent_typed::bevy::prelude::EventWriter as MessageWriter;
-use bevy_fluent_typed::bevy::{
-	ecs::schedule::common_conditions::resource_exists_and_changed, prelude::*,
-};
+use bevy_fluent_typed::bevy::prelude::*;
 use bevy_fluent_typed::{
-	CatalogUpdate, CatalogUpdateReader, Localization, LocalizationPlugin, Localized,
+	CatalogUpdate, CatalogUpdateReader, Localization, LocalizationPlugin, Localized, ModuleStatus,
+	View,
 };
 use texts::{L10n, Texts};
 
@@ -15,17 +14,14 @@ fn main() -> AppExit {
 		.add_plugins((MinimalPlugins, embedded_catalog()))
 		.add_systems(Startup, spawn_greeting)
 		.add_systems(Update, report_failure)
-		.add_systems(
-			Last,
-			show_greeting.run_if(resource_exists_and_changed::<Texts>),
-		)
+		.add_systems(Last, show_greeting)
 		.run()
 }
 
 fn spawn_greeting(mut commands: Commands) {
 	commands.spawn((
 		Text::default(),
-		Localized::<Text, Texts>::new(|texts| texts.msg_hello("Ada")),
+		Localized::<Text, Texts>::new(|texts| texts.try_hello("Ada").map_err(Into::into)),
 	));
 }
 
@@ -35,7 +31,9 @@ fn show_greeting(
 	mut localization: ResMut<Localization<Texts>>,
 	mut exit: MessageWriter<AppExit>,
 ) {
-	if localization.prepared_locale().is_some() {
+	if localization.prepared_locale().is_some()
+		|| localization.status::<View<Texts>>() != ModuleStatus::Ready
+	{
 		return;
 	}
 

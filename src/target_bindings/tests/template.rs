@@ -20,7 +20,7 @@ fn canonical_template_clones_share_owned_arguments_and_defer_formatting() {
 	let name = String::from("Ada");
 	let template = TextTemplate::new(move |catalog| {
 		observed.fetch_add(1, Ordering::Relaxed);
-		format!("{name}:{}", catalog.0)
+		Ok(format!("{name}:{}", catalog.0))
 	});
 	let cloned = template.clone_template();
 	let mut world = World::new();
@@ -30,14 +30,20 @@ fn canonical_template_clones_share_owned_arguments_and_defer_formatting() {
 	let first = template.build_template(&mut context).unwrap();
 	let second = cloned.build_template(&mut context).unwrap();
 	assert_eq!(calls.load(Ordering::Relaxed), 0);
-	assert_eq!(first.message.render(&TestCatalog("ja".into())), "Ada:ja");
-	assert_eq!(second.message.render(&TestCatalog("es".into())), "Ada:es");
+	assert_eq!(
+		first.message.render(&TestCatalog("ja".into())).unwrap(),
+		"Ada:ja"
+	);
+	assert_eq!(
+		second.message.render(&TestCatalog("es".into())).unwrap(),
+		"Ada:es"
+	);
 	assert_eq!(calls.load(Ordering::Relaxed), 2);
 }
 
 #[test]
 fn canonical_template_accepts_both_message_and_component_values() {
-	let message = Msg::<TestCatalog>::new(|catalog| catalog.0.clone());
+	let message = Msg::<TestCatalog>::new(|catalog| Ok(catalog.0.clone()));
 	let from_message = TextTemplate::from(message.clone());
 	let from_binding = TextTemplate::from(Localized::<Text, _>::from(message));
 	let mut world = World::new();
@@ -47,7 +53,10 @@ fn canonical_template_accepts_both_message_and_component_values() {
 
 	for template in [from_message, from_binding] {
 		let binding = template.build_template(&mut context).unwrap();
-		assert_eq!(binding.message.render(&TestCatalog("ja".into())), "ja");
+		assert_eq!(
+			binding.message.render(&TestCatalog("ja".into())).unwrap(),
+			"ja"
+		);
 	}
 }
 
@@ -87,7 +96,7 @@ fn custom_nondefault_target_templates_need_no_clone_and_reject_missing_messages(
 	let observed = calls.clone();
 	let message = Msg::<TestCatalog>::new(move |catalog| {
 		observed.fetch_add(1, Ordering::Relaxed);
-		catalog.0.clone()
+		Ok(catalog.0.clone())
 	});
 	let template = CustomTemplate::from(message.clone());
 	let cloned = template.clone_template();
@@ -103,7 +112,10 @@ fn custom_nondefault_target_templates_need_no_clone_and_reject_missing_messages(
 	assert_eq!(calls.load(Ordering::Relaxed), 0);
 
 	for binding in bindings {
-		assert_eq!(binding.message.render(&TestCatalog("ja".into())), "ja");
+		assert_eq!(
+			binding.message.render(&TestCatalog("ja".into())).unwrap(),
+			"ja"
+		);
 	}
 
 	assert_eq!(calls.load(Ordering::Relaxed), 3);

@@ -20,3 +20,7 @@ mod state_tests;
 #[cfg(test)]
 #[path = "tests/locales.rs"]
 mod locale_tests;
+
+#[cfg(test)]
+#[path = "tests/commands.rs"]
+mod command_tests;

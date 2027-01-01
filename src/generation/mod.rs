@@ -1,4 +1,6 @@
 mod build;
+mod checked;
+mod commands;
 mod navigation;
 mod provider;
 mod scopes;

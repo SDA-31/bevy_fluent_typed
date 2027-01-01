@@ -2,7 +2,7 @@
 use crate::{Locale, Translations, texts};
 use localization_runtime::bevy::prelude::*;
 use localization_runtime::{
-	Full, LoadingMode, Localization, LocalizationPlugin, Localized, Manual, ModuleStatus, Msg,
+	Full, LoadingMode, Localization, LocalizationPlugin, Localized, Manual, ModuleStatus, Msg, View,
 };
 use std::time::{Duration, Instant};
 
@@ -105,7 +105,9 @@ fn overlapping_group_leaf_and_root_requests_release_only_their_own_demand() {
 		.world_mut()
 		.spawn((
 			Text::new("stale"),
-			Localized::<Text, _>::from(Msg::new(|hud: &texts::presentation::Hud| hud.msg_title())),
+			Localized::<Text, _>::from(Msg::new(|hud: &View<'_, texts::presentation::Hud>| {
+				hud.msg_title()
+			})),
 		))
 		.id();
 	app.update();

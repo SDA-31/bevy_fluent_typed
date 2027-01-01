@@ -264,6 +264,10 @@ pub type TargetReadItem<'w, 's, T> = crate::bevy::ecs::query::QueryItem<
 pub struct Localized<T: LocalizationTarget, S: FluentScope> {
 	pub(crate) message: Msg<S>,
 	pub(crate) locale: Option<<S::Catalog as crate::FluentCatalog>::Locale>,
+	pub(crate) fallback: Option<Option<<S::Catalog as crate::FluentCatalog>::Locale>>,
+	pub(crate) placeholder: String,
+	pub(crate) requested: Option<<S::Catalog as crate::FluentCatalog>::Locale>,
+	pub(crate) status: super::failure::OwnedStatus<<S::Catalog as crate::FluentCatalog>::Locale>,
 	marker: PhantomData<fn() -> T>,
 }
 
@@ -278,6 +282,16 @@ impl<T: LocalizationTarget, S: FluentScope> fmt::Debug for Localized<T, S> {
 }
 
 impl<T: LocalizationTarget, S: FluentScope> Localized<T, S> {
+	/// Language requested for the latest attempt, even when a fallback supplied the text.
+	pub fn requested_locale(&self) -> Option<<S::Catalog as crate::FluentCatalog>::Locale> {
+		self.requested
+	}
+
+	/// Inspect this binding's current result without requesting a new translation.
+	pub fn status(&self) -> crate::BindingStatus<'_, <S::Catalog as crate::FluentCatalog>::Locale> {
+		self.status.status()
+	}
+
 	/// Pin this binding to a compiled language while retaining automatic updates.
 	#[must_use = "insert the returned binding to apply this locale"]
 	pub fn with_locale(mut self, locale: <S::Catalog as crate::FluentCatalog>::Locale) -> Self {
@@ -289,8 +303,47 @@ impl<T: LocalizationTarget, S: FluentScope> Localized<T, S> {
 		self
 	}
 
+	/// Retry the entire formatter once in this language if the first attempt fails.
+	#[must_use]
+	pub fn with_fallback_locale(
+		mut self,
+		locale: <S::Catalog as crate::FluentCatalog>::Locale,
+	) -> Self {
+		assert!(
+			<S::Catalog as crate::FluentCatalog>::accepts_locale(locale),
+			"locale must belong to the provider"
+		);
+		self.fallback = Some(Some(locale));
+		self
+	}
+
+	/// Retry in the provider's startup language.
+	#[must_use]
+	pub fn with_default_fallback(self) -> Self {
+		self.with_fallback_locale(<S::Catalog as crate::FluentCatalog>::default_locale())
+	}
+
+	/// Disable any inherited fallback for this label.
+	#[must_use]
+	pub fn without_fallback_locale(mut self) -> Self {
+		self.fallback = Some(None);
+		self
+	}
+
+	/// Text to show while waiting or after a final failure. Defaults to empty.
+	#[must_use]
+	pub fn with_placeholder(mut self, text: impl Into<String>) -> Self {
+		self.placeholder = text.into();
+		self
+	}
+
 	/// Capture a formatter without reading or requesting the scope.
-	pub fn new(format: impl Fn(&S) -> String + Send + Sync + 'static) -> Self {
+	pub fn new(
+		format: impl Fn(&crate::View<'_, S>) -> std::result::Result<String, crate::FormatError>
+		+ Send
+		+ Sync
+		+ 'static,
+	) -> Self {
 		Self::from(Msg::new(format))
 	}
 }
@@ -300,6 +353,10 @@ impl<T: LocalizationTarget, S: FluentScope> From<Msg<S>> for Localized<T, S> {
 		Self {
 			message,
 			locale: None,
+			fallback: None,
+			placeholder: String::new(),
+			status: super::failure::OwnedStatus::Waiting,
+			requested: None,
 			marker: PhantomData,
 		}
 	}
@@ -310,6 +367,10 @@ impl<T: LocalizationTarget, S: FluentScope> Clone for Localized<T, S> {
 		Self {
 			message: self.message.clone(),
 			locale: self.locale,
+			fallback: self.fallback,
+			placeholder: self.placeholder.clone(),
+			status: super::failure::OwnedStatus::Waiting,
+			requested: None,
 			marker: PhantomData,
 		}
 	}

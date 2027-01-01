@@ -1,7 +1,7 @@
 use crate::{greeting_scene, texts};
 use bevy::{asset::AssetPlugin, prelude::*, scene::ScenePlugin};
 use bevy_fluent_typed::{
-	Localization, LocalizationPlugin, Localized, ModuleStatus, Msg, ReloadCatalogs,
+	Localization, LocalizationPlugin, Localized, ModuleStatus, Msg, ReloadCatalogs, View,
 };
 use std::{
 	collections::HashMap,
@@ -65,6 +65,12 @@ fn reload(app: &mut App) {
 		.write_message(ReloadCatalogs::<texts::Translations>::default());
 }
 
+fn view_status(world: &World) -> ModuleStatus {
+	world
+		.resource::<Localization<texts::Translations>>()
+		.status::<View<Interface>>()
+}
+
 fn pair_ready(world: &World, pair: (Entity, Entity), prefix: &str) -> bool {
 	world
 		.get::<Text>(pair.0)
@@ -109,7 +115,7 @@ fn native_bsn_bindings_request_switch_locale_and_release_after_last_removal() {
 		.entity_mut(pair.0)
 		.remove::<Localized<Text, Interface>>();
 	app.update();
-	assert!(app.world().contains_resource::<Interface>());
+	assert_eq!(view_status(app.world()), ModuleStatus::Ready);
 	assert!(
 		app.world()
 			.get::<Text2d>(pair.1)
@@ -121,7 +127,7 @@ fn native_bsn_bindings_request_switch_locale_and_release_after_last_removal() {
 		.entity_mut(pair.1)
 		.remove::<Localized<Text2d, Interface>>();
 	app.update();
-	assert!(!app.world().contains_resource::<Interface>());
+	assert_eq!(view_status(app.world()), ModuleStatus::Unloaded);
 	app.world_mut()
 		.entity_mut(pair.0)
 		.insert(Localized::<Text, Interface>::new(|hud| {
@@ -155,12 +161,7 @@ fn native_bsn_reload_preserves_last_good_text_and_recovers() {
 		.insert("en".into(), b"hello = Broken contract".to_vec());
 	reload(&mut app);
 	pump(&mut app, |world| {
-		matches!(
-			world
-				.resource::<Localization<texts::Translations>>()
-				.status::<Interface>(),
-			ModuleStatus::Failed(_)
-		)
+		matches!(view_status(world), ModuleStatus::Failed(_))
 	});
 	assert_eq!(app.world().get::<Text>(pair.0).unwrap().0, good);
 	assert_eq!(app.world().get::<Text2d>(pair.1).unwrap().0, good);
@@ -307,5 +308,5 @@ fn native_scene_span_updates_without_inserting_a_root_text() {
 	assert!(app.world().get::<Text2d>(span).is_none());
 	app.world_mut().despawn(span);
 	app.update();
-	assert!(!app.world().contains_resource::<Interface>());
+	assert_eq!(view_status(app.world()), ModuleStatus::Unloaded);
 }

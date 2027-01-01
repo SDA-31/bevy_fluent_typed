@@ -120,7 +120,7 @@ fn deferred_apply_preserves_observation_for_idle_repairs_and_catalog_changes() {
 				GuardedCaption::default(),
 				Localized::<GuardedCaption, Catalog>::new(move |catalog| {
 					observed.fetch_add(1, Ordering::Relaxed);
-					catalog.0.clone()
+					Ok(catalog.0.clone())
 				}),
 			))
 			.id();
@@ -163,9 +163,9 @@ fn public_immutable_adapters_confirm_the_whole_batch_without_hiding_later_hooks(
 		world.insert_resource(Catalog("first".into()));
 		let calls = Arc::new(AtomicUsize::new(0));
 		let observed = Arc::clone(&calls);
-		let message = Msg::new(move |catalog: &Catalog| {
+		let message = Msg::new(move |catalog: &crate::View<'_, Catalog>| {
 			observed.fetch_add(1, Ordering::Relaxed);
-			catalog.0.clone()
+			Ok(catalog.0.clone())
 		});
 		let owners: Vec<_> = world
 			.spawn_batch((0..2).map(|_| {
@@ -351,7 +351,7 @@ fn skipped_predicates_keep_catalog_and_readiness_invalidations_until_resumed() {
 				GatedCaption(String::new()),
 				Localized::<GatedCaption, Catalog>::new(move |catalog| {
 					observed.fetch_add(1, Ordering::Relaxed);
-					catalog.0.clone()
+					Ok(catalog.0.clone())
 				}),
 			))
 			.id();
@@ -477,9 +477,9 @@ fn a_deferred_write_skipped_by_a_transient_filter_is_retried_without_a_lost_inva
 		let script = Arc::new(FilterScript::default());
 		let calls = Arc::new(AtomicUsize::new(0));
 		let observed = Arc::clone(&calls);
-		let message = Msg::new(move |catalog: &Catalog| {
+		let message = Msg::new(move |catalog: &crate::View<'_, Catalog>| {
 			observed.fetch_add(1, Ordering::Relaxed);
-			catalog.0.clone()
+			Ok(catalog.0.clone())
 		});
 		world.spawn_batch((0..3).map(|_| {
 			(

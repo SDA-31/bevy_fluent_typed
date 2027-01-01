@@ -44,7 +44,7 @@ fn one_message_updates_ui_and_world_text_without_replacing_their_style_or_positi
 		.with_cache_policy(policy);
 		app.add_plugins((MinimalPlugins, plugin));
 
-		let message = Msg::<TestCatalog>::new(|scope| scope.0.clone());
+		let message = Msg::<TestCatalog>::new(|scope| Ok(scope.0.clone()));
 		let color = Color::srgb(0.2, 0.4, 0.6);
 		let position = Transform::from_xyz(3.0, 5.0, 7.0);
 		let label = app
@@ -114,7 +114,7 @@ fn fixed_and_following_texts_share_acquisition_and_keep_independent_updates() {
 			})
 			.with_cache_policy(policy),
 		));
-		let message = Msg::<TestCatalog>::new(|scope| scope.0.clone());
+		let message = Msg::<TestCatalog>::new(|scope| Ok(scope.0.clone()));
 		let following = app
 			.world_mut()
 			.spawn((Text::default(), Localized::<Text, _>::from(message.clone())))
@@ -186,7 +186,7 @@ fn replacing_only_the_selection_with_the_same_msg_invalidates_text_and_demand() 
 			std::future::ready(Ok::<_, String>(locale.as_bytes().to_vec()))
 		}),
 	));
-	let message = Msg::<TestCatalog>::new(|scope| scope.0.clone());
+	let message = Msg::<TestCatalog>::new(|scope| Ok(scope.0.clone()));
 	let target = app
 		.world_mut()
 		.spawn((
@@ -245,7 +245,7 @@ fn fixed_native_text_does_not_format_on_idle_or_unrelated_active_switches() {
 				Text::default(),
 				Localized::<Text, TestCatalog>::new(move |scope| {
 					observed.fetch_add(1, Ordering::Relaxed);
-					scope.0.clone()
+					Ok(scope.0.clone())
 				})
 				.with_locale("es"),
 			))
@@ -287,7 +287,7 @@ fn manual_fixed_binding_waits_for_explicit_requests_and_uses_the_same_adapter() 
 		.world_mut()
 		.spawn((
 			Caption::default(),
-			Localized::<Caption, TestCatalog>::new(|scope| scope.0.clone()).with_locale("es"),
+			Localized::<Caption, TestCatalog>::new(|scope| Ok(scope.0.clone())).with_locale("es"),
 		))
 		.id();
 	app.update();
@@ -321,7 +321,7 @@ fn full_retains_its_active_root_and_can_use_a_fixed_language_binding() {
 		.world_mut()
 		.spawn((
 			Text::default(),
-			Localized::<Text, TestCatalog>::new(|scope| scope.0.clone()).with_locale("es"),
+			Localized::<Text, TestCatalog>::new(|scope| Ok(scope.0.clone())).with_locale("es"),
 		))
 		.id();
 	pump(&mut app, |world| {
@@ -341,7 +341,7 @@ fn native_text_and_accessible_label_on_one_entity_use_independent_languages() {
 			std::future::ready(Ok::<_, String>(locale.as_bytes().to_vec()))
 		}),
 	));
-	let message = Msg::<TestCatalog>::new(|scope| scope.0.clone());
+	let message = Msg::<TestCatalog>::new(|scope| Ok(scope.0.clone()));
 	let entity = app
 		.world_mut()
 		.spawn((
@@ -369,7 +369,7 @@ fn removing_one_target_binding_releases_only_its_language_owner() {
 			std::future::ready(Ok::<_, String>(locale.as_bytes().to_vec()))
 		}),
 	));
-	let message = Msg::<TestCatalog>::new(|scope| scope.0.clone());
+	let message = Msg::<TestCatalog>::new(|scope| Ok(scope.0.clone()));
 	let entity = app
 		.world_mut()
 		.spawn((
@@ -415,7 +415,7 @@ fn new_fixed_consumer_uses_an_already_prepared_language_and_releases_its_snapsho
 			std::future::ready(Ok::<_, String>(locale.as_bytes().to_vec()))
 		}),
 	));
-	let message = Msg::<TestCatalog>::new(|scope| scope.0.clone());
+	let message = Msg::<TestCatalog>::new(|scope| Ok(scope.0.clone()));
 	let following = app
 		.world_mut()
 		.spawn((Text::default(), Localized::<Text, _>::from(message.clone())))

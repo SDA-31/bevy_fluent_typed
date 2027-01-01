@@ -1,11 +1,10 @@
 //! Headless dependency injection of application-owned ICU4X formatters.
 mod formatting;
 
-use bevy_fluent_typed::bevy::{
-	asset::AssetPlugin, ecs::schedule::common_conditions::resource_exists_and_changed, prelude::*,
-};
+use bevy_fluent_typed::bevy::{asset::AssetPlugin, prelude::*};
 use bevy_fluent_typed::{
 	CatalogUpdate, CatalogUpdateReader, FluentCatalog, Localization, LocalizationPlugin,
+	ModuleStatus, View,
 };
 use icu_decimal::options::GroupingStrategy;
 use std::time::Duration;
@@ -28,7 +27,7 @@ fn main() -> Result<AppExit, Box<dyn std::error::Error>> {
 		.add_plugins(LocalizationPlugin::<Translations>::new(EMBEDDED))
 		.add_systems(Startup, formatting::spawn_labels)
 		.add_systems(Update, report_failure)
-		.add_systems(Last, show_labels.run_if(resource_exists_and_changed::<Hud>));
+		.add_systems(Last, show_labels);
 
 	Ok(app.run())
 }
@@ -41,7 +40,8 @@ fn show_labels(
 	mut language: ResMut<Localization<Translations>>,
 	mut exit: MessageWriter<AppExit>,
 ) {
-	if language.prepared_locale().is_some() {
+	if language.prepared_locale().is_some() || language.status::<View<Hud>>() != ModuleStatus::Ready
+	{
 		return;
 	}
 

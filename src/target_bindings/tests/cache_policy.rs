@@ -29,9 +29,9 @@ fn uncached_native<T: NativeText>(count: usize, supplied: bool) {
 	world.insert_resource(ProviderCachePolicy::<Catalog>::new(CachePolicy::None));
 	let calls = Arc::new(AtomicUsize::new(0));
 	let observed = calls.clone();
-	let message = Msg::new(move |catalog: &Catalog| {
+	let message = Msg::new(move |catalog: &crate::View<'_, Catalog>| {
 		observed.fetch_add(1, Ordering::Relaxed);
-		catalog.0.clone()
+		Ok(catalog.0.clone())
 	});
 	let owners: Vec<_> = (0..count)
 		.map(|_| {
@@ -122,7 +122,7 @@ fn uncached_native<T: NativeText>(count: usize, supplied: bool) {
 		.unwrap()
 		.bypass_change_detection() = Localized::<T, Catalog>::new(move |catalog| {
 		observed.fetch_add(1, Ordering::Relaxed);
-		format!("{}!", catalog.0)
+		Ok(format!("{}!", catalog.0))
 	});
 	<Localized<T, Catalog> as Binding>::refresh(world);
 	assert_eq!(world.get::<T>(owners[0]).unwrap().deref(), "ready!");
@@ -212,9 +212,9 @@ fn uncached_custom_adapters_render_each_refresh_and_keep_unchanged_ticks() {
 		world.insert_resource(Catalog("ready".into()));
 		let calls = Arc::new(AtomicUsize::new(0));
 		let observed = calls.clone();
-		let message = Msg::new(move |catalog: &Catalog| {
+		let message = Msg::new(move |catalog: &crate::View<'_, Catalog>| {
 			observed.fetch_add(1, Ordering::Relaxed);
-			catalog.0.clone()
+			Ok(catalog.0.clone())
 		});
 		let owners: Vec<_> = world
 			.spawn_batch((0..count).map(|_| {
@@ -269,9 +269,9 @@ fn accessibility_uses_native_hooks_without_owning_the_neighbor_node_lifetime() {
 			world.insert_resource(Catalog("translated".into()));
 			let calls = Arc::new(AtomicUsize::new(0));
 			let observed = calls.clone();
-			let message = Msg::new(move |catalog: &Catalog| {
+			let message = Msg::new(move |catalog: &crate::View<'_, Catalog>| {
 				observed.fetch_add(1, Ordering::Relaxed);
-				catalog.0.clone()
+				Ok(catalog.0.clone())
 			});
 			let owners: Vec<_> = world
 				.spawn_batch((0..count).map(|_| {
@@ -432,9 +432,9 @@ fn insertion_observer<T: LocalizationTarget + Component + Default>(
 			observe_insertion::<T>(world, edit, previous);
 			let calls = Arc::new(AtomicUsize::new(0));
 			let observed = calls.clone();
-			let message = Msg::new(move |catalog: &Catalog| {
+			let message = Msg::new(move |catalog: &crate::View<'_, Catalog>| {
 				observed.fetch_add(1, Ordering::Relaxed);
-				catalog.0.clone()
+				Ok(catalog.0.clone())
 			});
 			let count = 1 + usize::from(previous);
 			let owners: Vec<_> = world
@@ -550,7 +550,7 @@ fn insertion_hook<T: Component + LocalizationTarget + Default, H: Component>(
 		});
 		world.insert_resource(ProviderCachePolicy::<Catalog>::new(policy));
 		world.insert_resource(Catalog("translated".into()));
-		let message = Msg::new(|catalog: &Catalog| catalog.0.clone());
+		let message = Msg::new(|catalog: &crate::View<'_, Catalog>| Ok(catalog.0.clone()));
 		let owners: Vec<_> = world
 			.spawn_batch(
 				(0..2).map(|_| (T::default(), Localized::<T, Catalog>::from(message.clone()))),
@@ -632,7 +632,7 @@ fn node_only_removal_does_not_reinsert_the_node_or_reinvoke_the_label_formatter(
 			AccessibleLabel::default(),
 			Localized::<AccessibleLabel, Catalog>::new(move |catalog| {
 				observed.fetch_add(1, Ordering::Relaxed);
-				catalog.0.clone()
+				Ok(catalog.0.clone())
 			}),
 		))
 		.id();

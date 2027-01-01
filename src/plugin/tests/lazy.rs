@@ -504,6 +504,7 @@ fn missing_file_reports_one_typed_attempt_and_recovers() {
 					locale,
 					path,
 					error,
+					..
 				} = update
 				{
 					assert_eq!(*locale, Some("ja"));
@@ -618,7 +619,9 @@ fn manual_constructors_wait_for_explicit_demand_and_clear_bindings_on_unload() {
 			.world_mut()
 			.spawn((
 				Text("old".into()),
-				Localized::<Text, _>::new(|catalog: &TestCatalog| catalog.0.clone()),
+				Localized::<Text, _>::new(|catalog: &crate::View<'_, TestCatalog>| {
+					Ok(catalog.0.clone())
+				}),
 			))
 			.id();
 		app.finish();

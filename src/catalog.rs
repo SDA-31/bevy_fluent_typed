@@ -16,12 +16,23 @@ pub(crate) type Candidate = Result<SharedScope, ModuleFailure>;
 pub(crate) type Parser<C> =
 	dyn Fn(<C as FluentCatalog>::Locale, Vec<u8>) -> Candidate + Send + Sync;
 
+pub(crate) struct Acceptance {
+	pub(crate) full: Option<SharedScope>,
+	pub(crate) limited: SharedScope,
+	pub(crate) report: crate::PartialReport,
+}
+
+type Accept<C> = dyn Fn(<C as FluentCatalog>::Locale, Vec<u8>, bool) -> Result<Acceptance, ModuleFailure>
+	+ Send
+	+ Sync;
+
 /// A checked leaf parser associated with a logical FTL path.
 pub struct Module<C: FluentCatalog> {
 	/// Path below a language directory, e.g. `ui/menu.ftl`.
 	pub path: &'static str,
 	pub(crate) scope: TypeId,
 	pub(crate) parse: Arc<Parser<C>>,
+	pub(crate) accept: Arc<Accept<C>>,
 }
 
 impl<C: FluentCatalog> Module<C> {
@@ -45,15 +56,54 @@ impl<C: FluentCatalog> Module<C> {
 	where
 		E: Into<Box<dyn std::error::Error + Send + Sync>>,
 	{
+		let parse = Arc::new(parse);
+		let strict = parse.clone();
+
 		Self {
 			path,
 			scope: TypeId::of::<S>(),
+			accept: Arc::new(move |locale, bytes, _| {
+				let full = strict(locale, bytes)
+					.map_err(|error| ModuleFailure::new(ModuleFailureStage::Parse, error))?;
+
+				Ok(Acceptance {
+					limited: Arc::new(full.limit()),
+					full: Some(Arc::new(full)),
+					report: crate::PartialReport::__complete(path),
+				})
+			}),
 			parse: Arc::new(move |locale, bytes| {
 				parse(locale, bytes)
 					.map(|value| Arc::new(value) as SharedScope)
 					.map_err(|error| ModuleFailure::new(ModuleFailureStage::Parse, error))
 			}),
 		}
+	}
+	/// Install the checked partial parser supplied by the code generator.
+	#[doc(hidden)]
+	pub fn with_partial<S: FluentScope<Catalog = C>, E>(
+		mut self,
+		parse: impl Fn(C::Locale, Vec<u8>, bool) -> Result<(Option<S>, S::Limited), E>
+		+ Send
+		+ Sync
+		+ 'static,
+		report: impl Fn(&S::Limited) -> crate::PartialReport + Send + Sync + 'static,
+	) -> Self
+	where
+		E: Into<Box<dyn std::error::Error + Send + Sync>>,
+	{
+		assert_eq!(self.scope, TypeId::of::<S>());
+		self.accept = Arc::new(move |locale, bytes, partial| {
+			let (full, limited) = parse(locale, bytes, partial)
+				.map_err(|error| ModuleFailure::new(ModuleFailureStage::Parse, error))?;
+
+			Ok(Acceptance {
+				full: full.map(|value| Arc::new(value) as SharedScope),
+				report: report(&limited),
+				limited: Arc::new(limited),
+			})
+		});
+		self
 	}
 }
 
@@ -64,6 +114,29 @@ impl<C: FluentCatalog> Module<C> {
 pub trait FluentScope: Resource + Clone {
 	/// Root provider owning this scope's locale and module schema.
 	type Catalog: FluentCatalog;
+
+	/// Whether checked calls can be served independently of full resources.
+	const SEPARATE_VIEW: bool = false;
+
+	/// Immutable owner of the messages available to checked calls.
+	type Limited: Clone + Send + Sync + 'static;
+
+	/// Checked message methods and child navigation for a borrowed scope.
+	type Checked<'a>;
+
+	/// Borrow the checked methods of a complete scope.
+	fn checked(&self) -> Self::Checked<'_>;
+
+	/// Borrow methods for a scope that may contain exclusions.
+	fn checked_limited(value: &Self::Limited) -> Self::Checked<'_>;
+
+	/// Share an already parsed complete scope with checked callers.
+	fn limit(&self) -> Self::Limited;
+
+	/// Combine checked children when no complete parent exists.
+	fn assemble_limited(_modules: &ModuleStore<Self::Catalog>) -> Option<Self::Limited> {
+		None
+	}
 
 	/// All logical leaves required to make this scope complete.
 	fn module_paths() -> &'static [&'static str];

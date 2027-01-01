@@ -37,6 +37,20 @@ pub(super) struct Catalog(pub(super) String);
 
 impl FluentScope for Catalog {
 	type Catalog = Self;
+	type Limited = Self;
+	type Checked<'a> = &'a Self;
+
+	fn checked(&self) -> &Self {
+		self
+	}
+
+	fn checked_limited(value: &Self) -> &Self {
+		value
+	}
+
+	fn limit(&self) -> Self {
+		self.clone()
+	}
 
 	fn module_paths() -> &'static [&'static str] {
 		&[]
@@ -77,9 +91,9 @@ fn exercise<T: NativeText>(count: usize, supplied: bool) {
 	world.insert_resource(Catalog("first".into()));
 	let calls = Arc::new(AtomicUsize::new(0));
 	let observed = calls.clone();
-	let message = Msg::new(move |catalog: &Catalog| {
+	let message = Msg::new(move |catalog: &crate::View<'_, Catalog>| {
 		observed.fetch_add(1, Ordering::Relaxed);
-		catalog.0.clone()
+		Ok(catalog.0.clone())
 	});
 	let owners: Vec<_> = (0..count)
 		.map(|_| {
@@ -150,7 +164,7 @@ fn exercise<T: NativeText>(count: usize, supplied: bool) {
 		.entity_mut(owners[0])
 		.insert(Localized::<T, Catalog>::new(move |catalog| {
 			observed.fetch_add(1, Ordering::Relaxed);
-			format!("{}!", catalog.0)
+			Ok(format!("{}!", catalog.0))
 		}));
 	<Localized<T, Catalog> as Binding>::refresh(world);
 	assert_eq!(calls.load(Ordering::Relaxed), count * 3 + 1);
@@ -177,7 +191,7 @@ fn exercise<T: NativeText>(count: usize, supplied: bool) {
 	let observed = calls.clone();
 	let replacement = Localized::<T, Catalog>::new(move |catalog| {
 		observed.fetch_add(1, Ordering::Relaxed);
-		format!("{}!", catalog.0)
+		Ok(format!("{}!", catalog.0))
 	});
 	*world
 		.get_mut::<Localized<T, Catalog>>(owners[0])
@@ -221,7 +235,7 @@ fn exercise_native_target_tracking<T: NativeText>() {
 			T::default(),
 			Localized::<T, Catalog>::new(move |catalog| {
 				observed.fetch_add(1, Ordering::Relaxed);
-				catalog.0.clone()
+				Ok(catalog.0.clone())
 			}),
 		))
 		.id();
@@ -287,7 +301,7 @@ fn exercise_mixed_growth<T: NativeText>() {
 					T::default(),
 					Localized::<T, Catalog>::new(move |catalog| {
 						observed.fetch_add(1, Ordering::Relaxed);
-						format!("{}-{index}", catalog.0)
+						Ok(format!("{}-{index}", catalog.0))
 					}),
 				))
 				.id()
@@ -355,9 +369,9 @@ fn removed_binding_retires_its_cache_while_another_owner_survives() {
 	world.insert_resource(Catalog("ready".into()));
 	let calls = Arc::new(AtomicUsize::new(0));
 	let observed = calls.clone();
-	let message = Msg::new(move |catalog: &Catalog| {
+	let message = Msg::new(move |catalog: &crate::View<'_, Catalog>| {
 		observed.fetch_add(1, Ordering::Relaxed);
-		catalog.0.clone()
+		Ok(catalog.0.clone())
 	});
 	let owners: Vec<_> = (0..2)
 		.map(|_| {
@@ -392,7 +406,7 @@ fn bulk_message_replacement_is_detected_without_component_change_ticks() {
 	app.add_plugins(MinimalPlugins);
 	let world = app.world_mut();
 	world.insert_resource(Catalog("stable".into()));
-	let initial = Msg::new(|catalog: &Catalog| catalog.0.clone());
+	let initial = Msg::new(|catalog: &crate::View<'_, Catalog>| Ok(catalog.0.clone()));
 	let owners: Vec<_> = world
 		.spawn_batch((0..32_768).map(|_| {
 			(
@@ -410,9 +424,9 @@ fn bulk_message_replacement_is_detected_without_component_change_ticks() {
 		.last_changed();
 	let calls = Arc::new(AtomicUsize::new(0));
 	let observed = calls.clone();
-	let message = Msg::new(move |catalog: &Catalog| {
+	let message = Msg::new(move |catalog: &crate::View<'_, Catalog>| {
 		observed.fetch_add(1, Ordering::Relaxed);
-		format!("new {}", catalog.0)
+		Ok(format!("new {}", catalog.0))
 	});
 
 	for mut binding in world

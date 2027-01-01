@@ -23,7 +23,7 @@ impl SnapshotStamp {
 #[derive(Clone)]
 pub(crate) struct LocaleSnapshot<S: FluentScope> {
 	pub(crate) locale: <S::Catalog as FluentCatalog>::Locale,
-	pub(crate) value: S,
+	pub(crate) value: S::Limited,
 	pub(crate) stamp: SnapshotStamp,
 	source: SharedScope,
 }
@@ -33,12 +33,49 @@ pub(crate) struct LocaleSnapshot<S: FluentScope> {
 pub(crate) struct LocaleSnapshots<S: FluentScope> {
 	pub(crate) ready: Arc<Vec<LocaleSnapshot<S>>>,
 	next: u64,
+	pub(crate) primary: Option<<S::Catalog as FluentCatalog>::Locale>,
+	pub(crate) fallback: Option<<S::Catalog as FluentCatalog>::Locale>,
+	pub(crate) failures: std::collections::BTreeMap<String, (&'static str, crate::ModuleFailure)>,
+}
+
+impl<S: FluentScope> Default for LocaleSnapshots<S> {
+	fn default() -> Self {
+		Self {
+			ready: Arc::default(),
+			next: 0,
+			primary: None,
+			fallback: None,
+			failures: Default::default(),
+		}
+	}
 }
 
 impl<S: FluentScope> LocaleSnapshots<S> {
 	/// Publication identity for the whole table, including removed entries.
 	pub(crate) fn version(&self) -> u64 {
 		self.next
+	}
+
+	pub(crate) fn configure(
+		world: &mut World,
+		primary: <S::Catalog as FluentCatalog>::Locale,
+		fallback: Option<<S::Catalog as FluentCatalog>::Locale>,
+		failures: std::collections::BTreeMap<String, (&'static str, crate::ModuleFailure)>,
+	) {
+		if !world.contains_resource::<Self>() {
+			world.insert_resource(Self::default());
+		}
+		let mut table = world.resource_mut::<Self>();
+
+		if table.primary != Some(primary)
+			|| table.fallback != fallback
+			|| table.failures != failures
+		{
+			table.primary = Some(primary);
+			table.fallback = fallback;
+			table.failures = failures;
+			table.next = table.next.wrapping_add(1).max(1);
+		}
 	}
 
 	pub(crate) fn publish(
@@ -63,10 +100,7 @@ impl<S: FluentScope> LocaleSnapshots<S> {
 		}
 
 		if !world.contains_resource::<Self>() {
-			world.insert_resource(Self {
-				ready: Arc::new(Vec::new()),
-				next: 0,
-			});
+			world.insert_resource(Self::default());
 		}
 
 		let mut table = world.resource_mut::<Self>();
@@ -80,9 +114,14 @@ impl<S: FluentScope> LocaleSnapshots<S> {
 			rows.push(LocaleSnapshot {
 				locale,
 				value: value
-					.downcast_ref::<S>()
-					.expect("typed scope snapshot")
-					.clone(),
+					.downcast_ref::<S::Limited>()
+					.cloned()
+					.unwrap_or_else(|| {
+						value
+							.downcast_ref::<S>()
+							.expect("typed scope snapshot")
+							.limit()
+					}),
 				stamp,
 				source: value.clone(),
 			});

@@ -288,6 +288,15 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 		let active = self.locale();
 		let prepared = self.prepared_locale();
 
+		let explicit: BTreeSet<_> = self
+			.requested
+			.values()
+			.copied()
+			.chain(self.leases.paths())
+			.flatten()
+			.copied()
+			.collect();
+
 		for slot in &mut self.fixed {
 			let following = slot.locale == active || prepared == Some(slot.locale);
 			let next = if following && !slot.fixed.is_empty() {
@@ -303,6 +312,42 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 			} else {
 				slot.fixed.clone()
 			};
+
+			if C::SEPARATE_VIEW {
+				let mut full: BTreeSet<_> = slot
+					.requested
+					.values()
+					.copied()
+					.chain(slot.leases.paths())
+					.flatten()
+					.copied()
+					.collect();
+				let mut view: BTreeSet<_> = slot.automatic.iter().copied().collect();
+
+				if following {
+					full.extend(self.following_resources.iter().chain(&explicit).copied());
+					view.extend(self.following_views.iter().copied());
+				}
+
+				let (store, dirty) = if slot.locale == active {
+					(&mut self.store, &mut self.requests_changed)
+				} else if let Some(target) = self
+					.preparation
+					.as_mut()
+					.filter(|t| t.locale() == slot.locale)
+				{
+					(&mut target.store, &mut target.requests_changed)
+				} else if let Some(data) = slot.data.as_mut() {
+					(&mut data.store, &mut data.requests_changed)
+				} else {
+					continue;
+				};
+
+				if store.view_demand != view || store.full_demand != full {
+					store.set_progress_demand(full, view);
+					*dirty = true;
+				}
+			}
 
 			if slot.desired == next {
 				continue;

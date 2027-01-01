@@ -65,7 +65,7 @@ fn app() -> (App, Attempts, Entity) {
 		.world_mut()
 		.spawn((
 			Text::default(),
-			Localized::<Text, TestCatalog>::new(|catalog| catalog.0.clone()),
+			Localized::<Text, TestCatalog>::new(|catalog| Ok(catalog.0.clone())),
 		))
 		.id();
 	(app, attempts, label)
@@ -275,7 +275,7 @@ fn failed_target_is_observable_retains_text_and_manual_load_retries_it() {
 		.world_mut()
 		.spawn((
 			Text::default(),
-			Localized::<Text, TestCatalog>::new(|catalog| catalog.0.clone()),
+			Localized::<Text, TestCatalog>::new(|catalog| Ok(catalog.0.clone())),
 		))
 		.id();
 	pump(&mut app, |world| world.contains_resource::<TestCatalog>());
@@ -365,7 +365,7 @@ fn repeating_initial_selection_retries_failed_active_leaves_without_a_manual_pin
 		.world_mut()
 		.spawn((
 			Text::default(),
-			Localized::<Text, TestCatalog>::new(|catalog| catalog.0.clone()),
+			Localized::<Text, TestCatalog>::new(|catalog| Ok(catalog.0.clone())),
 		))
 		.id();
 	app.world_mut()

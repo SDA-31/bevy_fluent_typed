@@ -21,7 +21,7 @@ fn app() -> (App, Arc<AtomicUsize>) {
 }
 
 fn binding() -> Localized<Text, TestCatalog> {
-	Localized::<Text, TestCatalog>::new(|catalog| catalog.0.clone())
+	Localized::<Text, TestCatalog>::new(|catalog| Ok(catalog.0.clone()))
 }
 
 #[test]
@@ -57,7 +57,7 @@ fn inserted_bindings_share_demand_and_last_removal_releases_data() {
 		.world_mut()
 		.spawn((
 			Text2d::default(),
-			Localized::<Text2d, TestCatalog>::new(|catalog| catalog.0.clone()),
+			Localized::<Text2d, TestCatalog>::new(|catalog| Ok(catalog.0.clone())),
 		))
 		.id();
 	pump(&mut app, |world| world.contains_resource::<TestCatalog>());
@@ -251,6 +251,20 @@ struct Unregistered;
 
 impl FluentScope for Unregistered {
 	type Catalog = TestCatalog;
+	type Limited = Self;
+	type Checked<'a> = &'a Self;
+
+	fn checked(&self) -> &Self {
+		self
+	}
+
+	fn checked_limited(value: &Self) -> &Self {
+		value
+	}
+
+	fn limit(&self) -> Self {
+		self.clone()
+	}
 
 	fn module_paths() -> &'static [&'static str] {
 		TestCatalog::module_paths()
@@ -268,7 +282,7 @@ fn unregistered_binding_scopes_and_cancelled_prepublication_bindings_do_not_load
 	app.world_mut().despawn(cancelled);
 	app.world_mut().spawn((
 		Text::default(),
-		Localized::<Text, Unregistered>::new(|_| String::new()),
+		Localized::<Text, Unregistered>::new(|_| Ok(String::new())),
 	));
 	app.update();
 	assert_eq!(reads.load(Ordering::Relaxed), 0);

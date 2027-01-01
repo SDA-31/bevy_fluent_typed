@@ -14,6 +14,7 @@ use std::{
 /// Release and Drop are idempotent; a shared dirty flag invalidates provider unions.
 pub(crate) struct Consumer {
 	root: TypeId,
+	view: bool,
 	locale: Option<Arc<str>>,
 	selected: Option<Box<dyn Any + Send + Sync>>,
 	paths: &'static [&'static str],
@@ -89,6 +90,7 @@ pub(crate) fn acquire<S: FluentScope>(world: &mut World) -> Arc<Consumer> {
 	let mut demands = world.resource_mut::<Demands>();
 	let consumer = Arc::new(Consumer {
 		root: TypeId::of::<S::Catalog>(),
+		view: false,
 		locale: None,
 		selected: None,
 		paths: S::module_paths(),
@@ -120,6 +122,7 @@ pub(crate) fn acquire_binding<S: FluentScope>(
 	let mut demands = world.resource_mut::<Demands>();
 	let consumer = Arc::new(Consumer {
 		root: TypeId::of::<S::Catalog>(),
+		view: S::SEPARATE_VIEW,
 		locale: tag,
 		selected: locale.map(|value| Box::new(value) as Box<dyn Any + Send + Sync>),
 		paths: S::module_paths(),
@@ -162,6 +165,8 @@ pub(crate) fn synchronize<C: FluentCatalog, M: LoadingMode>(world: &mut World) {
 	// index in the build-time list and does not require a global registry.
 	let demands = world.resource::<Demands>();
 	let mut fixed = std::collections::BTreeMap::new();
+	let mut resources = BTreeSet::new();
+	let mut views = BTreeSet::new();
 
 	for owner in demands.consumers.iter().filter_map(Weak::upgrade) {
 		if owner.root != TypeId::of::<C>() || !owner.active.load(Ordering::Acquire) {
@@ -169,6 +174,11 @@ pub(crate) fn synchronize<C: FluentCatalog, M: LoadingMode>(world: &mut World) {
 		}
 
 		let Some(tag) = owner.locale.as_ref() else {
+			if owner.view {
+				views.extend(owner.paths.iter().copied());
+			} else {
+				resources.extend(owner.paths.iter().copied());
+			}
 			continue;
 		};
 		let Some(locale) = owner
@@ -185,6 +195,12 @@ pub(crate) fn synchronize<C: FluentCatalog, M: LoadingMode>(world: &mut World) {
 	}
 
 	let mut localization = world.resource_mut::<Localization<C, M>>();
+	if localization.following_views != views || localization.following_resources != resources {
+		localization.following_views = views;
+		localization.following_resources = resources;
+		localization.requests_changed = true;
+		localization.fixed_dirty = true;
+	}
 	localization.set_automatic(paths, revision);
 	localization.set_fixed_automatic(fixed.into_values());
 }

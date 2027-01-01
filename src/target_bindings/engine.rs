@@ -72,7 +72,7 @@ pub(super) fn unregister<S: FluentScope, T: LocalizationTarget>(world: &mut Worl
 struct Refresh<'a, S: FluentScope> {
 	snapshots: &'a Option<Arc<Vec<LocaleSnapshot<S>>>>,
 	stamp: Option<SnapshotStamp>,
-	catalog: &'a Option<S>,
+	catalog: &'a Option<S::Limited>,
 	changed: bool,
 	sources_changed: bool,
 	previous: u64,
@@ -104,7 +104,7 @@ impl<S: FluentScope> Refresh<'_, S> {
 	fn selected<T: LocalizationTarget>(
 		&self,
 		binding: &Localized<T, S>,
-	) -> Option<(&S, SnapshotStamp)> {
+	) -> Option<(&S::Limited, SnapshotStamp)> {
 		match binding.locale {
 			None => self.catalog.as_ref().zip(self.stamp),
 			Some(locale) => self
@@ -165,7 +165,14 @@ fn update<S: FluentScope, T: LocalizationTarget, const CACHE: bool>(
 	let invalidated = frame.binding_changed(binding, state)
 		|| frame.sources_changed && state.snapshot != snapshot;
 	state.pending |= invalidated;
-	let render = || selected.map_or_else(String::new, |(scope, _)| binding.message.render(scope));
+	let render = || {
+		selected.map_or_else(String::new, |(scope, _)| {
+			binding
+				.message
+				.render_view(&crate::View::from_limited(scope))
+				.unwrap_or_else(|_| binding.placeholder.clone())
+		})
+	};
 
 	let fresh = (CACHE && (invalidated || state.text.is_none())).then(render);
 
@@ -262,14 +269,24 @@ fn refresh_bindings<S: FluentScope, T: LocalizationTarget, const CACHE: bool>(
 		let sources_changed = versions.active != stamp || versions.fixed != fixed;
 		versions.active = stamp;
 		versions.fixed = fixed;
+		let primary = snapshots.as_ref().and_then(|table| table.primary);
 		let snapshots = snapshots.map(|table| table.ready.clone());
-		(
-			resource.as_deref().cloned(),
-			changed,
-			snapshots,
-			sources_changed,
-			stamp,
-		)
+		if S::SEPARATE_VIEW {
+			let selected = snapshots
+				.as_ref()
+				.and_then(|rows| rows.iter().find(|s| Some(s.locale) == primary));
+			let stamp = selected.map(|row| row.stamp);
+			let catalog = selected.map(|row| row.value.clone());
+			(catalog, sources_changed, snapshots, sources_changed, stamp)
+		} else {
+			(
+				resource.as_deref().map(S::limit),
+				changed,
+				snapshots,
+				sources_changed,
+				stamp,
+			)
+		}
 	};
 
 	let mut bindings = params.p1();

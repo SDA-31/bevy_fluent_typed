@@ -156,7 +156,7 @@ fn targets_without_default_work_with_all_constructors_under_both_cache_policies(
 		let observed = Arc::clone(&calls);
 		let message = Msg::<Catalog>::new(move |catalog| {
 			observed.fetch_add(1, Ordering::Relaxed);
-			catalog.0.clone()
+			Ok(catalog.0.clone())
 		});
 		let binding = Localized::<Caption, _>::from(message.clone());
 		let converted = message.into();
@@ -164,7 +164,7 @@ fn targets_without_default_work_with_all_constructors_under_both_cache_policies(
 		let observed = Arc::clone(&calls);
 		let constructed = Localized::<Caption, Catalog>::new(move |catalog| {
 			observed.fetch_add(1, Ordering::Relaxed);
-			catalog.0.clone()
+			Ok(catalog.0.clone())
 		});
 		let owners = [binding, cloned, constructed, converted].map(|binding| {
 			world
@@ -217,7 +217,7 @@ fn rejected_bindings_do_not_load_catalogs_or_break_later_valid_instances() {
 			app.add_plugins(plugin);
 			let rejected = app
 				.world_mut()
-				.spawn(Localized::<Caption, TestCatalog>::new(|c| c.0.clone()))
+				.spawn(Localized::<Caption, TestCatalog>::new(|c| Ok(c.0.clone())))
 				.id();
 			app.update();
 			assert!(
@@ -228,7 +228,7 @@ fn rejected_bindings_do_not_load_catalogs_or_break_later_valid_instances() {
 		} else {
 			let rejected = app
 				.world_mut()
-				.spawn(Localized::<Caption, TestCatalog>::new(|c| c.0.clone()))
+				.spawn(Localized::<Caption, TestCatalog>::new(|c| Ok(c.0.clone())))
 				.id();
 			app.world_mut().flush();
 			assert!(
@@ -254,7 +254,7 @@ fn rejected_bindings_do_not_load_catalogs_or_break_later_valid_instances() {
 					text: String::new(),
 					size: 32,
 				},
-				Localized::<Caption, TestCatalog>::new(|catalog| catalog.0.clone()),
+				Localized::<Caption, TestCatalog>::new(|catalog| Ok(catalog.0.clone())),
 			))
 			.id();
 		pump(&mut app, |world| {
@@ -281,7 +281,7 @@ fn removed_custom_targets_wait_until_reinserted_but_new_lifetimes_require_a_targ
 	app.add_plugins(MinimalPlugins);
 	let world = app.world_mut();
 	world.insert_resource(Catalog("first".into()));
-	let binding = Localized::<Caption, Catalog>::new(|catalog| catalog.0.clone());
+	let binding = Localized::<Caption, Catalog>::new(|catalog| Ok(catalog.0.clone()));
 	let owner = world
 		.spawn((
 			Caption {
@@ -334,7 +334,7 @@ fn target_first_and_binding_first_bundles_preserve_supplied_components() {
 	let mut app = App::new();
 	app.add_plugins(MinimalPlugins);
 	let world = app.world_mut();
-	let binding = Localized::<Text, Catalog>::new(|catalog| catalog.0.clone());
+	let binding = Localized::<Text, Catalog>::new(|catalog| Ok(catalog.0.clone()));
 	let first = world.spawn((Text::new("first"), binding.clone())).id();
 	let second = world.spawn((binding, Text::new("second"))).id();
 	world.flush();

@@ -106,9 +106,9 @@ fn app(policy: CachePolicy) -> App {
 
 fn message(calls: &Arc<AtomicUsize>) -> Msg<Catalog> {
 	let calls = calls.clone();
-	Msg::new(move |catalog: &Catalog| {
+	Msg::new(move |catalog: &crate::View<'_, Catalog>| {
 		calls.fetch_add(1, Ordering::Relaxed);
-		catalog.0.clone()
+		Ok(catalog.0.clone())
 	})
 }
 
@@ -191,7 +191,9 @@ fn typed_pairs_use_native_filters_and_lazy_message_reads() {
 
 			world
 				.entity_mut(owners[0])
-				.insert(Localized::<Paired, Catalog>::new(|_| "replacement".into()));
+				.insert(Localized::<Paired, Catalog>::new(|_| {
+					Ok("replacement".into())
+				}));
 			refresh::<Paired>(world);
 			assert_eq!(world.get::<Mirror>(owners[0]).unwrap().0, "replacement");
 			world.entity_mut(owners[0]).remove::<Mirror>();
@@ -346,7 +348,7 @@ fn typed_data_can_borrow_the_scope_resource_entity_after_snapshotting() {
 			.unwrap();
 		world.entity_mut(owner).insert((
 			ResourceTarget::default(),
-			Localized::<ResourceTarget, Catalog>::new(|catalog| catalog.0.clone()),
+			Localized::<ResourceTarget, Catalog>::new(|catalog| Ok(catalog.0.clone())),
 		));
 		refresh::<ResourceTarget>(world);
 		assert_eq!(world.get::<ResourceTarget>(owner).unwrap().0, "ready");
@@ -456,7 +458,7 @@ impl LocalizationTarget for DeferredTarget {
 					Invalidate::Message => {
 						world
 							.entity_mut(other)
-							.insert(Localized::<Self, Catalog>::new(|_| "new".into()));
+							.insert(Localized::<Self, Catalog>::new(|_| Ok("new".into())));
 					}
 					Invalidate::Despawn => {
 						world.despawn(other);
@@ -481,7 +483,7 @@ fn deferred_batches_recheck_filters_identity_and_despawns_after_prior_callbacks(
 			world.spawn_batch((0..3).map(|_| {
 				(
 					DeferredTarget::default(),
-					Localized::<DeferredTarget, Catalog>::new(|c| c.0.clone()),
+					Localized::<DeferredTarget, Catalog>::new(|c| Ok(c.0.clone())),
 				)
 			}));
 			refresh::<DeferredTarget>(world);

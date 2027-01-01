@@ -137,7 +137,7 @@ fn semantic_bindings_added_in_post_layout_use_the_ready_catalog_in_the_same_fram
 
 			commands.spawn((
 				SemanticCaption::default(),
-				Localized::<SemanticCaption, TestCatalog>::new(|c| c.0.clone()),
+				Localized::<SemanticCaption, TestCatalog>::new(|c| Ok(c.0.clone())),
 			));
 			*spawned = true;
 		})
@@ -186,7 +186,7 @@ fn plugin() -> LocalizationPlugin<TestCatalog> {
 }
 
 fn binding() -> Localized<Caption, TestCatalog> {
-	Localized::<Caption, TestCatalog>::new(|catalog| catalog.0.clone())
+	Localized::<Caption, TestCatalog>::new(|catalog| Ok(catalog.0.clone()))
 }
 
 #[test]
@@ -196,7 +196,7 @@ fn custom_bindings_share_messages_and_adopt_targets_in_either_provider_order() {
 		let observed = calls.clone();
 		let message = Msg::<TestCatalog>::new(move |catalog| {
 			observed.fetch_add(1, Ordering::Relaxed);
-			catalog.0.clone()
+			Ok(catalog.0.clone())
 		});
 		let mut app = App::new();
 		app.add_plugins(MinimalPlugins);
@@ -260,7 +260,7 @@ fn custom_bindings_share_messages_and_adopt_targets_in_either_provider_order() {
 fn unbound_custom_targets_and_messages_do_not_request_a_catalog() {
 	let mut app = App::new();
 	app.add_plugins((MinimalPlugins, plugin()));
-	let _message = Msg::<TestCatalog>::new(|c| c.0.clone());
+	let _message = Msg::<TestCatalog>::new(|c| Ok(c.0.clone()));
 	let target = app
 		.world_mut()
 		.spawn(HookedCaption {
@@ -303,7 +303,7 @@ fn disabled_native_and_custom_bindings_keep_demand_and_resume_together() {
 			Caption::default(),
 			binding(),
 			Text::default(),
-			Localized::<Text, TestCatalog>::new(|c| c.0.clone()),
+			Localized::<Text, TestCatalog>::new(|c| Ok(c.0.clone())),
 		))
 		.id();
 	pump(&mut app, |world| {
@@ -352,7 +352,7 @@ fn initially_disabled_bindings_acquire_demand_before_being_enabled() {
 					Caption::default(),
 					binding(),
 					Text::default(),
-					Localized::<Text, TestCatalog>::new(|catalog| catalog.0.clone()),
+					Localized::<Text, TestCatalog>::new(|catalog| Ok(catalog.0.clone())),
 				))
 				.id();
 
@@ -392,7 +392,7 @@ fn disabled_binding_selection_releases_the_old_language_and_retains_the_new_one(
 		let mut app = App::new();
 		app.add_plugins((MinimalPlugins, plugin()));
 		app.world_mut().register_disabling_component::<Dormant>();
-		let message = Msg::<TestCatalog>::new(|catalog| catalog.0.clone());
+		let message = Msg::<TestCatalog>::new(|catalog| Ok(catalog.0.clone()));
 		let owner = app
 			.world_mut()
 			.spawn((
@@ -444,7 +444,7 @@ fn binding_ownership_works_without_the_default_query_filter_resource() {
 		.world_mut()
 		.spawn((
 			Text::default(),
-			Localized::<Text, TestCatalog>::new(|catalog| catalog.0.clone()),
+			Localized::<Text, TestCatalog>::new(|catalog| Ok(catalog.0.clone())),
 		))
 		.id();
 	pump(&mut app, |world| {
@@ -464,7 +464,7 @@ fn custom_and_native_bindings_release_their_scope_only_after_the_last_owner() {
 		.world_mut()
 		.spawn((
 			Text::default(),
-			Localized::<Text, TestCatalog>::new(|c| c.0.clone()),
+			Localized::<Text, TestCatalog>::new(|c| Ok(c.0.clone())),
 		))
 		.id();
 	pump(&mut app, |world| {
@@ -503,7 +503,7 @@ fn pre_plugin_companion_adoption_cancellation_and_replacement_are_balanced() {
 	app.world_mut()
 		.entity_mut(retained)
 		.insert(Localized::<Caption, TestCatalog>::new(|c| {
-			format!("{}!", c.0)
+			Ok(format!("{}!", c.0))
 		}));
 	app.update();
 	assert_eq!(app.world().get::<Caption>(retained).unwrap().0, "Japanese!");
@@ -526,7 +526,7 @@ fn generic_targets_format_only_on_input_changes_and_repair_readded_targets() {
 			Caption::default(),
 			Localized::<Caption, TestCatalog>::new(move |c| {
 				observed.fetch_add(1, Ordering::Relaxed);
-				c.0.clone()
+				Ok(c.0.clone())
 			}),
 		))
 		.id();
@@ -583,7 +583,7 @@ fn custom_target_hooks_survive_binding_replacement_and_cached_repairs() {
 			HookedCaption::default(),
 			Localized::<HookedCaption, TestCatalog>::new(move |c| {
 				observed.fetch_add(1, Ordering::Relaxed);
-				c.0.clone()
+				Ok(c.0.clone())
 			}),
 		))
 		.id();
@@ -625,7 +625,7 @@ fn custom_target_hooks_survive_binding_replacement_and_cached_repairs() {
 	app.world_mut()
 		.entity_mut(target)
 		.insert(Localized::<HookedCaption, TestCatalog>::new(|c| {
-			format!("{}!", c.0)
+			Ok(format!("{}!", c.0))
 		}));
 	app.update();
 	assert_eq!(
@@ -670,7 +670,7 @@ fn pending_custom_consumers_cancel_on_last_removal_and_failed_switches_keep_acti
 		.world_mut()
 		.spawn((
 			HookedCaption::default(),
-			Localized::<HookedCaption, TestCatalog>::new(|c| c.0.clone()),
+			Localized::<HookedCaption, TestCatalog>::new(|c| Ok(c.0.clone())),
 		))
 		.id();
 	pump(&mut app, |_| reads.load(Ordering::Relaxed) == 1);
@@ -701,7 +701,7 @@ fn pending_custom_consumers_cancel_on_last_removal_and_failed_switches_keep_acti
 		.world_mut()
 		.spawn((
 			HookedCaption::default(),
-			Localized::<HookedCaption, TestCatalog>::new(|c| c.0.clone()),
+			Localized::<HookedCaption, TestCatalog>::new(|c| Ok(c.0.clone())),
 		))
 		.id();
 	pump(&mut app, |world| {
@@ -772,7 +772,7 @@ fn semantic_binding_leaves_other_native_ui_producers_in_control_of_their_nodes()
 			.spawn((
 				ImageNode::default(),
 				AccessibleLabel::default(),
-				Localized::<AccessibleLabel, TestCatalog>::new(|c| c.0.clone()),
+				Localized::<AccessibleLabel, TestCatalog>::new(|c| Ok(c.0.clone())),
 			))
 			.id();
 		pump(&mut app, |world| {
@@ -818,7 +818,7 @@ fn manual_targets_clear_without_loading_and_follow_explicit_requests() {
 			HookedCaption {
 				text: "stale".into(),
 			},
-			Localized::<HookedCaption, TestCatalog>::new(|c| c.0.clone()),
+			Localized::<HookedCaption, TestCatalog>::new(|c| Ok(c.0.clone())),
 		))
 		.id();
 	app.update();
@@ -876,7 +876,7 @@ fn accessibility_bindings_do_not_repair_names_written_by_other_node_owners() {
 				AccessibleLabel::default(),
 				Localized::<AccessibleLabel, TestCatalog>::new(move |c| {
 					observed.fetch_add(1, Ordering::Relaxed);
-					c.0.clone()
+					Ok(c.0.clone())
 				}),
 			))
 			.id();

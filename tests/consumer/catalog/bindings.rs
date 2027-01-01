@@ -3,8 +3,22 @@ use crate::{EMBEDDED, Locale, Translations, texts::Catalog};
 use localization_runtime::bevy::prelude::{
 	App, AssetPlugin, Color, MinimalPlugins, Text, Text2d, TextColor, Transform, Visibility, World,
 };
-use localization_runtime::{CachePolicy, Localization, LocalizationPlugin, Localized, Msg};
+use localization_runtime::{
+	CachePolicy, Localization, LocalizationPlugin, Localized, ModuleStatus, Msg, View,
+};
 use std::time::{Duration, Instant};
+
+#[test]
+fn a_group_without_its_own_parser_cannot_filter_a_fallback_loader() {
+	let source = |_, _| async { Ok::<_, String>(Vec::<u8>::new()) };
+	let result = LocalizationPlugin::<Translations>::from_loader(source)
+		.with_fallback_loader_for::<crate::texts::Presentation>(source);
+
+	assert!(matches!(
+		result,
+		Err(localization_runtime::LoaderRegistrationError::NoParser { .. })
+	));
+}
 
 #[test]
 fn one_message_follows_language_changes_in_world_and_reopened_ui() {
@@ -76,10 +90,19 @@ fn one_message_follows_language_changes_in_world_and_reopened_ui() {
 		wait(&mut app, |world| {
 			world.get::<Text>(reopened).unwrap().0 == "Product catalog"
 		});
-		assert!(app.world().contains_resource::<Catalog>());
+		assert_eq!(binding_status(app.world()), ModuleStatus::Ready);
+		assert!(!app.world().contains_resource::<Catalog>());
 		app.world_mut().despawn(reopened);
-		wait(&mut app, |world| !world.contains_resource::<Catalog>());
+		wait(&mut app, |world| {
+			binding_status(world) == ModuleStatus::Unloaded
+		});
 	}
+}
+
+fn binding_status(world: &World) -> ModuleStatus {
+	world
+		.resource::<Localization<Translations>>()
+		.status::<View<Catalog>>()
 }
 
 fn set_locale(app: &mut App, locale: Locale) {

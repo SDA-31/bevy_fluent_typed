@@ -1,7 +1,8 @@
 //! One dispatcher per provider, with independent cached scope resources.
 use super::{
-	LoadingProgress, inspect,
+	LoadingProgress,
 	registration::Requests,
+	snapshot::aggregate,
 	version::{Stamp, Version},
 };
 use crate::bevy::prelude::*;
@@ -29,11 +30,11 @@ fn snapshot<C: FluentCatalog, M: LoadingMode>(
 			&target.store
 		};
 
-		inspect(store, selected.unwrap_or(&state.desired).iter().copied())
+		aggregate(store, selected.unwrap_or(&target.desired))
 	});
 
 	Snapshot {
-		active: inspect(&state.store, paths.iter().copied()),
+		active: aggregate(&state.store, paths),
 		preparation,
 		status: status.clone(),
 		stamp: Stamp::new(&Version::new(state)),

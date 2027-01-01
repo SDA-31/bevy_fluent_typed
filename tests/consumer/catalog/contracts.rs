@@ -131,3 +131,104 @@ fn embedded_and_installed_hud_require_only_the_selected_file() {
 	assert!(error.to_string().contains("hud.ftl"), "{error}");
 	assert!(updated.msg_detail("Ada").contains("Capitán"));
 }
+
+#[test]
+fn checked_calls_preserve_typed_arguments_attributes_and_structured_results() {
+	use crate::texts::presentation::{Hud, HudPrompt};
+	use localization_runtime::{FormatError, Msg, View};
+
+	let catalog = super::load(Locale::En);
+	let hud = catalog.presentation().hud();
+	let message = Msg::new(|view: &View<'_, Hud>| view.msg_detail("Ada"));
+	let manual = View::new(hud);
+	assert_eq!(message.render(hud).unwrap(), hud.msg_detail("Ada"));
+	assert_eq!(
+		manual.msg_detail(String::from("Ada")).unwrap(),
+		hud.msg_detail("Ada")
+	);
+
+	let limited = Hud::new_partial(
+		Locale::En,
+		"title = Altitude\ndetail = Pilot\ncaption = { title }\n    .hint = Help\nprompt = Press { $icon } now\n",
+	).unwrap();
+	let partial = View::<Hud>::from_limited(&limited);
+
+	for (view, hint) in [(&manual, "Visible HUD"), (&partial, "Help")] {
+		assert_eq!(view.locale(), Locale::En);
+		assert_eq!(view.msg_caption_hint().unwrap(), hint);
+		let prompt: HudPrompt = view.msg_prompt().unwrap();
+		assert_eq!(prompt.s0, "Press ");
+	}
+
+	assert_eq!(manual.msg_prompt().unwrap(), hud.msg_prompt());
+	assert_eq!(partial.msg_prompt().unwrap().s1, " now");
+	assert_eq!(partial.msg_title().unwrap(), "Altitude");
+	assert!(matches!(
+		message.render_view(&partial),
+		Err(FormatError::Excluded(_))
+	));
+}
+
+#[test]
+fn group_navigation_keeps_checked_calls_on_both_versions() {
+	use crate::texts::{Presentation, presentation::Hud};
+	use localization_runtime::{FluentScope, FormatError, Msg, View};
+
+	let catalog = super::load(Locale::En);
+	let message = Msg::<Translations>::new(|app| {
+		let hud = app.presentation().hud();
+		Ok(format!("{} • {}", hud.msg_title()?, hud.msg_detail("Ada")?))
+	});
+	let hud = catalog.presentation().hud();
+	assert_eq!(
+		message.render(&catalog).unwrap(),
+		format!("{} • {}", hud.msg_title(), hud.msg_detail("Ada"))
+	);
+
+	let complete = catalog.limit();
+	let view = View::<Translations>::from_limited(&complete);
+	assert_eq!(
+		view.presentation().hud().msg_title().unwrap(),
+		hud.msg_title()
+	);
+
+	let limited = Hud::new_partial(Locale::Es, "title = Estado\n").unwrap();
+	let panel = super::load(Locale::Es).presentation().panel().limit();
+	let group = Presentation::__from_partial_parts(Locale::Es, limited, panel).unwrap();
+	let view = View::<Presentation>::from_limited(&group);
+	assert_eq!(view.locale(), Locale::Es);
+	assert_eq!(view.hud().locale(), Locale::Es);
+	let _: View<'_, Hud> = view.hud();
+	assert!(view.panel().msg_detail(2).unwrap().contains('2'));
+	assert_eq!(view.hud().msg_title().unwrap(), "Estado");
+	assert!(matches!(
+		view.hud().msg_caption_hint(),
+		Err(FormatError::Excluded(_))
+	));
+}
+
+#[test]
+fn a_selected_group_keeps_the_locale_of_each_complete_child() {
+	use crate::texts::Presentation;
+	use localization_runtime::View;
+
+	let en = super::load(Locale::En);
+	let es = super::load(Locale::Es);
+	let hud = es.presentation().hud().clone();
+	let panel = en.presentation().panel().clone();
+	assert!(Presentation::__from_parts(Locale::En, hud.clone(), panel.clone()).is_err());
+
+	let selected = Presentation::__from_selected_parts(Locale::En, hud, panel);
+	let view = View::new(&selected);
+	assert_eq!(view.locale(), Locale::En);
+	assert_eq!(view.hud().locale(), Locale::Es);
+	assert_eq!(view.panel().locale(), Locale::En);
+	assert_eq!(
+		view.hud().msg_title().unwrap(),
+		es.presentation().hud().msg_title()
+	);
+	assert_eq!(
+		view.panel().msg_title().unwrap(),
+		en.presentation().panel().msg_title()
+	);
+}

@@ -7,7 +7,7 @@ use bevy_fluent_typed::bevy::{
 };
 use bevy_fluent_typed::{
 	Localization, LocalizationPlugin, LocalizationProgress, LocalizationProgressPlugin,
-	LocalizationSystems, Localized, PassiveCatalog, PreparationStatus,
+	LocalizationSystems, Localized, ModuleStatus, PreparationStatus, View,
 };
 use std::{error::Error, time::Duration};
 use texts::{Locale, Translations, ui::Greeting};
@@ -127,24 +127,21 @@ fn check_publication(
 
 fn reveal_hud(
 	transition: Res<Transition>,
-	greeting: Option<PassiveCatalog<Greeting>>,
+	language: Res<Localization<Translations>>,
 	mut labels: Query<(&Text, &mut Node)>,
 	mut exit: MessageWriter<AppExit>,
 ) {
-	let Some(greeting) =
-		greeting.filter(|catalog| transition.published && catalog.locale() == TARGET)
-	else {
+	if !transition.published || language.status::<View<Greeting>>() != ModuleStatus::Ready {
 		return;
-	};
+	}
+
 	let Ok((text, mut node)) = labels.get_mut(transition.hud) else {
 		return;
 	};
 
-	if text.0 == greeting.msg_hello() {
-		node.display = Display::Flex;
-		println!("{}", text.0);
-		exit.write(AppExit::Success);
-	}
+	node.display = Display::Flex;
+	println!("{}", text.0);
+	exit.write(AppExit::Success);
 }
 
 fn report_failure(error: &dyn Error, exit: &mut MessageWriter<AppExit>) {

@@ -8,9 +8,9 @@ use std::sync::{
 
 fn binding<T: LocalizationTarget>(calls: &Arc<AtomicUsize>) -> Localized<T, TestCatalog> {
 	let calls = calls.clone();
-	Localized::<T, _>::new(move |catalog: &TestCatalog| {
+	Localized::<T, _>::new(move |catalog: &crate::View<'_, TestCatalog>| {
 		calls.fetch_add(1, Ordering::Relaxed);
-		catalog.0.clone()
+		Ok(catalog.0.clone())
 	})
 }
 

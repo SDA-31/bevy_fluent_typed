@@ -14,7 +14,7 @@ fn new_lease_delays_a_queued_commit_and_existing_owners_survive_publication() {
 		.world_mut()
 		.spawn((
 			Text::default(),
-			Localized::<Text, Hud>::new(|hud| hud.0.as_str().to_owned()),
+			Localized::<Text, Hud>::new(|hud| Ok(hud.0.as_str().to_owned())),
 		))
 		.id();
 	pump(&mut app, |_| source.count() == 1);

@@ -100,6 +100,8 @@ mod cache_policy;
 #[cfg(feature = "runtime")]
 mod catalog;
 #[cfg(feature = "runtime")]
+mod commands;
+#[cfg(feature = "runtime")]
 mod compatibility;
 #[cfg(feature = "runtime")]
 mod demand;
@@ -115,6 +117,8 @@ mod loading;
 mod message;
 #[cfg(feature = "runtime")]
 mod mode;
+#[cfg(feature = "runtime")]
+mod observation;
 #[cfg(feature = "runtime")]
 mod passive;
 #[cfg(feature = "runtime")]
@@ -167,6 +171,11 @@ pub use bytes::{LoaderFailure, LoaderRegistrationError, ModuleLoaderFn, partial}
 pub use cache_policy::CachePolicy;
 #[cfg(feature = "runtime")]
 pub use catalog::{FluentCatalog, FluentScope, Module};
+#[cfg(feature = "runtime")]
+#[doc(hidden)]
+pub use commands::CommandSpelling as __CommandSpelling;
+#[cfg(feature = "runtime")]
+pub use commands::{ScopeCommand, ScopeCommands};
 #[cfg(any(feature = "runtime", feature = "build"))]
 #[doc(hidden)]
 pub use fluent_typed_codegen as __fluent_codegen;
@@ -176,6 +185,8 @@ pub use fluent_typed_codegen::{LocalizationManifest, ManifestError, PathOrigin};
 /// Typed configuration failures shared by manifest parsing and host generation.
 #[cfg(any(feature = "runtime", feature = "build"))]
 pub use fluent_typed_codegen::{CatalogConfig, ConfigError, ConfigField, FieldError, PathError};
+#[cfg(feature = "runtime")]
+pub use fluent_typed_codegen::{ExcludedMessage, Exclusion, FormatError, PartialReport};
 #[cfg(feature = "runtime")]
 pub use leases::ModuleLease;
 #[cfg(any(feature = "bevy-0-16", feature = "bevy-0-17"))]
@@ -187,16 +198,18 @@ pub use legacy_systems::{IntoLocalizedSystems, LocalizationAppExt, localized};
 )]
 pub use message::Message;
 #[cfg(feature = "runtime")]
-pub use message::{CatalogUpdate, CatalogUpdateReader, Msg, ReloadCatalogs};
+pub use message::{CatalogUpdate, CatalogUpdateReader, Msg, ReloadCatalogs, UpdateTarget, View};
 #[cfg(feature = "runtime")]
 pub use mode::{Full, Lazy, LoadingMode, Manual};
+#[cfg(feature = "runtime")]
+pub use observation::Observation;
 #[cfg(feature = "runtime")]
 pub use passive::PassiveCatalog;
 #[cfg(feature = "runtime")]
 pub use plugin::{LocalizationAccessibilitySet, LocalizationPlugin, LocalizationSystems};
 #[cfg(feature = "runtime")]
 pub use preparation::{CommitLocaleError, PreparationStatus};
-#[cfg(all(feature = "runtime", feature = "diagnostics"))]
+#[cfg(feature = "runtime")]
 pub use progress::ModuleDiagnostic;
 #[cfg(feature = "runtime")]
 pub use progress::{LoadingProgress, LocalizationProgress, LocalizationProgressPlugin};
@@ -212,8 +225,9 @@ pub use state::{LocaleAccess, LocaleAccessMut, Localization};
 pub use status::{ByteSourceError, ModuleError, ModuleFailure, ModuleFailureStage, ModuleStatus};
 #[cfg(feature = "runtime")]
 pub use target_bindings::{
-	LocalizationTarget, LocalizationUpdate, Localized, TargetItem, TargetReadItem,
-	TargetUpdatePhase, UpdateResult,
+	BindingFailed, BindingFailedReader, BindingFailure, BindingGroup, BindingStatus,
+	BindingSummary, LocalizationTarget, LocalizationUpdate, Localized, TargetItem, TargetReadItem,
+	TargetUpdatePhase, UpdateResult, binding_summary,
 };
 
 /// Compatible upstream runtime used by generated accessors; no separate dependency needed.
