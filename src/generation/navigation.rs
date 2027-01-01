@@ -26,7 +26,8 @@ pub(super) fn implementation(scopes: &[Scope]) -> Item {
 			/// Borrowed schema navigation; data remains owned by the controller.
 			#[derive(Clone, Copy)]
 			pub struct #name<'a> {
-				pub(super) modules: &'a super::__fluent_runtime::ModuleStore<super::Translations>,
+				pub(super) modules: ::std::option::Option<&'a super::__fluent_runtime::ModuleStore<super::Translations>>,
+				pub(super) locale: super::Locale,
 			}
 		});
 		items.push(parse_quote! { impl<'a> #name<'a> { #(#methods)* } });
@@ -41,12 +42,19 @@ pub(super) fn implementation(scopes: &[Scope]) -> Item {
 fn accessor(index: usize, scope: &Scope) -> ImplItemFn {
 	let accessor = scope.accessors.last().unwrap();
 
-	if scope.module_path.is_some() {
+	if let Some(path) = &scope.module_path {
 		let ty = &scope.type_path;
 		return parse_quote! {
 			/// Borrow this leaf if ready for the selected locale; never starts I/O.
 			pub fn #accessor(self) -> ::std::result::Result<&'a super::#ty, super::__fluent_runtime::ModuleError> {
-				self.modules.get::<super::#ty>()
+				let ::std::option::Option::Some(modules) = self.modules else {
+					return ::std::result::Result::Err(super::__fluent_runtime::ModuleError {
+						path: #path,
+						locale: self.locale.as_ref().to_owned(),
+						status: super::__fluent_runtime::ModuleStatus::Unloaded,
+					});
+				};
+				modules.get::<super::#ty>()
 			}
 		};
 	}
@@ -54,6 +62,6 @@ fn accessor(index: usize, scope: &Scope) -> ImplItemFn {
 	let name: Ident = fluent_typed_codegen::syn::parse_str(&format!("Scope{index}")).unwrap();
 	parse_quote! {
 		/// Navigate the schema even when this group's data is incomplete.
-		pub fn #accessor(self) -> #name<'a> { #name { modules: self.modules } }
+		pub fn #accessor(self) -> #name<'a> { #name { modules: self.modules, locale: self.locale } }
 	}
 }

@@ -69,7 +69,14 @@ pub(super) fn implementation(scopes: &[Scope]) -> Item {
 			}
 
 			fn view(modules: &__fluent_runtime::ModuleStore<Self>) -> Self::Modules<'_> {
-				__bevy_views::Scope0 { modules }
+				__bevy_views::Scope0 { modules: Some(modules), locale: modules.locale() }
+			}
+
+			fn external_view<'a>(locale: Locale) -> ::std::option::Option<Self::Modules<'a>> {
+				matches!(locale, Locale::Custom(_)).then_some(__bevy_views::Scope0 {
+					modules: ::std::option::Option::None,
+					locale,
+				})
 			}
 		}
 	}

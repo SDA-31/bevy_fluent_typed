@@ -77,6 +77,7 @@ fn show_widgets(world: &World, mut commands: Commands, mut step: Local<Step>) {
 			println!("languages: {}", names.join(" | "));
 
 			match greeting.locale() {
+				Locale::Custom(_) => unreachable!("this example cycles through bundled languages"),
 				Locale::En => select(&mut commands, Locale::Es),
 				Locale::Es => select(&mut commands, Locale::Ru),
 				Locale::Ru => {

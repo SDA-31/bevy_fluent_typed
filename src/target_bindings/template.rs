@@ -27,7 +27,7 @@ impl<T: LocalizationTarget, S: FluentScope> LocalizedTemplate<T, S> {
 	#[must_use = "use the returned template to apply this locale"]
 	pub fn with_locale(mut self, locale: <S::Catalog as crate::FluentCatalog>::Locale) -> Self {
 		assert!(
-			<S::Catalog as crate::FluentCatalog>::locales().contains(&locale),
+			<S::Catalog as crate::FluentCatalog>::accepts_locale(locale),
 			"locale must belong to the provider"
 		);
 		self.locale = Some(locale);

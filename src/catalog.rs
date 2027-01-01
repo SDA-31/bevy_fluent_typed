@@ -87,8 +87,20 @@ pub trait FluentCatalog: FluentScope<Catalog = Self> {
 	where
 		Self: 'a;
 
-	/// All known locales in a stable nonempty order.
+	/// Languages included at build time, in stable order.
 	fn locales() -> &'static [Self::Locale];
+
+	/// Create an empty navigation view for a supported external locale.
+	/// The default restricts handwritten providers to their declared languages.
+	/// This hook must never perform I/O or retain a scope.
+	fn external_view<'a>(_locale: Self::Locale) -> Option<Self::Modules<'a>> {
+		None
+	}
+
+	/// Whether this provider can represent a locale, independently of installed files.
+	fn accepts_locale(locale: Self::Locale) -> bool {
+		Self::locales().contains(&locale) || Self::external_view(locale).is_some()
+	}
 
 	/// Startup language, present in `locales`.
 	fn default_locale() -> Self::Locale;

@@ -84,7 +84,7 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 	/// Panics if the locale is not declared by the provider.
 	pub fn prepare_locale(&mut self, locale: C::Locale) {
 		assert!(
-			C::locales().contains(&locale),
+			C::accepts_locale(locale),
 			"locale must belong to the provider"
 		);
 

@@ -70,6 +70,7 @@ pub(super) fn update(
 			println!("item/{}: {} | {}", items.locale(), caption.0, title.0);
 
 			match items.locale() {
+				Locale::Custom(_) => unreachable!("this example cycles through bundled languages"),
 				Locale::En => language.set_locale(Locale::Ru),
 				Locale::Ru => {
 					commands.entity(inventory.row).despawn();

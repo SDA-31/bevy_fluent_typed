@@ -157,12 +157,13 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 				super::locales::LocaleSlot::new(selected, data)
 			})
 			.collect();
+		state.ensure_locale(locale);
 		state
 	}
 
 	pub(crate) fn empty(locale: C::Locale) -> Self {
 		assert!(
-			C::locales().contains(&locale),
+			C::accepts_locale(locale),
 			"locale must belong to the provider"
 		);
 		let mut requested = HashMap::new();
@@ -224,7 +225,7 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 	/// Panics if the locale is not declared by the provider.
 	pub fn set_locale(&mut self, locale: C::Locale) {
 		assert!(
-			C::locales().contains(&locale),
+			C::accepts_locale(locale),
 			"locale must belong to the provider"
 		);
 

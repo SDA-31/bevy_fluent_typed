@@ -2,7 +2,7 @@
 use crate::bevy::{ecs as bevy_ecs, prelude::*};
 use crate::{FluentCatalog, FluentScope, LoadingMode, Localization};
 use std::{
-	any::TypeId,
+	any::{Any, TypeId},
 	collections::{BTreeSet, HashMap},
 	sync::{
 		Arc, Weak,
@@ -14,19 +14,17 @@ use std::{
 /// Release and Drop are idempotent; a shared dirty flag invalidates provider unions.
 pub(crate) struct Consumer {
 	root: TypeId,
-	locale: Option<usize>,
+	locale: Option<Arc<str>>,
+	selected: Option<Box<dyn Any + Send + Sync>>,
 	paths: &'static [&'static str],
 	active: AtomicBool,
 	dirty: Arc<AtomicBool>,
 }
 
 impl Consumer {
-	/// Compare a binding's selection with the token's compiled catalog locale.
+	/// Compare a binding's selection with the token's normalized locale tag.
 	pub(crate) fn matches_locale<C: FluentCatalog>(&self, locale: Option<C::Locale>) -> bool {
-		match self.locale {
-			Some(index) => locale.is_some_and(|locale| C::locales().get(index) == Some(&locale)),
-			None => locale.is_none(),
-		}
+		self.locale.as_deref() == locale.as_ref().map(AsRef::as_ref)
 	}
 
 	pub(crate) fn release(&self) {
@@ -42,14 +40,16 @@ impl Drop for Consumer {
 	}
 }
 
+type Selection = (TypeId, Option<Arc<str>>);
+
 /// World-owned weak registry of active consumer tokens.
 /// Cached per-provider leaf unions rebuild only after ownership changes, without
 /// extending system or entity lifetimes.
 #[derive(Resource, Default)]
 struct Demands {
 	consumers: Vec<Weak<Consumer>>,
-	paths: HashMap<(TypeId, Option<usize>), Arc<BTreeSet<&'static str>>>,
-	bindings: HashMap<(TypeId, Option<usize>), Weak<Consumer>>,
+	paths: HashMap<Selection, Arc<BTreeSet<&'static str>>>,
+	bindings: HashMap<Selection, Weak<Consumer>>,
 	dirty: Arc<AtomicBool>,
 	revision: u64,
 }
@@ -60,7 +60,7 @@ impl Demands {
 			return;
 		}
 
-		let mut paths: HashMap<(TypeId, Option<usize>), BTreeSet<&'static str>> = HashMap::new();
+		let mut paths: HashMap<Selection, BTreeSet<&'static str>> = HashMap::new();
 		self.consumers.retain(|owner| {
 			let Some(owner) = owner.upgrade() else {
 				return false;
@@ -71,7 +71,7 @@ impl Demands {
 			}
 
 			paths
-				.entry((owner.root, owner.locale))
+				.entry((owner.root, owner.locale.clone()))
 				.or_default()
 				.extend(owner.paths.iter().copied());
 			true
@@ -90,6 +90,7 @@ pub(crate) fn acquire<S: FluentScope>(world: &mut World) -> Arc<Consumer> {
 	let consumer = Arc::new(Consumer {
 		root: TypeId::of::<S::Catalog>(),
 		locale: None,
+		selected: None,
 		paths: S::module_paths(),
 		active: AtomicBool::new(true),
 		dirty: demands.dirty.clone(),
@@ -103,13 +104,8 @@ pub(crate) fn acquire_binding<S: FluentScope>(
 	world: &mut World,
 	locale: Option<<S::Catalog as FluentCatalog>::Locale>,
 ) -> Arc<Consumer> {
-	let locale = locale.map(|selected| {
-		<S::Catalog as FluentCatalog>::locales()
-			.iter()
-			.position(|locale| *locale == selected)
-			.expect("compiled locale")
-	});
-	let key = (TypeId::of::<S>(), locale);
+	let tag = locale.map(|selected| Arc::<str>::from(selected.as_ref()));
+	let key = (TypeId::of::<S>(), tag.clone());
 	world.init_resource::<Demands>();
 
 	if let Some(consumer) = world
@@ -124,7 +120,8 @@ pub(crate) fn acquire_binding<S: FluentScope>(
 	let mut demands = world.resource_mut::<Demands>();
 	let consumer = Arc::new(Consumer {
 		root: TypeId::of::<S::Catalog>(),
-		locale,
+		locale: tag,
+		selected: locale.map(|value| Box::new(value) as Box<dyn Any + Send + Sync>),
 		paths: S::module_paths(),
 		active: AtomicBool::new(true),
 		dirty: demands.dirty.clone(),
@@ -161,19 +158,33 @@ pub(crate) fn synchronize<C: FluentCatalog, M: LoadingMode>(world: &mut World) {
 		.get(&(TypeId::of::<C>(), None))
 		.cloned()
 		.unwrap_or_default();
-	let fixed = C::locales()
-		.iter()
-		.enumerate()
-		.map(|(index, _)| {
-			world
-				.resource::<Demands>()
-				.paths
-				.get(&(TypeId::of::<C>(), Some(index)))
-				.cloned()
-				.unwrap_or_default()
-		})
-		.collect::<Vec<_>>();
+	// Keep provider values alongside their stable tags. A new pack has no
+	// index in the build-time list and does not require a global registry.
+	let demands = world.resource::<Demands>();
+	let mut fixed = std::collections::BTreeMap::new();
+
+	for owner in demands.consumers.iter().filter_map(Weak::upgrade) {
+		if owner.root != TypeId::of::<C>() || !owner.active.load(Ordering::Acquire) {
+			continue;
+		}
+
+		let Some(tag) = owner.locale.as_ref() else {
+			continue;
+		};
+		let Some(locale) = owner
+			.selected
+			.as_ref()
+			.and_then(|value| value.downcast_ref::<C::Locale>())
+		else {
+			continue;
+		};
+
+		if let Some(paths) = demands.paths.get(&(owner.root, Some(tag.clone()))) {
+			fixed.insert(tag.clone(), (*locale, paths.clone()));
+		}
+	}
+
 	let mut localization = world.resource_mut::<Localization<C, M>>();
 	localization.set_automatic(paths, revision);
-	localization.set_fixed_automatic(fixed);
+	localization.set_fixed_automatic(fixed.into_values());
 }

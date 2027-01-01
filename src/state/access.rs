@@ -5,11 +5,12 @@ use crate::{
 };
 use std::ops::Deref;
 
-/// Borrowed access to one compiled language; inspection never starts loading.
+/// Borrowed access to one supported language; inspection never starts loading.
 /// Use [`Self::modules`] for explicit navigation, or access navigation methods
 /// directly through [`Deref`]. The explicit path also avoids method-name conflicts.
 pub struct LocaleAccess<'a, C: FluentCatalog> {
-	store: &'a ModuleStore<C>,
+	store: Option<&'a ModuleStore<C>>,
+	locale: C::Locale,
 	/// Keep the provider's navigation value so `Deref` can borrow it directly.
 	navigation: C::Modules<'a>,
 }
@@ -17,27 +18,47 @@ pub struct LocaleAccess<'a, C: FluentCatalog> {
 impl<'a, C: FluentCatalog> LocaleAccess<'a, C> {
 	/// Selected language, independent of the game's active language.
 	pub fn locale(&self) -> C::Locale {
-		self.store.locale()
+		self.locale
 	}
 
 	/// Reuse typed navigation and existing module-readiness errors.
 	pub fn modules(&self) -> C::Modules<'a> {
-		C::view(self.store)
+		self.store
+			.map(C::view)
+			.or_else(|| C::external_view(self.locale))
+			.expect("supported locale")
 	}
 
 	/// Borrow a complete root when every module of this language is ready.
 	pub fn catalog(&self) -> Option<&'a C> {
-		self.store.get::<C>().ok()
+		self.store?.get::<C>().ok()
 	}
 
 	/// Inspect the latest attempts without retaining the scope.
 	pub fn status<S: FluentScope<Catalog = C>>(&self) -> ModuleStatus {
-		self.store.status::<S>()
+		self.store
+			.map_or(ModuleStatus::Unloaded, ModuleStore::status::<S>)
 	}
 
 	/// Inspect the selected language's per-scope counts without loading it.
 	pub fn progress<S: FluentScope<Catalog = C>>(&self) -> crate::LoadingProgress<C::Locale> {
-		self.store.progress::<S>()
+		let Some(store) = self.store else {
+			let total = S::module_paths()
+				.iter()
+				.collect::<std::collections::BTreeSet<_>>()
+				.len();
+			return crate::LoadingProgress {
+				locale: self.locale,
+				total,
+				unloaded: total,
+				ready: 0,
+				loading: 0,
+				failed: 0,
+				available: 0,
+			};
+		};
+
+		store.progress::<S>()
 	}
 }
 
@@ -57,20 +78,21 @@ pub struct LocaleAccessMut<'a, C: FluentCatalog, M: LoadingMode = Lazy> {
 }
 
 impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
-	/// Inspect a compiled language without changing the active language or loading modules.
+	/// Inspect a supported language without changing the active language or loading modules.
 	///
 	/// # Panics
 	/// Panics if the locale is not declared by the provider.
 	pub fn for_locale(&self, locale: C::Locale) -> LocaleAccess<'_, C> {
-		assert!(
-			C::locales().contains(&locale),
-			"locale must belong to the provider"
-		);
 		let store = self.locale_store(locale);
+		let navigation = store
+			.map(C::view)
+			.or_else(|| C::external_view(locale))
+			.expect("locale must belong to the provider");
 
 		LocaleAccess {
 			store,
-			navigation: C::view(store),
+			locale,
+			navigation,
 		}
 	}
 
@@ -79,7 +101,7 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 	/// # Panics
 	/// Panics if the locale is not declared by the provider.
 	pub fn for_locale_mut(&mut self, locale: C::Locale) -> LocaleAccessMut<'_, C, M> {
-		let index = self.locale_index(locale);
+		let index = self.ensure_locale(locale);
 		LocaleAccessMut { owner: self, index }
 	}
 }

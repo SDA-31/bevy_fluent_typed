@@ -228,7 +228,7 @@ impl<C: FluentCatalog, M: LoadingMode> LocalizationPlugin<C, M> {
 		for (locale, path, bytes) in modules {
 			let code = locale.as_ref();
 
-			if !C::locales().contains(&locale) {
+			if !C::accepts_locale(locale) {
 				return Err(ByteSourceError::UnknownLocale {
 					locale: code.to_owned(),
 					path,

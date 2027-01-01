@@ -137,8 +137,19 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 			})
 	}
 
-	pub(crate) fn set_fixed_automatic(&mut self, paths: Vec<Arc<BTreeSet<&'static str>>>) {
-		for (slot, paths) in self.fixed.iter_mut().zip(paths) {
+	pub(crate) fn set_fixed_automatic(
+		&mut self,
+		paths: impl Iterator<Item = (C::Locale, Arc<BTreeSet<&'static str>>)>,
+	) {
+		let mut selected = HashMap::new();
+
+		for (locale, paths) in paths {
+			selected.insert(self.ensure_locale(locale), paths);
+		}
+
+		for (index, slot) in self.fixed.iter_mut().enumerate() {
+			let paths = selected.remove(&index).unwrap_or_default();
+
 			if slot.automatic == paths {
 				continue;
 			}
@@ -158,6 +169,22 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 			.map_or(&self.desired, |slot| &slot.desired)
 	}
 
+	pub(crate) fn ensure_locale(&mut self, locale: C::Locale) -> usize {
+		if let Some(index) = self.fixed.iter().position(|slot| slot.locale == locale) {
+			return index;
+		}
+
+		assert!(
+			C::accepts_locale(locale),
+			"locale must belong to the provider"
+		);
+		let data = (locale != self.locale() && self.prepared_locale() != Some(locale))
+			.then(|| LocaleData::empty(self.store.empty_for(locale)));
+		self.fixed.push(LocaleSlot::new(locale, data));
+		self.fixed_dirty = true;
+		self.fixed.len() - 1
+	}
+
 	pub(crate) fn locale_index(&self, locale: C::Locale) -> usize {
 		self.fixed
 			.iter()
@@ -165,9 +192,9 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 			.expect("locale must belong to the provider")
 	}
 
-	pub(crate) fn locale_store(&self, locale: C::Locale) -> &ModuleStore<C> {
+	pub(crate) fn locale_store(&self, locale: C::Locale) -> Option<&ModuleStore<C>> {
 		if self.locale() == locale {
-			return &self.store;
+			return Some(&self.store);
 		}
 
 		if let Some(target) = self
@@ -175,18 +202,18 @@ impl<C: FluentCatalog, M: LoadingMode> Localization<C, M> {
 			.as_deref()
 			.filter(|target| target.locale() == locale)
 		{
-			return &target.store;
+			return Some(&target.store);
 		}
 
-		&self.fixed[self.locale_index(locale)]
-			.data
-			.as_ref()
-			.expect("inactive locale data")
-			.store
+		self.fixed
+			.iter()
+			.find(|slot| slot.locale == locale)
+			.and_then(|slot| slot.data.as_ref())
+			.map(|data| &data.store)
 	}
 
 	pub(crate) fn take_locale(&mut self, locale: C::Locale) -> Option<LocaleData<C>> {
-		let index = self.locale_index(locale);
+		let index = self.ensure_locale(locale);
 		self.fixed_dirty = true;
 		self.views_changed = true;
 		self.fixed[index].data.take()

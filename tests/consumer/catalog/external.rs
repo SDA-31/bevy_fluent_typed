@@ -144,3 +144,88 @@ fn external_catalog_waits_for_its_own_request() {
 	assert_eq!(read.generation, 0);
 	assert!((1..history.frame).contains(&read.frame));
 }
+
+#[test]
+fn external_language_is_selected_on_demand_without_registration() {
+	use localization_runtime::{ByteSourceError, ModuleStatus};
+
+	let locale = "es-ar".parse::<Locale>().unwrap();
+	let bytes = include_bytes!("../external/es/menu.ftl").as_slice();
+	let input = (locale, Menu::PATH, bytes);
+	type Plugin = LocalizationPlugin<Translations, Manual>;
+	type State = Localization<Translations, Manual>;
+
+	assert!(matches!(
+		Plugin::from_bytes([input, ("ES-AR".parse().unwrap(), Menu::PATH, bytes)]),
+		Err(ByteSourceError::DuplicateModule { .. })
+	));
+
+	let mut app = App::new();
+	app.add_plugins((MinimalPlugins, Plugin::from_bytes([input]).unwrap()));
+	app.finish();
+	app.cleanup();
+	app.update();
+
+	let state = app.world().resource::<State>();
+	let preview = state.for_locale(locale);
+	assert_eq!(preview.locale(), locale);
+	assert_eq!(preview.status::<Menu>(), ModuleStatus::Unloaded);
+	assert_eq!(preview.progress::<Translations>().unloaded, 5);
+	assert_eq!(preview.menu().unwrap_err().locale, "es-AR");
+	assert!(preview.catalog().is_none());
+
+	let mut state = app.world_mut().resource_mut::<State>();
+	state.for_locale_mut(locale).load::<Menu>();
+	let clock = Loader::default();
+	clock.until(&mut app, |world, _| {
+		world.resource::<State>().for_locale(locale).menu().is_ok()
+	});
+	assert!(!app.world().contains_resource::<Menu>());
+
+	let mut state = app.world_mut().resource_mut::<State>();
+	state.set_locale(locale);
+	state.load::<Menu>();
+	clock.until(&mut app, |world, _| world.contains_resource::<Menu>());
+	assert_eq!(app.world().resource::<Menu>().locale(), locale);
+	assert_eq!(Locale::iter().count(), 2);
+	assert_eq!(State::new(locale).locale(), locale);
+}
+
+#[test]
+fn a_pinned_external_label_survives_a_language_switch() {
+	use localization_runtime::Localized;
+
+	let locale = "es-AR".parse().unwrap();
+	let loader = Loader::default();
+	let source = loader.clone();
+	let mut app = App::new();
+	app.add_plugins((
+		MinimalPlugins,
+		LocalizationPlugin::<Translations>::from_loader(move |locale, path| {
+			source.clone().read(locale, path)
+		}),
+	));
+	let entity = app
+		.world_mut()
+		.spawn((
+			Text::default(),
+			Localized::<Text, Menu>::new(|menu| menu.msg_play()).with_locale(locale),
+		))
+		.id();
+	app.finish();
+	app.cleanup();
+
+	loader.until(&mut app, |_, reads| !reads.is_empty());
+	loader.complete(0, Ok("play = Empezar\nsettings = Ajustes\n"));
+	loader.until(&mut app, |world, _| {
+		world.get::<Text>(entity).unwrap().0 == "Empezar"
+	});
+	app.world_mut()
+		.resource_mut::<Localization<Translations>>()
+		.set_locale(Locale::En);
+	loader.until(&mut app, |world, _| {
+		world.resource::<Localization<Translations>>().locale() == Locale::En
+	});
+	assert_eq!(app.world().get::<Text>(entity).unwrap().0, "Empezar");
+	assert_eq!(loader.0.lock().unwrap().reads.len(), 1);
+}

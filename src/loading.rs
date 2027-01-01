@@ -164,7 +164,12 @@ fn begin_request<C: FluentCatalog>(
 	let locale = localization.locale();
 	localization.store.set_status(path, ModuleStatus::Loading);
 
-	if let Some(error) = source.error {
+	let error = source.error.or_else(|| {
+		(!C::locales().contains(&locale))
+			.then_some("the asset manifest has no external language pack")
+	});
+
+	if let Some(error) = error {
 		localization
 			.entries
 			.insert(path, localization.new_request());
