@@ -9,12 +9,7 @@ pub(super) fn implementations(scopes: &[Scope]) -> Vec<Item> {
 
 	for scope in scopes {
 		let ty = &scope.type_path;
-		let children: Vec<_> = scopes
-			.iter()
-			.filter(|child| {
-				child.accessors.len() == scope.accessors.len() + 1
-					&& child.accessors.starts_with(&scope.accessors)
-			})
+		let children: Vec<_> = super::scopes::children(scopes, scope)
 			.filter_map(|child| child.accessors.last())
 			.collect();
 		let mut methods = Vec::<ImplItem>::new();

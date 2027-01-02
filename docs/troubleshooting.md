@@ -17,9 +17,15 @@ fn report(failure: &bevy_fluent_typed::ModuleFailure) {
 }
 ```
 
-For `ModuleFailureStage::Parse`, a generated module preserves the original
-`ModuleLoadError`. Use `l10n_error()` for Fluent violations or `utf8_error()`
-for the byte offset. A custom provider can return its own error type.
+On a generated `texts::LoadError`, use `schema_error()` for structural
+problems, `l10n_error()` for Fluent violations or `utf8_error()` for the
+byte offset. A custom provider can return its own error type.
+
+For `SchemaError::Mismatches`, each `SchemaMismatch` identifies a key.
+For a known key, `info` points to the descriptor's `MessageInfo`. Compare
+its `arguments` with the offending references in `unexpected`. Each
+`UnexpectedReference` includes the line and column in the supplied file.
+These types are available directly from `bevy_fluent_typed`.
 See the [generator's diagnostics](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/errors.md#inspect-a-module-error).
 
 ## The build fails

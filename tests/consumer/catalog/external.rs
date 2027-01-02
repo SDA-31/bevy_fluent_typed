@@ -1,8 +1,9 @@
 //! Exercise independent language packs with controlled completion order.
 use localization_runtime::{
-	BindingFailure, BindingStatus, CatalogUpdate, CatalogUpdateReader, FormatError, LoaderFailure,
-	Localization, LocalizationPlugin, LocalizationProgress, LocalizationProgressPlugin, Localized,
-	Manual, ModuleFailureStage, ModuleStatus, ReloadCatalogs, UpdateTarget, View,
+	BindingFailure, BindingStatus, CatalogUpdate, CatalogUpdateReader, FluentCatalog, FormatError,
+	LoaderFailure, Localization, LocalizationPlugin, LocalizationProgress,
+	LocalizationProgressPlugin, Localized, Manual, ModuleFailureStage, ModuleStatus,
+	ReloadCatalogs, UpdateTarget, View,
 	bevy::{ecs as bevy_ecs, prelude::*},
 	binding_summary, partial,
 };
@@ -166,6 +167,10 @@ impl Loader {
 fn external_catalog_waits_for_its_own_request() {
 	assert_eq!(Locale::iter().as_slice(), &[Locale::En, Locale::Es]);
 	assert_eq!(Locale::default(), Locale::Es);
+	assert_eq!(Locale::SOURCE, Locale::En);
+	assert_eq!(Translations::default_locale(), Locale::default());
+	assert_eq!(Translations::source_locale(), Locale::SOURCE);
+
 	let loader = Loader::default();
 	let source = loader.clone();
 	let mut app = App::new();
