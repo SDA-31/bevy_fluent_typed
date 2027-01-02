@@ -1,6 +1,12 @@
 Read a Fluent message once with `Res<Hud>`, or attach `Localized<Text, Hud>`
 to a Bevy entity to keep its text in sync with the selected language.
 
+[fluent-typed](https://github.com/akesson/fluent-typed) generates typed Rust
+methods from Fluent messages and formats them at runtime.
+[fluent_typed_codegen](https://github.com/SDA-31/fluent_typed_codegen)
+extends it with catalog modules, translation checks and locale inheritance.
+Every Bevy backend uses its catalog types.
+
 [Get Started](#get-started) · [Live text](#live-text) · [Bevy versions](#bevy-versions) · [Guides](#guides)
 
 # Get Started

@@ -184,6 +184,7 @@ jobs:
           # This step lists archive contents only; it does not upload a package.
           cargo package --locked --list > "$CARGO_TARGET_DIR/runtime-package.txt"
           grep -Fx LICENSE "$CARGO_TARGET_DIR/runtime-package.txt"
+          grep -Fx README.md "$CARGO_TARGET_DIR/runtime-package.txt"
           grep -Fx docs/quickstart.md "$CARGO_TARGET_DIR/runtime-package.txt"
           grep -Fx docs/runtime.md "$CARGO_TARGET_DIR/runtime-package.txt"
           grep -Fx docs/asset-sources.md "$CARGO_TARGET_DIR/runtime-package.txt"

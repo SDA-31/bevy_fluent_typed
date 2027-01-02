@@ -2,16 +2,16 @@
 
 For the Cargo entries, translation files and application, follow the
 [quickstart](https://github.com/SDA-31/bevy_fluent_typed/blob/main/README.md#setup).
-This section explains the optional custom build entrypoints.
+
+[fluent-typed](https://docs.rs/fluent-typed/) generates typed message methods
+and formats Fluent messages. [fluent_typed_codegen](https://docs.rs/fluent_typed_codegen/)
+extends it with module discovery, translation checks and locale inheritance.
+`bevy_fluent_typed::build()` uses both to generate the catalog and its Bevy provider.
 
 Call `build()` to use the manifest as written. For a single build, pass
 `CatalogBuildOptions` to `build_with_options()`. The `try_build()` and
 `try_build_with_options()` variants return a `Result`. Custom tools can
 use `generate()` and `Settings`. All these APIs use the `build` feature.
-The same crate generates the Bevy provider.
-Discovery and the typed module tree come from
-[fluent_typed_codegen](https://docs.rs/fluent_typed_codegen/); message accessors
-and Fluent resolution come from [fluent-typed](https://docs.rs/fluent-typed/).
 
 In build-dependencies, disable default features and enable **only `build`**.
 This configuration compiles the generator, not Bevy or the localization runtime.
