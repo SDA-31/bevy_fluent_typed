@@ -268,6 +268,7 @@ pub enum BindingStatus<'a, L> {
 		/// Language that produced the result.
 		locale: L,
 		/// The primary failure when the fallback supplied the result.
+		/// Use [`BindingFailure::locale`] to identify the failed language.
 		fallback_cause: Option<&'a BindingFailure<L>>,
 	},
 	/// Every allowed language failed.
@@ -317,7 +318,8 @@ pub struct BindingFailed<C: FluentCatalog> {
 	pub target: TypeId,
 	/// Catalog scope requested by the binding.
 	pub scope: TypeId,
-	/// The same ordered failures stored in the binding's published status.
+	/// The attempts in [`BindingStatus::Failed`], in order. Call
+	/// [`BindingFailure::l10n_error`] to inspect an underlying Fluent error.
 	pub failures: Arc<[BindingFailure<C::Locale>]>,
 }
 

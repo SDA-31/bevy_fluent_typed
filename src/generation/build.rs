@@ -81,7 +81,7 @@ impl Extension for BevyExtension {
 /// This prints diagnostics to stderr. Use [`try_build`] to handle the
 /// error yourself. In the application, call
 /// `bevy_fluent_typed::translations!(mod texts)` to include the result.
-/// See the [application setup](https://github.com/SDA-31/bevy_fluent_typed/blob/main/README.md#setup).
+/// To customize generation, pass [`CatalogBuildOptions`] to [`build_with_options`].
 #[must_use = "return this exit code from build.rs main"]
 pub fn build() -> ExitCode {
 	build_with_options(CatalogBuildOptions::default())
