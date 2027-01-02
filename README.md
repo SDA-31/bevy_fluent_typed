@@ -6,9 +6,8 @@
 [![MSRV](https://img.shields.io/crates/msrv/bevy_fluent_typed)](https://crates.io/crates/bevy_fluent_typed)
 [![License](https://img.shields.io/crates/l/bevy_fluent_typed)](LICENSE)
 
-`bevy_fluent_typed` brings [fluent-typed](https://github.com/akesson/fluent-typed)
-catalogs to Bevy ECS. Read a catalog in a system with `Res<Hud>` or bind
-a message to a `Text` entity.
+`bevy_fluent_typed` brings typed [Fluent](https://projectfluent.org/) messages
+to Bevy ECS. Read a catalog with `Res<Hud>` or bind a message to a `Text` entity.
 
 ```rust
 Localized::<Text, Hud>::new(|hud| hud.msg_title())
@@ -17,11 +16,14 @@ Localized::<Text, Hud>::new(|hud| hud.msg_title())
 In the default `Lazy` mode, the binding keeps a checked view of the HUD while
 attached. The plugin updates the same `Text` component on language changes.
 
-The quickstart uses [fluent_typed_codegen](https://github.com/SDA-31/fluent_typed_codegen)
-to generate `Hud` and `msg_title()` from [Fluent](https://projectfluent.org/) files
-at build time. Your editor can suggest the methods, and Rust checks each call.
-All backends share the catalog runtime. You can also
-[use fluent-typed directly](examples/fluent_typed/README.md)
+[fluent-typed](https://github.com/akesson/fluent-typed) generates typed Rust
+methods from Fluent messages and formats them at runtime.
+[fluent_typed_codegen](https://github.com/SDA-31/fluent_typed_codegen)
+extends it with catalog modules, translation checks and locale inheritance.
+Every Bevy backend uses its catalog types.
+
+Your editor can suggest `hud.msg_title()`, and Rust checks each call.
+You can also [use fluent-typed directly in `build.rs`](examples/fluent_typed/README.md)
 and implement the Bevy provider yourself.
 
 [Documentation](docs/README.md) · [API reference](https://docs.rs/bevy_fluent_typed/) ·
@@ -66,7 +68,7 @@ bevy_fluent_typed = { version = "0.6.0", default-features = false, features = ["
 ### 2. Generate the Rust API
 
 Create `build.rs` beside `Cargo.toml`. Cargo runs it to check translations
-and generate accessors with [fluent_typed_codegen](https://github.com/SDA-31/fluent_typed_codegen).
+and generate the catalog and its Bevy resources.
 
 ```rust,ignore
 fn main() -> std::process::ExitCode {

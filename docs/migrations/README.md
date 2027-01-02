@@ -91,18 +91,12 @@ generator dependency or intermediate runtime installation.
 | 0.5.0 | [Bevy 0.18 registration, locale confirmation and typed failures](migration-0.5.0.md) |
 | 0.4.0 | [Structured accessors and owned loading](migration-0.4.0.md) |
 | 0.3.1 | [Explicit target bindings, Msg and cache policies](migration-0.3.1.md) |
-| 0.3.0 | [Native catalog registration and startup](migration-0.3.0.md) |
-| 0.2.2 | [Automatic loading, language switching and backend selection](migration-0.2.2.md) |
-| 0.2.1 | [Catalog paths, selective embedding and typed errors](migration-0.2.1.md) |
-| 0.2.0 | [Native resource waiting](migration-0.2.0.md) |
-| 0.1.3 | [Facade, sources, readiness and handwritten providers](migration-0.1.3.md) |
 
-For any older version, include the [0.6.0 binding changes](#move-bindings-to-060)
+For 0.1.3 through 0.3.0, use the [archived migration guides](https://github.com/SDA-31/bevy_fluent_typed/blob/dc40c422d1b00152821d5851cbde4592dd336210/docs/migrations/README.md#earlier-releases).
+
+All upgrades include the [binding changes](#move-bindings-to-060)
 and [registration and locale changes](migration-0.5.0.md).
-For versions older than 0.3.1, also apply the
-[explicit binding changes](migration-0.3.1.md). The older-version guides link to the
-loading, startup and build-configuration steps relevant to those applications.
-Versions through 0.4.0 also need the [structured accessor changes](migration-0.4.0.md).
+If you use 0.3.1 or 0.4.0, also review the [structured accessor changes](migration-0.4.0.md).
 
 After upgrading, check startup, a language switch, changed message arguments
 and target removal/reinsertion in your application. Check visible text and
