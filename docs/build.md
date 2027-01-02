@@ -170,7 +170,7 @@ embed translations, `texts::embed_manifest!()` already handles module selection.
 
 Ship the file and Rust code from the same build. The byte ranges depend
 on the exact file contents. For a compressed file, decompress it before
-calling `ftl_bytes`. The [generator guide](https://github.com/SDA-31/fluent_typed_codegen/blob/5c667c93dd98dfec99498f415ca5e01737fcf53b/docs/build.md#choose-where-to-write-ftl)
+calling `ftl_bytes`. The [generator guide](https://github.com/SDA-31/fluent_typed_codegen/blob/a7059f7df13585cb7fe4fe3c1186607d07dfca2a/docs/build.md#choose-where-to-write-ftl)
 also covers one file per language and custom compression.
 
 Create `CatalogBuildOptions` on the thread running generation. The optional
