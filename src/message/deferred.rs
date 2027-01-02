@@ -28,11 +28,10 @@ use std::{
 /// to Fluent. Capturing a formatted number would preserve the previous
 /// language's digits on a switch.
 ///
-/// The [ICU4X example](https://github.com/SDA-31/bevy_fluent_typed/tree/main/examples/icu)
-/// shares formatters through a Bevy resource and `Arc`. Other formatters and
-/// [numeric arguments](https://github.com/SDA-31/fluent_typed_codegen/blob/3ee2e7aad1109a8267ad1656cf8c4aa961382f5a/docs/formatting.md#choose-a-selector)
-/// also work. Changing an external resource does not invalidate a captured
-/// value. Replace the binding when the value or formatting options change.
+/// You can share ICU4X formatters through a Bevy resource and `Arc`, use
+/// another formatter or pass a number directly to a numeric argument.
+/// Changing an external resource does not invalidate a captured value.
+/// Replace the binding when the value or formatting options change.
 pub struct Msg<C: FluentScope>(Arc<Formatter<C>>);
 
 /// Deprecated name for [`Msg`]; constructors and binding conversions are unchanged.
@@ -58,7 +57,9 @@ impl<C: FluentScope> Clone for Msg<C> {
 }
 
 impl<C: FluentScope> Msg<C> {
-	/// Store a thread-safe formatting closure; cloning shares the closure via `Arc`.
+	/// Store a formatter for a [`View`]. Clones share the closure through `Arc`.
+	/// Call [`Self::render`] with a complete catalog or [`Self::render_view`]
+	/// with an existing view.
 	pub fn new(
 		format: impl Fn(&View<'_, C>) -> Result<String, FormatError> + Send + Sync + 'static,
 	) -> Self {

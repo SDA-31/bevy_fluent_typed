@@ -34,6 +34,8 @@ Cargo dependency sections. For application code, start with the
   idle change ticks and a typed leaf-only embedded source across locale changes.
 - [catalog/resources.rs](catalog/resources.rs): shared root/folder/leaf snapshots,
   locale-switch scheduling, module inventory, local references and structured results.
+  It also loads a combined FTL file through `LocalizationPlugin::from_loader`
+  and compares each module with `embed_manifest!` across all three languages.
 - [catalog/reload.rs](catalog/reload.rs): real filesystem watching, rejection,
   recovery and per-frame resource/`Text`/`Text2d` consistency.
 - [catalog/plurals.rs](catalog/plurals.rs): application-owned ICU formatting,

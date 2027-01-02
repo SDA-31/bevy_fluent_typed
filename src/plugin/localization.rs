@@ -64,8 +64,8 @@ enum Source<C: FluentCatalog> {
 ///
 /// # Choose a source
 ///
-/// Pass `texts::manifest()` for files
-/// or `texts::embed_manifest!()` for embedded translations. Neither path parses TOML.
+/// Pass `texts::manifest()` for files or `texts::embed_manifest!()` for
+/// embedded translations to [`Self::new`]. Neither path parses TOML.
 /// Install `AssetPlugin` first. Both forms use the manifest's default language.
 ///
 /// With `MinimalPlugins`, [`Self::from_bytes`] retains application-owned bytes
@@ -103,10 +103,11 @@ enum Source<C: FluentCatalog> {
 /// Later updates discover new systems. Already initialized systems keep
 /// their existing behavior.
 ///
-/// On Bevy 0.16.1 and 0.17, use the
-/// [registration helpers](https://github.com/SDA-31/bevy_fluent_typed/blob/main/GUIDE.md#older-bevy-backends)
-/// for direct catalog parameters. With native registration on these
-/// versions, the application manages loading and readiness.
+#[cfg_attr(
+	any(feature = "bevy-0-16", feature = "bevy-0-17"),
+	doc = "Use [`crate::LocalizationAppExt`] for direct catalog parameters on Bevy 0.16.1 and 0.17.
+With native registration on these versions, the application manages loading and readiness."
+)]
 ///
 /// On Bevy 0.18–0.20, `Option<Res<Hud>>` normally waits for the HUD just like
 /// `Res<Hud>`. In [`Lazy`] both request the HUD. In [`crate::Manual`] the
@@ -194,8 +195,9 @@ impl<C: FluentCatalog, M: LoadingMode> LocalizationPlugin<C, M> {
 	///
 	/// For files, pass `texts::manifest()` to resolve the package translation
 	/// directory relative to Bevy's asset root. For a different installation
-	/// layout, processed assets or a named source, pass a
-	/// [custom manifest](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/asset-sources.md).
+	/// layout, processed assets or a named source, supply an explicit
+	/// path with [`LocalizationManifest::from_config`]. To fetch bytes on
+	/// demand without a manifest, use [`Self::from_loader`].
 	#[track_caller]
 	pub fn new(manifest: LocalizationManifest) -> Self {
 		Self {

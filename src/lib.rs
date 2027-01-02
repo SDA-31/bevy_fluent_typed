@@ -42,11 +42,13 @@ Cargo can then run the generator without compiling Bevy for the build script.
 | --- | --- |
 | Report errors to Cargo | Return [`build()`] from `main`. |
 | Change settings for a single build | Pass [`CatalogBuildOptions`] to [`build_with_options()`]. |
+| Generate a Rust source file | Set [`CatalogBuildOptions::with_output_file_path`]. |
+| Package translations | Pass [`FtlOutputOptions`] to [`CatalogBuildOptions::with_ftl_output`]. |
 | Handle errors yourself | Call [`try_build()`] and inspect [`BuildError`]. |
 | Specify the package and output directories | Read [`Settings::from_manifest`] and call [`generate()`]. |
 
-See the [application setup](https://github.com/SDA-31/bevy_fluent_typed/blob/main/README.md#setup)
-and the [build guide](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/build.md).
+See [`build_with_options()`] for a build script that writes an FTL bundle.
+Use [`try_build_with_options()`] to handle generation errors yourself.
 "#
 )]
 // Keep the guide examples in doctests without appending entire guides to the crate page.
@@ -159,8 +161,8 @@ pub use generation::{build, build_with_options, generate, try_build, try_build_w
 /// Generator settings for explicit build frontends.
 #[cfg(feature = "build")]
 pub use fluent_typed_codegen::{
-	BuildError, CatalogBuildOptions, IoOperation, ModuleMismatch, NameError, NameOwner, Settings,
-	SyntaxNode, UpstreamShapeError,
+	BuildError, CatalogBuildOptions, FtlOutputOptions, IoOperation, ModuleMismatch, NameError,
+	NameOwner, Settings, SyntaxNode, UpstreamShapeError,
 };
 
 /// Typed causes shared by generated module loaders.

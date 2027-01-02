@@ -213,8 +213,8 @@ pub type TargetReadItem<'w, 's, T> = crate::bevy::ecs::query::QueryItem<
 ///
 /// Spawn the target and its binding on the same entity. The first type
 /// parameter names the component to update. The second selects the catalog.
-/// With the [quickstart HUD](https://github.com/SDA-31/bevy_fluent_typed/blob/main/README.md#add-the-translations),
-/// a system can reuse a [`Msg`] or pass a closure to [`Self::new`].
+/// For a `title` message in `presentation/hud.ftl`, reuse a [`Msg`] as
+/// shown here or pass a closure directly to [`Self::new`].
 ///
 /// ```ignore
 /// use bevy::prelude::*;
@@ -228,8 +228,9 @@ pub type TargetReadItem<'w, 's, T> = crate::bevy::ecs::query::QueryItem<
 /// }
 /// ```
 ///
-/// The binding follows the active language. Use [`Self::with_locale`] for a
-/// [fixed language](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/multilocale.md).
+/// The binding follows the active language. Use [`Self::with_locale`] to pin
+/// one label or [`Self::with_fallback_locale`] to retry a failed translation.
+/// [`Self::status`] tells you which language supplied the text.
 /// A clone shares the formatter and captured values through `Arc` but updates
 /// independently. Replace the message when those values change.
 ///
@@ -238,7 +239,8 @@ pub type TargetReadItem<'w, 's, T> = crate::bevy::ecs::query::QueryItem<
 /// In [`crate::Lazy`], an attached binding retains its scope. Constructing or
 /// cloning a detached binding requests nothing. Full and Manual keep their
 /// own loading policies. Until the catalog is available, the binding supplies
-/// an empty string. A pending language switch keeps the active translation.
+/// an empty string unless you set [`Self::with_placeholder`]. A pending
+/// language switch keeps the active translation.
 ///
 /// The plugin never creates the target. If it is missing when the deferred
 /// add hook runs, the plugin warns with the entity, target type and scope,
@@ -257,9 +259,9 @@ pub type TargetReadItem<'w, 's, T> = crate::bevy::ecs::query::QueryItem<
 /// - Implement [`LocalizationTarget`] on a component to update it or neighbors
 ///   declared in its query. No `Default` implementation or separate registration
 ///   is required. The application creates those components.
-/// - Bevy 0.19 and 0.20 accept these constructors in [BSN scenes](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/bsn.md).
+/// - Bevy 0.19 and 0.20 accept these constructors in BSN scenes.
 ///   `AccessibleLabel` relies on Bevy's hooks for its accessibility node.
-/// - The closure handles [number formatting](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/formatting.md).
+/// - For numbers that follow the active language, see [`Msg`].
 ///   The renderer handles fonts, shaping and bidirectional layout.
 pub struct Localized<T: LocalizationTarget, S: FluentScope> {
 	pub(crate) message: Msg<S>,
@@ -287,7 +289,7 @@ impl<T: LocalizationTarget, S: FluentScope> Localized<T, S> {
 		self.requested
 	}
 
-	/// Inspect this binding's current result without requesting a new translation.
+	/// Read the current [`crate::BindingStatus`] without requesting a new translation.
 	pub fn status(&self) -> crate::BindingStatus<'_, <S::Catalog as crate::FluentCatalog>::Locale> {
 		self.status.status()
 	}
@@ -338,6 +340,10 @@ impl<T: LocalizationTarget, S: FluentScope> Localized<T, S> {
 	}
 
 	/// Capture a formatter without reading or requesting the scope.
+	///
+	/// The closure receives a [`crate::View`] when the binding needs a refresh.
+	/// Use [`Self::with_fallback_locale`] to retry a failed call in another
+	/// language or [`Self::with_placeholder`] to choose what to show on failure.
 	pub fn new(
 		format: impl Fn(&crate::View<'_, S>) -> std::result::Result<String, crate::FormatError>
 		+ Send

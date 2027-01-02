@@ -1,9 +1,9 @@
 Read a Fluent message once with `Res<Hud>`, or attach `Localized<Text, Hud>`
 to a Bevy entity to keep its text in sync with the selected language.
 
-[fluent-typed](https://github.com/akesson/fluent-typed) generates typed Rust
+[fluent-typed](https://docs.rs/fluent-typed/) generates typed Rust
 methods from Fluent messages and formats them at runtime.
-[fluent_typed_codegen](https://github.com/SDA-31/fluent_typed_codegen)
+[fluent_typed_codegen](https://docs.rs/fluent_typed_codegen/)
 extends it with catalog modules, translation checks and locale inheritance.
 Every Bevy backend uses its catalog types.
 
@@ -57,8 +57,7 @@ source-language = "en"
 ```
 
 With `"."`, the generator looks for `en/` beside `localization.toml`.
-The [startup language](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/configuration.md#catalog-settings)
-defaults to `source-language`.
+The startup language defaults to `source-language`. See [`CatalogConfig::default_language`].
 
 **`assets/localizations/en/presentation/hud.ftl`**
 
@@ -131,10 +130,10 @@ When the language changes, the plugin calls the closure again and updates
 the existing `Text`. The
 [codegen example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/examples/codegen/README.md)
 uses the same Cargo features and `build.rs` as `minimal`. It embeds the
-translations and calls `set_locale` to show three languages on one entity.
+translations and calls [`Localization::set_locale`] to show three languages on one entity.
 
-To [retry in another language](https://github.com/SDA-31/bevy_fluent_typed/blob/main/docs/bindings.md#choose-a-fallback)
-and show a placeholder while waiting, replace the binding above with
+Use [`Localized::with_fallback_locale`] to retry in another language and
+[`Localized::with_placeholder`] to show a placeholder while waiting.
 
 ```rust,ignore
 Localized::<Text, Hud>::new(|hud| hud.msg_title())
@@ -156,8 +155,8 @@ Use the same Bevy minor in your application. Leave the build dependency unchange
 | 0.20, 0.19, 0.18 | `bevy-0-20`, `bevy-0-19`, `bevy-0-18` | Use `add_systems(Startup, show_title)`. |
 | 0.17, 0.16.1 | `bevy-0-17`, `bevy-0-16` | Import `LocalizationAppExt` and use `add_localized_startup_systems(show_title)`. |
 
-The [older registration helper](https://github.com/SDA-31/bevy_fluent_typed/blob/main/GUIDE.md#older-bevy-backends)
-runs once in `Update` when the HUD is ready. Native startup finishes independently.
+On Bevy 0.16.1 and 0.17, the helper runs the system once in `Update` when the
+HUD is ready. Native startup finishes independently.
 The binding in `spawn_title` works with ordinary `Startup` on every backend.
 
 # Guides

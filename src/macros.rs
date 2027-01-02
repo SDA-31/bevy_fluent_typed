@@ -6,9 +6,8 @@
 ///
 /// # Declare a catalog
 ///
-/// Use the [quickstart files](https://github.com/SDA-31/bevy_fluent_typed/blob/main/README.md#add-the-translations)
-/// and declare the module once. The path `presentation/hud.ftl` becomes
-/// an ECS resource that a Bevy system can request directly.
+/// Declare the module once. A `title` message in `presentation/hud.ftl`
+/// becomes a method on the `Hud` resource.
 ///
 /// ```ignore
 /// use bevy::prelude::*;
@@ -20,8 +19,11 @@
 /// }
 /// ```
 ///
-/// Install [`crate::LocalizationPlugin`] and register the system as in the
-/// [application example](https://github.com/SDA-31/bevy_fluent_typed/blob/main/README.md#run-a-complete-application).
+/// Install [`crate::LocalizationPlugin`]. On Bevy 0.18–0.20, register the
+/// system with `app.add_systems(Startup, show_title)`. On Bevy 0.16.1 and
+/// 0.17, import `LocalizationAppExt` and call
+/// `app.add_localized_startup_systems(show_title)` to wait for the HUD.
+///
 /// Import or re-export `texts` to share types across systems. Repeating
 /// the macro in a second module creates distinct Rust types. The macro accepts
 /// module attributes and visibility, and works with a renamed dependency.
