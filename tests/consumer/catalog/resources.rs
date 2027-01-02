@@ -25,6 +25,45 @@ fn app() -> App {
 }
 
 #[test]
+fn bundled_modules_match_embedding_and_load_as_bevy_resources() {
+	use localization_runtime::Full;
+	use texts::presentation::Hud;
+
+	const BUNDLE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/all.ftl"));
+
+	for &(language, path) in texts::MODULES {
+		let locale = language.parse::<Locale>().unwrap();
+		let module = locale.ftl_bytes(path, BUNDLE).unwrap();
+		assert_eq!(
+			module,
+			super::EMBEDDED.read(language, path).unwrap().as_ref()
+		);
+	}
+
+	let plugin =
+		LocalizationPlugin::<Translations, Full>::from_loader(|locale: Locale, path| async move {
+			locale.ftl_bytes(path, BUNDLE).ok_or("missing module")
+		});
+
+	let mut app = App::new();
+	app.add_plugins((MinimalPlugins, plugin));
+	app.finish();
+	app.cleanup();
+
+	for &locale in Translations::locales() {
+		app.world_mut()
+			.resource_mut::<Localization<Translations, Full>>()
+			.set_locale(locale);
+		wait_for_locale(&mut app, locale);
+
+		let hud = app.world().resource::<Hud>();
+		let embedded = Hud::from_manifest(locale, &super::EMBEDDED).unwrap();
+		assert_eq!(hud.locale(), locale);
+		assert_eq!(hud.msg_title(), embedded.msg_title());
+	}
+}
+
+#[test]
 fn group_chain_and_direct_resources_share_data_after_update_and_after_switch() {
 	let mut app = app();
 	app.add_systems(Update, observe);

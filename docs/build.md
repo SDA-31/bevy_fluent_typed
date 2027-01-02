@@ -119,6 +119,61 @@ Use `try_build_with_options(options)` to handle a build error yourself.
 Both functions install the Bevy extension. The compiled configuration
 applies to files and embedded bytes. The original TOML stays unchanged.
 
+## Choose generated files
+
+By default, `build()` writes to Cargo's `OUT_DIR`. Keep
+`bevy_fluent_typed::translations!(mod texts);` when you use
+`with_output_directory("app/texts")` to group files under that directory.
+
+To review the generated Rust in your editor, use
+`with_output_file_path("src/texts.rs")` and replace the macro with
+`#[rustfmt::skip] mod texts;`. The file includes the Bevy provider.
+Keep `build.rs` and use the same dependency name in both Cargo sections.
+
+### Load a combined FTL file
+
+If your application ships translations as a single file, use the
+`FtlOutputOptions` re-export in `build.rs`. The relative path below starts at the
+application package. Choose a dedicated file outside the input tree.
+
+```no_run
+use bevy_fluent_typed::{CatalogBuildOptions, FtlOutputOptions, build_with_options};
+
+fn main() -> std::process::ExitCode {
+    let options = CatalogBuildOptions::default()
+        .with_ftl_output(FtlOutputOptions::single_file("gen/all.ftl"));
+    build_with_options(options)
+}
+```
+
+The default Bevy asset loader still requests one file per module.
+For a combined file, pass the requested locale and module path to
+`ftl_bytes`. In the quickstart's `src/main.rs`, keep the `texts` module
+and replace `LocalizationPlugin::<texts::Translations>::new(texts::manifest())`
+with `bundled_translations()`.
+
+```rust,ignore
+fn bundled_translations() -> LocalizationPlugin<texts::Translations> {
+    const BUNDLE: &[u8] = include_bytes!("../gen/all.ftl");
+
+    LocalizationPlugin::from_loader(|locale: texts::Locale, path| async move {
+        locale.ftl_bytes(path, BUNDLE).ok_or("missing module")
+    })
+}
+```
+
+Here `include_bytes!` keeps the whole file in memory. If you only need to
+embed translations, `texts::embed_manifest!()` already handles module selection.
+
+Ship the file and Rust code from the same build. The byte ranges depend
+on the exact file contents. For a compressed file, decompress it before
+calling `ftl_bytes`. The [generator guide](https://github.com/SDA-31/fluent_typed_codegen/blob/5c667c93dd98dfec99498f415ca5e01737fcf53b/docs/build.md#choose-where-to-write-ftl)
+also covers one file per language and custom compression.
+
+Create `CatalogBuildOptions` on the thread running generation. The optional
+compressor can capture thread-local state, so the options implement neither
+`Send` nor `Sync`. This restriction applies only to the build script.
+
 ## Manifest configuration
 
 In `Cargo.toml`, the `manifest` field under `[package.metadata.localization]`
@@ -151,8 +206,8 @@ Use [byte sources](https://github.com/SDA-31/bevy_fluent_typed/blob/main/GUIDE.m
 to install that language without rebuilding. The application owns its list
 of installed packs. Manifest loading uses the build-time languages.
 
-No generated FTL payload is embedded unless the application
-explicitly invokes `embed_manifest!`, including a declaration such as
+Generating a bundle does not embed it automatically.
+For selective embedding, use `embed_manifest!` with a declaration such as
 `texts::embed_manifest! { const HUD = presentation::Hud; }`.
 The Bevy facade re-exports the same `LocalizationManifest` type used by the
 generator; declared constants require no additional import, adapter or conversion.

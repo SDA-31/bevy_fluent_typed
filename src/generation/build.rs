@@ -107,6 +107,29 @@ pub fn try_build() -> Result<(), BuildError> {
 }
 
 /// Generate Bevy resources with settings for this build only.
+///
+/// [`CatalogBuildOptions::with_output_directory`] groups artifacts under
+/// `OUT_DIR` and keeps the usual `translations!` declaration working.
+/// To review the generated Rust in your editor, set
+/// [`CatalogBuildOptions::with_output_file_path`] to `src/texts.rs` and
+/// declare `mod texts;` in the application instead.
+///
+/// To also write a single FTL bundle, pass [`crate::FtlOutputOptions`] to
+/// [`CatalogBuildOptions::with_ftl_output`]. The generated
+/// `locale.ftl_bytes(path, bytes)` selects a module for a custom loader.
+/// The default asset source still reads one file per module.
+///
+/// ```no_run
+/// use bevy_fluent_typed::{CatalogBuildOptions, FtlOutputOptions, build_with_options};
+///
+/// fn main() -> std::process::ExitCode {
+///     let options = CatalogBuildOptions::default()
+///         .with_ftl_output(FtlOutputOptions::single_file("gen/all.ftl"));
+///     build_with_options(options)
+/// }
+/// ```
+///
+/// Use [`try_build_with_options`] to handle errors in the build script.
 #[must_use = "return this exit code from build.rs main"]
 pub fn build_with_options(options: CatalogBuildOptions) -> ExitCode {
 	fluent_typed_codegen::build_with_extension(options, &BevyExtension)
@@ -115,7 +138,8 @@ pub fn build_with_options(options: CatalogBuildOptions) -> ExitCode {
 /// Apply the given options and preserve the original error.
 ///
 /// # Errors
-/// Returns the same configuration and generation errors as [`try_build`].
+/// Returns the same errors as [`try_build`]. If a custom compressor fails,
+/// [`BuildError::Compression`] retains its original error.
 pub fn try_build_with_options(options: CatalogBuildOptions) -> Result<(), BuildError> {
 	fluent_typed_codegen::try_build_with_extension(options, &BevyExtension)
 }

@@ -32,6 +32,7 @@ your version in the [Migration Guide](migrations/README.md).
   See [fluent_typed_codegen](https://docs.rs/fluent_typed_codegen/) for
   [catalog settings](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/configuration.md#catalog-settings)
   and [generated types and methods](https://github.com/SDA-31/fluent_typed_codegen/blob/main/docs/catalogs.md).
+- [Choose generated files](build.md#choose-generated-files) to review Rust in `src/` or [load a combined FTL file](build.md#load-a-combined-ftl-file).
 - [Embed the whole catalog](../README.md#explicit-embedding) or
   [select one module](../GUIDE.md#export-an-embedded-source-from-a-private-module).
 - [Custom asset sources](asset-sources.md) cover archives and network storage.
