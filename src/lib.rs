@@ -20,6 +20,8 @@
   request with [`ModuleFailure`]. A generated label can use a partial
   file before a complete resource is available. Compare the two with
   [`Localization::status`] on `View<Menu>` and `Menu` respectively.
+- Read `descriptor.info` as a [`MessageInfo`] to inspect [`ArgumentInfo`]
+  and [`ElementInfo`]. A [`SchemaMismatch`] can point to the same metadata.
 - Pass `texts::manifest()` for installed files or `texts::embed_manifest!()`
   for bundled files. Both use the compiled configuration. Enable `manifest`
   if your application also parses TOML at runtime.
@@ -44,7 +46,7 @@ Cargo can then run the generator without compiling Bevy for the build script.
 | Change settings for a single build | Pass [`CatalogBuildOptions`] to [`build_with_options()`]. |
 | Generate a Rust source file | Set [`CatalogBuildOptions::with_output_file_path`]. |
 | Package translations | Pass [`FtlOutputOptions`] to [`CatalogBuildOptions::with_ftl_output`]. |
-| Handle errors yourself | Call [`try_build()`] and inspect [`BuildError`]. |
+| Handle errors yourself | Call [`try_build()`] and inspect [`BuildError`] or its [`CatalogReport`]. |
 | Specify the package and output directories | Read [`Settings::from_manifest`] and call [`generate()`]. |
 
 See [`build_with_options()`] for a build script that writes an FTL bundle.
@@ -158,21 +160,23 @@ mod macros;
 #[cfg(feature = "build")]
 pub use generation::{build, build_with_options, generate, try_build, try_build_with_options};
 
-/// Generator settings for explicit build frontends.
+/// Generator settings and diagnostics for explicit build frontends.
 #[cfg(feature = "build")]
 pub use fluent_typed_codegen::{
-	BuildError, CatalogBuildOptions, FtlOutputOptions, IoOperation, ModuleMismatch, NameError,
-	NameOwner, Settings, SyntaxNode, UpstreamShapeError,
+	BuildError, CatalogBuildOptions, CatalogReport, FtlOutputOptions, IoOperation, ModuleMismatch,
+	NameError, NameOwner, Settings, SyntaxNode, UpstreamShapeError,
 };
 
-/// Typed causes shared by generated module loaders.
+/// Metadata shared by generated descriptors and catalog diagnostics.
 #[cfg(any(feature = "runtime", feature = "build"))]
-pub use fluent_typed_codegen::{ModuleLoadError, SchemaError};
+pub use fluent_typed_codegen::{
+	ArgumentInfo, ArgumentKind, ElementInfo, Exclusion, MessageInfo, ModuleLoadError,
+	PartialReport, SchemaError, SchemaMismatch, UnexpectedReference,
+};
 
-/// Re-export the matching Fluent syntax types for custom integrations.
-#[cfg(feature = "runtime")]
-#[doc(hidden)]
-pub use fluent_typed_codegen::fluent_syntax;
+/// Matching Fluent syntax and runtime types for parser and formatting errors.
+#[cfg(any(feature = "runtime", feature = "build"))]
+pub use fluent_typed_codegen::{fluent_syntax, fluent_typed};
 
 #[cfg(feature = "runtime")]
 pub use bytes::{LoaderFailure, LoaderRegistrationError, ModuleLoaderFn, partial};
@@ -188,14 +192,15 @@ pub use commands::{ScopeCommand, ScopeCommands};
 #[cfg(any(feature = "runtime", feature = "build"))]
 #[doc(hidden)]
 pub use fluent_typed_codegen as __fluent_codegen;
-#[cfg(any(feature = "runtime", feature = "manifest"))]
-pub use fluent_typed_codegen::{LocalizationManifest, ManifestError, PathOrigin};
 
-/// Typed configuration failures shared by manifest parsing and host generation.
+/// File and embedded source contracts shared by build tools and applications.
 #[cfg(any(feature = "runtime", feature = "build"))]
-pub use fluent_typed_codegen::{CatalogConfig, ConfigError, ConfigField, FieldError, PathError};
+pub use fluent_typed_codegen::{
+	CatalogConfig, ConfigError, ConfigField, FieldError, LocalizationManifest, ManifestError,
+	PathError, PathOrigin,
+};
 #[cfg(feature = "runtime")]
-pub use fluent_typed_codegen::{ExcludedMessage, Exclusion, FormatError, PartialReport};
+pub use fluent_typed_codegen::{ExcludedMessage, FormatError};
 #[cfg(feature = "runtime")]
 pub use leases::ModuleLease;
 #[cfg(any(feature = "bevy-0-16", feature = "bevy-0-17"))]
@@ -238,10 +243,6 @@ pub use target_bindings::{
 	BindingSummary, LocalizationTarget, LocalizationUpdate, Localized, TargetItem, TargetReadItem,
 	TargetUpdatePhase, UpdateResult, binding_summary,
 };
-
-/// Compatible upstream runtime used by generated accessors; no separate dependency needed.
-#[cfg(feature = "runtime")]
-pub use fluent_typed_codegen::fluent_typed;
 
 /// The selected Bevy backend, also used by generated resource implementations.
 #[cfg(feature = "bevy-0-20")]

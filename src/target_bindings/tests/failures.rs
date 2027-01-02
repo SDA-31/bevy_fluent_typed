@@ -147,7 +147,7 @@ fn provider_and_fluent_causes_remain_the_original_borrowed_values() {
 }
 
 fn excluded(path: &'static str, source: &str, hint: bool) -> Failure {
-	use crate::__fluent_codegen::{ArgumentInfo, ArgumentKind, MessageInfo};
+	use crate::{ArgumentInfo, ArgumentKind, MessageInfo};
 
 	const TITLE: MessageInfo = MessageInfo {
 		key: "title",

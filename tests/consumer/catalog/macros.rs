@@ -46,6 +46,11 @@ fn macro_resolves_the_renamed_runtime_and_consumer_build_output() {
 #[test]
 fn generated_manifest_uses_build_configuration_without_loading_sources() {
 	let manifest = fixture::texts::manifest();
+	let plain = super::raw::manifest();
+
+	assert_eq!(manifest.config(), plain.config());
+	assert_eq!(manifest.file_path(), plain.file_path());
+	assert_eq!(manifest.path_origin(), plain.path_origin());
 
 	assert_eq!(
 		manifest.path_origin(),
@@ -69,6 +74,59 @@ fn generated_manifest_uses_build_configuration_without_loading_sources() {
 		std::path::Path::new(fixture::texts::TRANSLATIONS_DIRECTORY)
 	);
 	assert!(manifest.embedded_modules().is_none());
+}
+
+#[test]
+fn descriptor_and_schema_diagnostics_share_public_metadata() {
+	use crate::texts::{Locale, Ui};
+	use localization_runtime::{
+		ArgumentInfo, ArgumentKind, ElementInfo, MessageInfo, SchemaError, SchemaMismatch,
+		UnexpectedReference,
+	};
+
+	let texts = super::load(Locale::En);
+	let info: &MessageInfo = texts.ui().dsc_example_greeting().info;
+	let arguments: &[ArgumentInfo] = info.arguments;
+	let elements: &[ElementInfo] = texts.presentation().hud().dsc_prompt().info.elements;
+
+	assert_eq!(arguments[0].name, "name");
+	assert_eq!(arguments[0].kind, ArgumentKind::String);
+	assert_eq!(elements[0].name, "icon");
+
+	let error = Ui::validate(b"example-greeting = Hello, { $other }!").unwrap_err();
+	let Some(SchemaError::Mismatches(changes)) = error.schema_error() else {
+		panic!("{error}");
+	};
+	let change: &SchemaMismatch = &changes[0];
+	let token: &UnexpectedReference = &change.unexpected[0];
+
+	assert!(std::ptr::eq(change.info.unwrap(), info));
+	assert_eq!(token.reference, "$other");
+}
+
+#[test]
+fn providers_publish_typed_module_paths_in_schema_order() {
+	use crate::texts::{
+		Presentation, Translations,
+		presentation::{Hud, Panel},
+	};
+	use localization_runtime::{FluentCatalog, FluentScope};
+
+	let paths = Translations::module_paths();
+	let registered: Vec<_> = Translations::modules()
+		.iter()
+		.map(|module| module.path)
+		.collect();
+
+	assert_eq!(paths, registered);
+	assert_eq!(Presentation::module_paths(), &[Hud::PATH, Panel::PATH]);
+	assert_eq!(Hud::module_paths(), &[Hud::PATH]);
+	// The accessor r#type precedes string even though the filenames sort differently.
+	assert!(
+		paths
+			.windows(2)
+			.any(|pair| pair == ["type.ftl", "string.ftl"])
+	);
 }
 
 #[cfg(feature = "parser")]

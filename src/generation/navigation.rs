@@ -16,10 +16,7 @@ pub(super) fn implementation(scopes: &[Scope]) -> Item {
 		let methods: Vec<ImplItemFn> = scopes
 			.iter()
 			.enumerate()
-			.filter(|(_, child)| {
-				child.accessors.len() == scope.accessors.len() + 1
-					&& child.accessors.starts_with(&scope.accessors)
-			})
+			.filter(|(_, child)| child.is_child_of(scope))
 			.map(|(child_index, child)| accessor(child_index, child))
 			.collect();
 		items.push(parse_quote! {
@@ -42,14 +39,14 @@ pub(super) fn implementation(scopes: &[Scope]) -> Item {
 fn accessor(index: usize, scope: &Scope) -> ImplItemFn {
 	let accessor = scope.accessors.last().unwrap();
 
-	if let Some(path) = &scope.module_path {
+	if scope.module_path.is_some() {
 		let ty = &scope.type_path;
 		return parse_quote! {
 			/// Borrow this leaf if ready for the selected locale; never starts I/O.
 			pub fn #accessor(self) -> ::std::result::Result<&'a super::#ty, super::__fluent_runtime::ModuleError> {
 				let ::std::option::Option::Some(modules) = self.modules else {
 					return ::std::result::Result::Err(super::__fluent_runtime::ModuleError {
-						path: #path,
+						path: super::#ty::PATH,
 						locale: self.locale.as_ref().to_owned(),
 						status: super::__fluent_runtime::ModuleStatus::Unloaded,
 					});

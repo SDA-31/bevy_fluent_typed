@@ -1808,7 +1808,7 @@ dependencies = [
 [[package]]
 name = "fluent_typed_codegen"
 version = "0.4.0"
-source = "git+https://github.com/SDA-31/fluent_typed_codegen.git?rev=5c667c93dd98dfec99498f415ca5e01737fcf53b#5c667c93dd98dfec99498f415ca5e01737fcf53b"
+source = "git+https://github.com/SDA-31/fluent_typed_codegen.git?rev=06d994c183a41e2673cbd70c0abe0e7ed870a55d#06d994c183a41e2673cbd70c0abe0e7ed870a55d"
 dependencies = [
  "fluent-syntax",
  "fluent-typed",

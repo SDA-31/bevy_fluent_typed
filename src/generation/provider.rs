@@ -1,52 +1,34 @@
-//! Root provider descriptors and file-source contracts, without FTL payloads.
+//! Register the generated catalog and its typed loaders with Bevy.
 use fluent_typed_codegen::{
 	Scope,
 	syn::{Expr, Item, parse_quote},
 };
 
-pub(super) fn manifest() -> Item {
-	parse_quote! {
-		/// Use the file-source contract configured in this application's build metadata.
-		///
-		/// The plugin maps the package translation directory to Bevy's asset root.
-		/// This helper reads no files and includes no FTL bytes. For another storage
-		/// layout, pass an explicit LocalizationManifest to the plugin.
-		pub fn manifest() -> __fluent_runtime::LocalizationManifest {
-			let config = __fluent_runtime::CatalogConfig {
-					translations_directory: TRANSLATIONS_DIRECTORY.into(),
-					source_language: SOURCE_LANGUAGE.into(),
-					default_language: DEFAULT_LANGUAGE.into(),
-				};
-			__fluent_runtime::LocalizationManifest::from_package(config, MANIFEST_PATH)
-				.expect("build-validated catalog path")
-		}
-	}
-}
-
 pub(super) fn implementation(scopes: &[Scope]) -> Item {
 	let modules: Vec<Expr> = scopes
 		.iter()
-		.filter_map(|scope| {
-			let path = scope.module_path.as_deref()?;
+		.filter(|scope| scope.module_path.is_some())
+		.map(|scope| {
 			let ty = &scope.type_path;
-			Some(parse_quote!(
-				__fluent_runtime::Module::new_with_error::<#ty, _>(#path, #ty::new)
+
+			parse_quote!(
+				__fluent_runtime::Module::new_with_error::<#ty, _>(#ty::PATH, #ty::new)
 					.with_partial::<#ty, _>(#ty::__accept, |limited| limited.report().clone())
-			))
+			)
 		})
 		.collect();
 	let registrations: Vec<Expr> = scopes
 		.iter()
 		.map(|scope| {
 			let ty = &scope.type_path;
-			let Some((_, ancestors)) = scope.accessors.split_last() else {
+
+			if scope.accessors.is_empty() {
 				return parse_quote!(__fluent_runtime::ScopeRegistration::new::<#ty>());
-			};
+			}
+
 			let parent = scopes
 				.iter()
-				.find(|candidate| {
-					candidate.module_path.is_none() && candidate.accessors == ancestors
-				})
+				.find(|candidate| scope.is_child_of(candidate))
 				.expect("generated scope has its immediate parent");
 			let parent = &parent.type_path;
 
@@ -61,9 +43,9 @@ pub(super) fn implementation(scopes: &[Scope]) -> Item {
 
 			fn locales() -> &'static [Locale] { Locale::iter().as_slice() }
 
-			fn default_locale() -> Locale { DEFAULT_LANGUAGE.parse().expect("build-validated default locale") }
+			fn default_locale() -> Locale { Locale::default() }
 
-			fn source_locale() -> Locale { SOURCE_LANGUAGE.parse().expect("build-validated source locale") }
+			fn source_locale() -> Locale { Locale::SOURCE }
 
 			fn modules() -> ::std::vec::Vec<__fluent_runtime::Module<Self>> { ::std::vec![#(#modules,)*] }
 

@@ -31,7 +31,7 @@ watch = ["bevy_0_16?/file_watcher", "bevy_0_16?/multi_threaded", "bevy_0_17?/fil
 [dependencies]
 indexmap = { version = "2.14.2", optional = true }
 tracing = { version = "0.1.44", default-features = false, features = ["std"], optional = true }
-fluent_typed_codegen = { version = "0.4.0", git = "https://github.com/SDA-31/fluent_typed_codegen.git", rev = "5c667c93dd98dfec99498f415ca5e01737fcf53b", default-features = false }
+fluent_typed_codegen = { version = "0.4.0", git = "https://github.com/SDA-31/fluent_typed_codegen.git", rev = "06d994c183a41e2673cbd70c0abe0e7ed870a55d", default-features = false }
 # Select exactly one backend. Each admits patches within its own Bevy minor.
 bevy_0_16 = { package = "bevy", version = "0.16.1", optional = true, default-features = false, features = ["std", "async_executor", "bevy_asset", "bevy_text", "bevy_ui", "bevy_sprite"] }
 bevy_0_17 = { package = "bevy", version = "0.17.0", optional = true, default-features = false, features = ["std", "async_executor", "bevy_asset", "bevy_text", "bevy_ui", "bevy_sprite"] }

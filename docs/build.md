@@ -8,6 +8,10 @@ and formats Fluent messages. [fluent_typed_codegen](https://docs.rs/fluent_typed
 extends it with module discovery, translation checks and locale inheritance.
 `bevy_fluent_typed::build()` uses both to generate the catalog and its Bevy provider.
 
+The generator supplies both `texts::manifest()` and `texts::embed_manifest!()`.
+The Bevy plugin maps package paths to the asset root for installed files.
+Neither helper needs the `manifest` feature. Enable it to parse TOML at runtime.
+
 Call `build()` to use the manifest as written. For a single build, pass
 `CatalogBuildOptions` to `build_with_options()`. The `try_build()` and
 `try_build_with_options()` variants return a `Result`. Custom tools can
@@ -28,9 +32,9 @@ Generation and Cargo file/directory tracking run exclusively in this explicit
 call. The application's `translations!` macro only includes the prepared output
 under `OUT_DIR`; macro expansion never runs the generator or writes files.
 
-For custom diagnostics use `try_build()` and handle its error; for explicit
-package/output paths use `generate()` with `Settings`. Do not ignore generation
-failures or compile stale output after an error.
+Use `try_build()` to handle generation errors in your build script.
+Use `generate()` with `Settings` for explicit package and output paths.
+Stop the build on error to avoid compiling stale output.
 
 ```no_run
 fn main() -> Result<(), bevy_fluent_typed::BuildError> {
@@ -38,13 +42,13 @@ fn main() -> Result<(), bevy_fluent_typed::BuildError> {
 }
 ```
 
-Both `try_build()` and `generate()` return the generator's `BuildError`,
-re-exported by this facade. Match `BuildError::Io` for the operation, filesystem
-path and original I/O error; `BuildError::Config` preserves the typed configuration
-cause and available filename. `BuildError::Validation` groups catalog diagnostics
-and identifies affected locales. Upstream failures keep their original typed error. All variants print
-readable diagnostics with `Display` and expose their original causes through
-`std::error::Error::source()` where applicable.
+Both functions return the generator's `BuildError`. Inspect the variant
+to decide which details to show.
+
+- `BuildError::Io` identifies the operation, path and original I/O error.
+- `BuildError::Config` preserves the setting error and the filename when available.
+- `BuildError::Validation` carries a `CatalogReport`. Call `report.causes()`
+  for individual errors or `report.render("check", None)` for grouped diagnostics.
 
 `Settings::from_manifest` and `CatalogConfig::parse` return `ConfigError` for
 invalid settings. `LocalizationManifest::from_package` returns the same error
@@ -52,8 +56,7 @@ type for invalid package paths. Use `ConfigField`, `FieldError` and `PathError`
 to identify the field or path that failed validation.
 
 `LocalizationManifest::parse` and `from_file` wrap configuration failures in
-`ManifestError::Config`. Enable `manifest` for these explicit TOML readers. The `build` feature exposes build errors without
-enabling an engine backend.
+`ManifestError::Config`. Enable `manifest` for these explicit TOML readers.
 
 Cargo feature forwarding such as `bevy_fluent_typed/bevy-0-17` can enable a feature
 on both dependency kinds when they share a name. Select the backend directly in
@@ -187,6 +190,8 @@ The app starts in `source-language` by default. To launch it in Spanish,
 add `assets/localizations/es/presentation/hud.ftl` with
 `title = Listo`, set `default-language = "es"` in `localization.toml` and rebuild.
 The startup locale must have a translation directory or a locale table.
+Here `texts::Locale::default()` selects Spanish. `texts::Locale::SOURCE`
+still selects the language that defines the typed API.
 
 `LocalizationPlugin::new` reads the startup language from the supplied
 manifest. A custom manifest can select another compiled language.
